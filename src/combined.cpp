@@ -45,7 +45,7 @@
 // MP3's Mini-Game Room (mp3-patches/minigame_room.c) shelves MP2's and MP1's minigames too, each open once it has come
 // up in a party (played_minigames, a file beside the launcher's ROMs). One picked there plays the same way: the room
 // leaves for MP3's first minigame of the kind, a stand-in, and at mgenter's goto to it or its instructions the hook
-// plays the guest's instead (room_play), with the room's teams, then goes back to the room. Their books' pictures are
+// plays the guest's instead (room_play), with the room's teams, then goes to its "Want to play again?". Their books' pictures are
 // taken as a guest's minigame plays, a party's too (src/room_books.cpp).
 //
 // Each game's values cross only here, in its own layout, by the plain struct between them.
@@ -114,6 +114,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "costumes.h"
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/game.hpp"
@@ -2006,6 +2007,48 @@ namespace {
             rom.resize((rom.size() + 15) & ~(size_t)15);
         }
 
+        // Guest `g`'s costume for MP2's file `file` (0xD4 to 0xDD: a low and a high model for each of its five costume
+        // boards): `model`, their MP3 model of that level, in `rom`'s MP2 costume, which MP2 (its file system at `fs`)
+        // has for the character whose motions they play, Luigi or Peach (src/costumes.cpp). Both are files as
+        // uncompressed gives them. Empty if it can't be made.
+        std::vector<uint8_t> costume(std::span<const uint8_t> rom, uint32_t fs, const Guest& g,
+            const std::vector<uint8_t>& model, int file) {
+            const std::vector<uint8_t> made = combined_costume(::decoded(model),
+                ::decoded(uncompressed(file_bytes(rom, fs, g.source_dir, file))), (int)(&g - guests), (file - 0xD4) / 2);
+            return made.empty() ? made : plain_file(made);
+        }
+
+        // The board view's pieces (combined_board_costume): the same costumes in MP3's own image of the ROMs, as
+        // mp1_guest_dirs::board_signs has its signs, MP2's file system at `fs`: its dir of the costumes' owner again at
+        // the image's end, the guest's ten after its own files. The first one's data number, Waluigi's then Daisy's; 0
+        // for a guest whose ten were not all made, who keeps MP3's model.
+        std::array<uint32_t, 2> board_costumes(std::vector<uint8_t>& rom, uint32_t fs) {
+            std::array<uint32_t, 2> numbers{};
+            for (size_t i = 0; i < std::size(guests); i++) {
+                const Guest& g = guests[i];
+                const auto [start, end] = dir_range(rom, fs, g.source_dir);
+                const uint32_t count = end == 0 ? 0 : be32(rom, start);
+                std::vector<std::vector<uint8_t>> made;
+                for (const File& f : g.files) {
+                    if (f.mp2 >= 0xD4 && f.mp2 <= 0xDD) {
+                        std::vector<uint8_t> file = costume(rom, fs, g,
+                            uncompressed(file_bytes(rom, MP3_FS, g.mp3_dir, f.mp3)), f.mp2);
+                        if (!file.empty()) {
+                            made.push_back(std::move(file));
+                        }
+                    }
+                }
+                if (made.size() == 10 && extend_dir(rom, fs, g.source_dir, made) != 0) {
+                    numbers[i] = (uint32_t)g.source_dir << 16 | count;
+                }
+                else {
+                    fprintf(stderr, "[combined] boards: no costumes for %s (%zu of 10 made): MP3's model there\n", g.name,
+                        made.size());
+                }
+            }
+            return numbers;
+        }
+
         // MP2's ROM as it is loaded: their dirs after it.
         void append_dirs(std::vector<uint8_t>& rom) {
             // For a test, what is theirs (COMBINED_GUEST_DIRS): 0 nothing, 1 the pictures, 2 the models, 3 both.
@@ -2058,7 +2101,6 @@ namespace {
                     put_be32(rom, at + 4 + 4 * g.files[i].mp2, (uint32_t)(rom.size() - at));
                     std::vector<uint8_t> file = g.bytes[i];
                     as_mp2_compression(file);
-                    rom.insert(rom.end(), file.begin(), file.end());
                     if (model) { // one decoded copy of each MP3 file, which several of MP2's share
                         size_t first = 0;
                         while (g.files[first].mp3 != g.files[i].mp3) {
@@ -2067,8 +2109,20 @@ namespace {
                         if (first == i) {
                             decoded[i] = uncompressed(g.bytes[i]);
                         }
+                        else if (g.files[i].mp2 >= 0xD4) { // the board costumes, for MP2's own scenes of its boards
+                            decoded[i] = costume(rom, MP2_FS, g, decoded[first], g.files[i].mp2);
+                            if (!decoded[i].empty()) {
+                                file = decoded[i];
+                                first = i;
+                            }
+                            else {
+                                fprintf(stderr, "[combined] MP2: no costume 0x%02X for %s: MP3's model\n",
+                                    g.files[i].mp2, g.name);
+                            }
+                        }
                         models.push_back({ g.files[i].mp2, &decoded[first] });
                     }
+                    rom.insert(rom.end(), file.begin(), file.end());
                 }
                 slot_dirs(rom, MP2_FS, tables, at, models, g.head, MP2_HEADS, g.dirs, g.name, body, g.face);
                 g.bytes.clear();
@@ -2877,25 +2931,7 @@ namespace {
 
         // A colour (RGB at `c`) turned by `h`, if its hue is in h's span and its saturation `grey` or more.
         void turn(uint8_t* c, const Hue& h, float grey = 0.2f) {
-            const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
-            const float hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), chroma = hi - lo;
-            if (hi <= 0 || chroma / hi < grey) {
-                return;
-            }
-            float hue = hi == r ? std::fmod((g - b) / chroma, 6.0f) : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
-            hue = std::fmod(hue * 60 + 360, 360.0f);
-            if (!(hue >= h.from && hue <= h.to) && !(hue - 360 >= h.from && hue - 360 <= h.to)) {
-                return;
-            }
-            const float s = std::min(1.0f, chroma / hi * h.saturation), v = std::min(1.0f, hi * h.value);
-            const float k = h.hue / 60.0f;
-            auto channel = [&](float n) {
-                const float m = std::fmod(n + k, 6.0f);
-                return v - v * s * std::max(0.0f, std::min({ m, 4 - m, 1.0f }));
-            };
-            c[0] = (uint8_t)std::lround(channel(5) * 255);
-            c[1] = (uint8_t)std::lround(channel(3) * 255);
-            c[2] = (uint8_t)std::lround(channel(1) * 255);
+            combined_turn_hue(c, { h.from, h.to, h.hue, h.saturation, h.value }, grey);
         }
 
         // `form`'s textures' and palettes' names (a BMP1's and a PAL1's first halfword, an index into STRG: u16 count,
@@ -7673,6 +7709,11 @@ namespace {
     }
 }
 
+// src/boards.cpp's: Waluigi's and Daisy's MP2 board costumes in MP3's image of the ROMs (guest_dirs::board_costumes).
+std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs) {
+    return guest_dirs::board_costumes(rom, fs);
+}
+
 // src/boards.cpp's: Waluigi's and Daisy's MP1 pot signs in MP3's image of the ROMs (mp1_guest_dirs::board_signs).
 std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs) {
 #if COMBINED_WITH_MP1
@@ -8789,7 +8830,7 @@ namespace {
 namespace {
     constexpr int32_t MP3_MGENTER = 0x68, MP3_MGMODE = 0x69; // the room's minigame entrance, and the room
 
-    // The guest's minigame picked in the room, until MP3 leaves for its stand-in (0: none).
+    // The guest's minigame picked in the room, until MP3 is back in the room or gone from it (0: none).
     int room_game = 0;
     int room_id = 0;
 
@@ -8891,12 +8932,11 @@ namespace {
 
     // The guest's minigame picked in the room, at mgenter's goto to the stand-in (its instructions or itself): played
     // with MP3's players, the teams the room's (its teams screen for 1 vs 3 and 2 vs 2; the first player alone for an
-    // Item one, against the second for a Duel), then back to the room as after its own.
+    // Item one, against the second for a Duel), then to mgenter's "Want to play again?" as after its own, which names it
+    // (mp3-patches/play_again.c) and plays it again, coming here once more, or goes back to the room.
     void room_play(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat) {
         const int game = room_game;
         const int id = room_id;
-        room_game = 0;
-        room_id = 0;
         const int index = (int8_t)MEM_B(0, mp3::MINIGAME_INDEX);
         const int type = index >= 1 ? MEM_B((index - 1) * mp3::MINIGAME_SIZE, mp3::MINIGAME_TABLE) : -1;
         const Kind kind = mp3::kind(type);
@@ -8909,6 +8949,8 @@ namespace {
             fprintf(stderr, "[combined] %.3f s: the Mini-Game Room's MP%d minigame 0x%02X: %s; MP3's stand-in 0x%02X plays\n",
                 seconds(), game, id, kind == Kind::None ? "no kind" : !teams ? "the teams not its kind's" : "the game not there",
                 index);
+            room_game = 0;
+            room_id = 0;
             return;
         }
         const int course = game == 2 ? mp2::drivers_ed_course(id) : -1;
@@ -8940,13 +8982,23 @@ namespace {
         switch_slot(rdram, game == 1 ? mp1::SLOT : 1, "the Mini-Game Room's minigame");
         mp3_wipe_after_guest(rdram);
 
-        // Back to the room: its entry in the history, as mgenter's return after MP3's own goes.
-        int16_t top = (int16_t)MEM_H(0, mp3::OMOVLHISIDX);
-        while (top > 0 && (int32_t)MEM_W(top * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS) != MP3_MGMODE) {
-            top--;
+        // To mgenter's "Want to play again?", its entry in the history (mgenter's own as it left for the instructions), as
+        // MP3's own minigames return; without one, to the room's, which is under it.
+        const auto entry_of = [&](int32_t ovl) {
+            int16_t at = (int16_t)MEM_H(0, mp3::OMOVLHISIDX);
+            while (at >= 0 && (int32_t)MEM_W(at * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS) != ovl) {
+                at--;
+            }
+            return at;
+        };
+        int16_t top = entry_of(MP3_MGENTER);
+        if (top < 0) {
+            top = std::max<int16_t>(entry_of(MP3_MGMODE), 0);
+            room_game = 0;
+            room_id = 0;
         }
         const gpr entry = mp3::OMOVLHIS + top * mp3::OMOVLHIS_SIZE;
-        if ((int32_t)MEM_W(0, entry) != MP3_MGMODE) {
+        if (room_game == 0 && (int32_t)MEM_W(0, entry) != MP3_MGMODE) {
             // Not in the history (none of MP3's own ways there): the room's own entry, as it sets it before leaving.
             MEM_W(0, entry) = MP3_MGMODE;
             MEM_H(4, entry) = 1;
@@ -8956,8 +9008,8 @@ namespace {
         *overlay = (int32_t)MEM_W(0, entry);
         *event = (int16_t)MEM_H(4, entry);
         *stat = (uint16_t)MEM_H(6, entry);
-        fprintf(stderr, "[combined] %.3f s: MP3 back to the room, 0x%02X (event %d, stat 0x%X)\n", seconds(),
-            (int)*overlay, (int)*event, (int)*stat);
+        fprintf(stderr, "[combined] %.3f s: MP3 back to %s, 0x%02X (event %d, stat 0x%X)\n", seconds(),
+            room_game != 0 ? "\"Want to play again?\"" : "the room", (int)*overlay, (int)*event, (int)*stat);
     }
 }
 
@@ -9074,6 +9126,13 @@ extern "C" void combined_room_play(uint8_t* rdram, recomp_context* ctx) {
         room_id);
 }
 
+// combined_room_guest(): the guest's minigame mgenter's "Want to play again?" asks about, its game << 8 | its ID, 0 for
+// one of MP3's own.
+extern "C" void combined_room_guest(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = room_game != 0 ? (room_game << 8 | room_id) : 0;
+}
+
 // combined_room_record(game, id, text): the record of that guest's minigame, as its own game's records screen writes it
 // (records::text), into text (32 bytes, MP3's text without its 0x0B), and 1; 0 for one that keeps none.
 extern "C" void combined_room_record(uint8_t* rdram, recomp_context* ctx) {
@@ -9103,11 +9162,14 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
     mp3_unlocks(rdram);
     if (room_game != 0) {
-        if ((int32_t)*overlay == MP3_MGMODE) {
-            room_game = 0;
-        } else if (from == MP3_MGENTER && (int32_t)*overlay != MP3_MGENTER) {
+        const int32_t to = (int32_t)*overlay;
+        if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
+            // Picked in the room, or again from "Want to play again?", which leaves for the stand-in itself.
             room_play(rdram, overlay, event, stat);
             return;
+        }
+        if (to == MP3_MGMODE || (from == MP3_MGENTER && to != MP3_MGENTER)) {
+            room_game = 0; // back in the room, or gone from it (a reset)
         }
     }
     // A script's guest minigame: the survey (MP3's patches/survey.c) taking MP3 to one of its own 4-player, 1 vs 3 or

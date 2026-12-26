@@ -159,12 +159,15 @@ MP2 reads a name a byte at a time (func_8008D4DC, func_8008D3C8), so one may sta
 corners said the slots' (#360). Stderr's "Face Lift (names): MP2's MARIO's is DAISY" says it ran.
 
 The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + character, read by func_80068CD4_698D4)
-are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
-else. The explanation writes no player's name; the results after a minigame are MP3's.
+are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and its
+pages. The explanation does name players: where the two sides of a 1 vs 3 or 2 vs 2 have controls of their own (Bowl
+Over, Torpedo Targets), each side's Controls page is headed by its players' names (func_80103C84 of overlay 0x5F, and
+0x60's), message 0x1BA + character, which is the name picture of the next paragraph. The results after a minigame are
+MP3's.
 
 MP2's text, in the scenes of its boards (docs/boards.md: the opening's turn order, the Bowser space, Chance Time,
-Last 5 Turns and the party's end) and in a minigame's pause box, where the players' names head their side's controls
-(Torpedo Targets', a 2 vs 2, #427), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
+Last 5 Turns and the party's end) and in a minigame's explanation and pause box, where the players' names head their
+side's controls (Torpedo Targets', a 2 vs 2, #427, #468), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
 "Captain \x18\x03!!!" in the Superstar's story) draws that character's name in green capitals. func_8008AA90 draws it
 as a sprite from a file of dir 0 (Mario 0x46, Luigi 0x47, Peach 0x48, Yoshi 0x49, Wario 0x4B, DK 0x4A: a 38x12 4-bit
 picture of the name's letters from column 0), named by a 12-byte row of a table in MP2's main data at 0x800CD988 (the
@@ -419,7 +422,9 @@ MP1's Chance Time's overlay (0x01) has its own mixed-case names in its read-only
 then Wario's to Mario's. (Another set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program
 never plays.) The message bank's names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character, "Mario" and its
 NUL) are read by the board's code, which plays in the party's end MP1 plays for its own boards, and by a minigame's
-pause box, which heads each side's controls with its players' (0x8007B71C on). A message is read
+pause box, which heads each side's controls with its players' (0x8007B71C on), as the rules screen before it does
+(overlay 0x6F, func_800F7C58) where the sides' controls differ (minigames 0x10, 0x11, 0x1F, 0x23, 0x31, 0x32 and 0x36,
+by the second message in its table at 0x8010E4F8). A message is read
 from the ROM by a copy in RAM of the bank's offsets (0x800D8918 points at it, 0x800D8910 holds the bank's ROM
 address): "Waluigi" and "Daisy" go after the ROM as messages of their own, and the stand-in's two offsets point at its
 player's while MP1 plays. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over

@@ -24,7 +24,7 @@ group.
 
 ## Minigames
 
-10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game. Battle and Duel are their own sets (MP2's and MP3's; MP1 has none) and draw nothing from the 4-player or 2 vs 2 pools.
+10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game. One that has not come up in a party yet is listed as MP3 lists its own, as "????", and named once the roulette lands on it (#469); its chance of coming up is the same either way. Battle and Duel are their own sets (MP2's and MP3's; MP1 has none) and draw nothing from the 4-player or 2 vs 2 pools.
 11. The 18 minigames MP2 remade from MP1 are in twice, MP1's version and MP2's, each in its own game's kind.
 12. Each roulette entry shows its game's logo, which is also what tells the two versions apart.
 13. Picking is MP3's own, with no weighting by game, so MP3's own minigames come up about a third of the time. MP3's rule against recent repeats counts each version on its own.
@@ -78,7 +78,7 @@ group.
 41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo, flipped with L and R as in 40. A guest minigame opens there once it has come up in a party.
 42. Guest minigames keep their own records in the room.
 43. The room pays nothing out, and Skip Rules skips a guest's explanation too, as Hide Mini-Game Explanations does in a party (an MP1 board's Bowser minigame included).
-66. A guest's book in the room shows what MP3's own do, a picture and the rules, the rules in the guest game's own words. Neither guest's ROM has a picture of its minigames and none is shipped, so each is taken on the player's PC as they play the minigame; until then its book has the words alone. In an online match no guest book shows one (`docs/menus.md`).
+66. A guest's book in the room shows what MP3's own do, a picture and the rules, the rules in the guest game's own words. Neither guest's ROM has a picture of its minigames and none is shipped, so each is taken on the player's PC as they play the minigame; until then its book has the words alone. In an online match no guest book shows one (`docs/menus.md`), and Mini-Game Room Pictures Off, on the Graphics tab, takes and shows none at all.
 67. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
 68. The two computers in Peach's Castle have a page for each game, turned with L and R as the other menus' are, MP3's first and as it was: the red one's minigame records and the green one's boards, with games played and wins by character. A guest board's games are counted as its own, no longer as Chilly Waters'; those counted there before stay, as nothing tells them apart (`docs/menus.md`).
 70. The Millennium Star's suggestion in the Party Mode hub can be any game's board: MP1's and MP2's are drawn with MP3's own, each board with the same chance, and the character with the most wins there is named from that board's own count (68) (`docs/menus.md`).

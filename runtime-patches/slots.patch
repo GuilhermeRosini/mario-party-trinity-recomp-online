@@ -388,7 +388,7 @@ index 1a7b37c..7f339e8 100644
 +    return taken;
 +}
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index 797dbd7..53d8ce4 100644
+index a45966b..334c744 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
 @@ -15,6 +15,8 @@
@@ -819,7 +819,7 @@ index 6a26f98..6996df2 100644
 +    return sizeof(table) + sizeof(thread_self) + sizeof(parked);
  }
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 5a6c9bc..6fb8e8f 100644
+index 1093c89..af43298 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -14,6 +14,7 @@
@@ -1276,11 +1276,11 @@ index 5fca409..2f74a82 100644
  #endif
  }
 diff --git a/ultramodern/src/threadqueue.cpp b/ultramodern/src/threadqueue.cpp
-index 170163f..a41c66f 100644
+index fc59dcf..836735e 100644
 --- a/ultramodern/src/threadqueue.cpp
 +++ b/ultramodern/src/threadqueue.cpp
-@@ -5,13 +5,22 @@
- #include "game_state_parts.hpp"
+@@ -5,6 +5,13 @@
+ #include "ultramodern/ultramodern.hpp"
  
  static PTR(OSThread) running_queue_impl = NULLPTR;
 +static PTR(OSThread) running_queue_slots[ultramodern::slots::max_slots] = {};
@@ -1291,6 +1291,10 @@ index 170163f..a41c66f 100644
 +    running_queue_slots[to] = NULLPTR;
 +}
  
+ static PTR(OSThread)* queue_to_ptr(RDRAM_ARG PTR(PTR(OSThread)) queue) {
+     if (queue == ultramodern::running_queue) {
+@@ -89,8 +96,10 @@ PTR(OSThread) ultramodern::thread_queue_peek(RDRAM_ARG PTR(PTR(OSThread)) queue_
+ 
  void ultramodern::game_state::copy_out_running_queue(std::vector<uint8_t>& to) {
      put(to, running_queue_impl);
 +    put(to, running_queue_slots);
@@ -1300,8 +1304,6 @@ index 170163f..a41c66f 100644
      take(from, running_queue_impl);
 +    take(from, running_queue_slots);
  }
- 
- static PTR(OSThread)* queue_to_ptr(RDRAM_ARG PTR(PTR(OSThread)) queue) {
 diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
 index f7b9714..43756fb 100644
 --- a/ultramodern/src/timer.cpp

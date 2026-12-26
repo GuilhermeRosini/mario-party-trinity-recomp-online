@@ -246,7 +246,7 @@ index 0204692..bad3530 100644
          assert(false);
          std::exit(EXIT_FAILURE);
 diff --git a/librecomp/src/pi.cpp b/librecomp/src/pi.cpp
-index e382ecb..efaeb3c 100644
+index 1a7b37c..7f339e8 100644
 --- a/librecomp/src/pi.cpp
 +++ b/librecomp/src/pi.cpp
 @@ -8,10 +8,14 @@
@@ -282,7 +282,7 @@ index e382ecb..efaeb3c 100644
      MEM_B(0, ram_address) = *rom_addr++;
      MEM_B(1, ram_address) = *rom_addr++;
      MEM_B(2, ram_address) = *rom_addr++;
-@@ -269,6 +273,89 @@ void read_save_file() {
+@@ -240,6 +244,63 @@ void read_save_file() {
      }
  }
  
@@ -334,6 +334,34 @@ index e382ecb..efaeb3c 100644
 +    std::swap(save_context.save_file_path, pi_slots[to].save_file_path);
 +}
 +
++void recomp::init_slot_saving() {
++    set_save_file_path(u8"", recomp::current_game_id());
++    {
++        std::lock_guard lock{ save_context.save_buffer_mutex };
++        save_context.save_buffer.resize(get_save_size(recomp::get_save_type()));
++    }
++    read_save_file();
++}
++
+ void ultramodern::init_saving(RDRAM_ARG1) {
+     set_save_file_path(u8"", recomp::current_game_id());
+ 
+@@ -277,7 +338,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
+             recomp::do_rom_read(rdram, rdram_address, physical_addr, size);
+ 
+             // Send a message to the mq to indicate that the transfer completed
+-            ultramodern::enqueue_external_message_src(mq, 0, false, ultramodern::EventMessageSource::Pi);
++            if (thread_rom_slot < 0) {
++                ultramodern::enqueue_external_message_src(mq, 0, false, ultramodern::EventMessageSource::Pi);
++            }
+         } else if (physical_addr >= recomp::sram_base) {
+             if (!recomp::sram_allowed()) {
+                 ultramodern::error_handling::message_box("Attempted to use SRAM saving with other save type");
+@@ -428,3 +491,29 @@ size_t put_back_save(const uint8_t* from) {
+     }
+     return sizeof(size) + size;
+ }
++
 +// A parked slot's, which no thread saves to.
 +void copy_out_parked_save(std::vector<uint8_t>& to, int slot) {
 +    std::lock_guard lock{ save_context.save_buffer_mutex };
@@ -359,32 +387,8 @@ index e382ecb..efaeb3c 100644
 +    recomp::swap_pi_slot(slot, active);
 +    return taken;
 +}
-+
-+void recomp::init_slot_saving() {
-+    set_save_file_path(u8"", recomp::current_game_id());
-+    {
-+        std::lock_guard lock{ save_context.save_buffer_mutex };
-+        save_context.save_buffer.resize(get_save_size(recomp::get_save_type()));
-+    }
-+    read_save_file();
-+}
-+
- void ultramodern::init_saving(RDRAM_ARG1) {
-     set_save_file_path(u8"", recomp::current_game_id());
- 
-@@ -306,7 +393,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
-             recomp::do_rom_read(rdram, rdram_address, physical_addr, size);
- 
-             // Send a message to the mq to indicate that the transfer completed
--            ultramodern::enqueue_external_message_src(mq, 0, false, ultramodern::EventMessageSource::Pi);
-+            if (thread_rom_slot < 0) {
-+                ultramodern::enqueue_external_message_src(mq, 0, false, ultramodern::EventMessageSource::Pi);
-+            }
-         } else if (physical_addr >= recomp::sram_base) {
-             if (!recomp::sram_allowed()) {
-                 ultramodern::error_handling::message_box("Attempted to use SRAM saving with other save type");
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index e7a1a9b..3704c17 100644
+index 797dbd7..53d8ce4 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
 @@ -15,6 +15,8 @@
@@ -741,7 +745,7 @@ index 212234e..2949587 100644
  }
  
 diff --git a/ultramodern/src/coroutine_threads.cpp b/ultramodern/src/coroutine_threads.cpp
-index 7dca77d..05e187d 100644
+index 6a26f98..6996df2 100644
 --- a/ultramodern/src/coroutine_threads.cpp
 +++ b/ultramodern/src/coroutine_threads.cpp
 @@ -34,6 +34,15 @@ struct {
@@ -797,10 +801,10 @@ index 7dca77d..05e187d 100644
 +    thread_self = self;
 +}
 +
- void ultramodern::coroutine_threads::run(RDRAM_ARG OSThread* to) {
+ void ultramodern::coroutine_threads::run(OSThread* to) {
+     uint8_t* rdram = game_rdram;
      const PTR(OSThread) self = thread_self;
-     thread_of(TO_PTR(OSThread, self))->waits_on = coroutines::current();
-@@ -145,10 +180,12 @@ bool ultramodern::coroutine_threads::done() {
+@@ -146,10 +181,12 @@ bool ultramodern::coroutine_threads::done() {
  void ultramodern::coroutine_threads::copy_out(std::vector<uint8_t>& to) {
      game_state::put(to, table);
      game_state::put(to, thread_self);
@@ -815,10 +819,10 @@ index 7dca77d..05e187d 100644
 +    return sizeof(table) + sizeof(thread_self) + sizeof(parked);
  }
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index e5878b9..ad731c1 100644
+index 5a6c9bc..6fb8e8f 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
-@@ -16,6 +16,7 @@
+@@ -14,6 +14,7 @@
  #include "ultramodern/ultra64.h"
  #include "ultramodern/ultramodern.hpp"
  #include "ultramodern/extensions.h"
@@ -936,7 +940,7 @@ index e5878b9..ad731c1 100644
          }
      }
  
-@@ -889,9 +926,134 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -892,9 +929,134 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -1071,7 +1075,7 @@ index e5878b9..ad731c1 100644
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
      // The screen update for the framebuffer swapped in, queued now behind the workloads that drew it, as the VI after
      // would queue it (set_present_at_swap). Before the game starts the VI thread shows its own dummy framebuffers, and
-@@ -1010,10 +1172,13 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+@@ -1013,10 +1175,13 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
  
      // Send gfx tasks to the graphics action queue
      if (task->t.type == M_GFXTASK) {

@@ -1,0 +1,1 @@
+- **Mario Party 1's Slot Machine shows its own room behind the machine.** It could show the end of a minigame you played earlier instead, winner's name and all. Reported by Kevan33 ([#443](https://github.com/n64hub/mario-party-trinity-recomp/issues/443)).

@@ -1,1 +1,2 @@
+- **Mario Party 1's Slot Machine shows its own room behind the machine.** It could show the end of a minigame you played earlier instead, winner's name and all. Reported by Kevan33 ([#443](https://github.com/n64hub/mario-party-trinity-recomp/issues/443)).
 - **Daisy and Waluigi sit in their own cars on the rules screen of Mario Party 1's Slot Car Derby.** Peach and Luigi were in them there, though the race had it right. Found by Kevan33 ([#433](https://github.com/n64hub/mario-party-trinity-recomp/issues/433)).

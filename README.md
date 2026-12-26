@@ -97,6 +97,7 @@ Blocks.
   party has, is there from the start, its five courses each with their best time.
 - The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
   played and wins by character.
+- The Sound Room there plays the songs and sounds of all three games: MP2's play lists, MP1's Juke Box and its parrot.
 
 ### Characters and items
 

@@ -13,8 +13,8 @@
 // PC only. The next play's takes its place. The renderer leaves what it draws out of RDRAM (MP3's main.cpp, a second
 // draw of every frame), so it copies only the few frames before each picture there (runtime-patches/renderer.patch):
 // a busy PC takes some milliseconds longer over each of those. A minigame open in the room has come up in a party, so it
-// has one, but for those that came up before the program took them; there the words have the whole window until it is
-// played again.
+// has one, but for those that came up before the program took them and MP2's Driver's Ed, open from the start; there the
+// words have the whole window until it is played (again).
 //
 // The room is part of an online match, the same on every PC, and the pictures are each player's own: in a match none is
 // shown. None is taken in one either: what the renderer copies is each PC's own drawing, and the guests' framebuffers
@@ -175,6 +175,7 @@ namespace {
         constexpr uint16_t MP2_DUEL_RULES[] = { 0x219, 0x21A, 0x224, 0x21B, 0x21D, 0x220 };
         constexpr int MP1_RULES = 0x2E8; // MP1's, by its minigame's id
         int message;
+        if (game == 2) id = combined_room_mp2_minigame(id);
         const bool duel = game == 2 && id >= MP2_DUEL && id < MP2_DUEL + (int)std::size(MP2_DUEL_RULES);
         if (duel) {
             message = MP2_DUEL_RULES[id - MP2_DUEL];

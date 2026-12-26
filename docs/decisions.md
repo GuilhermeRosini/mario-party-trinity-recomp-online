@@ -24,7 +24,7 @@ group.
 
 ## Minigames
 
-10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game. Battle and Duel are their own sets (MP2's and MP3's; MP1 has none) and draw nothing from the 4-player or 2 vs 2 pools.
+10. Every MP1 and MP2 minigame is in MP3's roulette of its kind (4-player, 1 vs 3, 2 vs 2, Battle, Item, Duel), under its own name, and plays in its own game. One that has not come up in a party yet is listed as MP3 lists its own, as "????", and named once the roulette lands on it (#469); its chance of coming up is the same either way. Battle and Duel are their own sets (MP2's and MP3's; MP1 has none) and draw nothing from the 4-player or 2 vs 2 pools.
 11. The 18 minigames MP2 remade from MP1 are in twice, MP1's version and MP2's, each in its own game's kind.
 12. Each roulette entry shows its game's logo, which is also what tells the two versions apart.
 13. Picking is MP3's own, with no weighting by game, so MP3's own minigames come up about a third of the time. MP3's rule against recent repeats counts each version on its own.

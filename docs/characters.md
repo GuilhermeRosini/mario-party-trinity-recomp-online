@@ -391,7 +391,7 @@ MP2's Grab Bag (overlay GrabBag, MP2's minigame 0x07) does the same with a table
 slot, Daisy had no bag on the rules screen, Waluigi's hung at his legs and a stray one floated by the title, and in
 play neither had one while Luigi, whose body's name is Waluigi's, had two (issue #182); on Linux the game crashed in MP2's func_800B30D0 (from func_800286FC) as the rules screen faded in, 3 runs of 3, and on Windows (Direct3D 12, 4K) nothing was drawn from the rules screen on, its scene staying 0x5F through 75 s of presses, in v0.1.37 and main alike. So MP2's dirs also name the
 guest's body as the slot character's high, medium and low models (0xD1-0xD3) have it, read from the slot
-character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD) keep the guest's own body.
+character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD), the guest in the board's clothes (Waluigi's and Daisy's board costumes, docs/boards.md), keep the guest's own body's name.
 
 ### The faces, by name
 
@@ -425,6 +425,14 @@ address): "Waluigi" and "Daisy" go after the ROM as messages of their own, and t
 player's while MP1 plays. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over
 its slot's name in the three tables as the minigame starts. It also writes it into Chance Time's names in the ROM,
 which an overlay is loaded from after the handover. As the minigame ends it puts MP1's own names back.
+
+Two of the banners name players together, 22 units a letter and 11 a space as MP2's. Three winners' (type 19,
+func_8007A978, Tug o' War's three) has each on a line of its own, centred at x 80, 160 and 240, so none is beside
+another; but WALUIGI's 7 letters came within 3 units of the picture's left side as the first and 8 of its right as the
+third, where MP1's own names keep about 25. So the message, as it is made (GMesCreate), moves such a name 22 units in,
+by 4 spaces before or after a copy of it, as MP2's names are moved (`mp1-patches/names.c`). Two winners' (type 15,
+func_8007A0FC) has them side by side, WALUIGI 12 units from a name of 5 letters, but no one sees it: only what Trinity
+doesn't play makes it (minigame 0x08, which is unused, Bombsketball, 0x2A, and the Mini-Game House, 0x6B).
 
 Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
 full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character

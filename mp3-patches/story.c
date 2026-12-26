@@ -551,7 +551,7 @@ static u32 story_line(s16 window, u32 id) {
 
 // A window's text, by its number or as a string: lib/marioparty3's, but for the line (story_line).
 RECOMP_PATCH void func_8005B43C_main(s16 window, s32 text, s32 x, s32 y) {
-    u8* w = *(u8**)0x800CC69C + window * 0x26C;
+    u8* w = *(u8**)0x800CC69C + window * sizeof(TextWindow);
     u32 line = story_line(window, text);
 
     if (*(void**)(w + 0xD0) != NULL && w[0xD4] != 0) {

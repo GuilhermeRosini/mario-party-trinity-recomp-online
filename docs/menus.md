@@ -45,8 +45,14 @@ has come up in a party.
   Mini-Game modes alone. Each is a book, 0x50 + the course, as MP1's Bumper Ball Maze is three; `room_play` turns it
   into 0x39 and its course, written to 0x800CAFEE where MP2's own course menu leaves it (its explanation, 0x60, hands
   it on to 0x800FA656, the minigame's).
+- **A page with fewer minigames than books.** A guest game's last page seldom fills the shelf (MP2's second 1 vs 3 page
+  has one minigame for ten books). The places left over have no book: `books_place` puts a face's corners all in one
+  place in each of the model's vertex buffers, and back from the model's own copy of them (hmf + 0x40) when a page
+  fills the place again, MP3's always when the shelf is left. The glove can't go there, and a page turned under it, or
+  the shelf opened, puts it on the page's last book (`page_glove`). They were grey books like the closed ones, whose
+  window stayed empty.
 - **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
-  or missing one), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
+  one or none), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
   offsets func_801076B0 adds, undone and redone per book). A guest book's window is laid out as MP3's own: a
   picture of the minigame, its name in green and its rules beside it (Guest books' windows, below). The shelf's hover text (func_80108CF4) counts the guests' open and all books
   with MP3's ("You can play all 16 of the Duel Mini-Games").
@@ -112,6 +118,9 @@ has come up in a party.
   played before the program took them, or Driver's Ed never played) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
+  Mini-Game Room Pictures on the Graphics tab (src/settings.cpp), On unless set, turns all of it off: no frame is
+  copied, no file written, and no guest book shows a picture, nor does "Want to play again?", which has the game's logo
+  then. The files already there stay, for when it is On again.
   One of the easy set (roulette.c's `easy`, the lists a party's Mini-Game option draws from) has MP3's "EASY SET" along
   its picture's bottom edge, the sprite MP3's own easy books show, and none where it has no picture to be on.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,

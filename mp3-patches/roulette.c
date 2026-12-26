@@ -43,6 +43,10 @@ __asm__(".globl combined_logo\n combined_logo = 0x8F000F14\n");
 // combined_logo numbers them, the ID + 1 0 for any of the game's; 0 for none.
 s32 combined_roulette_test(s32 i);
 __asm__(".globl combined_roulette_test\n combined_roulette_test = 0x8F000F58\n");
+// combined.cpp's: a guest's minigame (2 MP2, 1 MP1, by its ID) has come up in a party (above 0), what opens it in the
+// Mini-Game Room. In an online match by the host's list, the same on every PC.
+s32 combined_room_unlocked(s32 game, s32 id);
+__asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n");
 // MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs each game
 // frame the cursor moves in, so the hand and the green highlight are not slid between the rows, nor up the list at the
 // wrap from the last name to the first, and the highlighted name stays in its bar (#218).
@@ -409,15 +413,18 @@ static u8* mp3_pool(s32 kind, s32* count) {
     return D_801020C8_shared_board[kind];
 }
 
-// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet and not landed on: the one
-// landed on is always named, as in MP3), a guest's own text for its.
+// A list entry's name: MP3's "????" for one that has not come up in a party yet, any game's, until it is landed on (the
+// one landed on is always named, as in MP3); else MP3's message for one of its own, a guest's own text for its.
 static void roulette_name_set(s16 obj, s32 kind, s32 minigame, s32 landed) {
-    if (minigame < 0) {
-        func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
-    } else if (landed || GWMgUnlockCheck(minigame - 1) != FALSE) {
-        func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
-    } else {
+    s32 known = landed || (minigame < 0 ? combined_room_unlocked(pick_game(minigame), pick_id(minigame)) > 0
+                                        : GWMgUnlockCheck(minigame - 1) != FALSE);
+
+    if (!known) {
         func_8005B43C_main(obj, 0x4748, -2, 4);
+    } else if (minigame < 0) {
+        func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
+    } else {
+        func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
     }
 }
 

@@ -1,10 +1,10 @@
 # Mods
 
 Trinity loads mods made for Trinity: N64Recomp mods (`.nrm` files) whose `game_id` is `mariopartytrinity`. A mod made
-for Mario Party: Recompiled, Mario Party 2: Recompiled or Mario Party 3: Recompiled doesn't load here. It isn't in the
-Mods list, whether installed or put in the `mods` folder by hand, and only the program's output says why ("Mod is for a
-different game"). A later release will show a message when you install one, and copy nothing. Its maker can port it
-(below). Why is decision 64 (`docs/decisions.md`).
+for Mario Party: Recompiled, Mario Party 2: Recompiled or Mario Party 3: Recompiled doesn't load here. Installing one
+shows a message that names it and copies nothing. One put in the `mods` folder by hand isn't in the Mods list, and only
+the program's output says why ("Mod is for a different game"). Its maker can port it (below). Why is decision 64
+(`docs/decisions.md`).
 
 ## Installing a mod
 

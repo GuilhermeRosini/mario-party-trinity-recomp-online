@@ -12,6 +12,7 @@ void combined_menu_colour(s32 game, void* form);
 __asm__(".globl combined_menu_colour\n combined_menu_colour = 0x8F000F68\n");
 void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
+void* HuMemMemoryAllocPerm(u32 size);
 s16 func_80055810_main(void*);
 
 #define LOGO_DETAIL 2 // 3 makes MP2's and MP3's files (73 and 83 KB) too big for the temp heap at board select
@@ -31,6 +32,13 @@ void logo_title_hide(void) {
     }
 }
 
+// The shown logo's centre moved to (x, y).
+void logo_title_move(s32 x, s32 y) {
+    if (logo_group != -1) {
+        func_80054904_main(logo_group, 0, (s16)x, (s16)y);
+    }
+}
+
 // Game's logo (1 MP1, 2 MP2, 3 MP3) fit in max_w x max_h of the game's pixels, centred on (x, y), in place of any
 // shown; its width, 0 if it can't be read (then the caller names the game in text).
 s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h) {
@@ -40,7 +48,13 @@ s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h) {
 
     logo_title_hide();
     size = combined_logo(game, NULL, max_w * LOGO_DETAIL, max_h * LOGO_DETAIL);
-    if (size == 0 || (data = HuMemMemoryAllocTemp(size)) == NULL) {
+    if (size == 0) {
+        return 0;
+    }
+    // The temp heap is 96 KB in all, too little for MP2's logo at the replay screen's size (play_again.c, 80-odd KB):
+    // then the perm heap, where MP3 reads its own sprites' files. Either is freed the same way.
+    data = HuMemMemoryAllocTemp(size);
+    if (data == NULL && (data = HuMemMemoryAllocPerm(size)) == NULL) {
         return 0;
     }
     combined_logo(game, data, max_w * LOGO_DETAIL, max_h * LOGO_DETAIL);

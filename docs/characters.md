@@ -134,13 +134,21 @@ A minigame writes a player's name in text ("LUIGI WON!", "MARIO / LUIGI WON!") f
 and Daisy's names use. src/combined.cpp writes "WALUIGI" or " DAISY " over the name of the slot one plays as the
 minigame starts, and MP2's own back as it ends.
 
-A 2 vs 2's banner ("MARIO / LUIGI WON!", func_8006F10C's message type 0x14) draws a team's two names side by side, the
-first at x 85 and the second at 220, about 22 units a letter, so MP2's centred names always had a letter or two
-between them. WALUIGI fills its 7 letters, so by a centred name the two touched (DAISYWALUIGI, #222). So in a 2 vs 2
-the teammate of a 7-letter name has its name put at the far side of its 7: "DAISY  " when it is drawn first,
-"  DAISY" when second, MP2's own names too ("MARIO  "). The first is the team's lower player (Bobsled Run gives a
-team's first rider to its first player in its group, MP2's code at 0x8010562C), and the names are put back as the
-minigame ends. A name alone is then a letter off its centre.
+A banner that names two players ("MARIO  LUIGI  WON!", func_8006F10C, a message of type 0x11) draws them side by side,
+centred at x 85 and 220 (236 after DK), 22 units a letter and 11 a space, so MP2's own names, 5 letters each, are 25
+units apart. WALUIGI's 7 letters reach 22 units further to each side: by a centred name it left 3, and the two read as
+one (DAISYWALUIGI, #222; WALUIGIYOSHI, #428). So the shorter of two such names is moved 22 units outward, which keeps
+MP2's 25 (`mp2-patches/names.c`). Three players' banner (type 0x15, func_8006FCE4) and four's (0x16, func_800708AC) fly
+their names in at half size, and only where they come to rest counts: in three's the first two change sides, the first
+from x 95 to about 230 and the second from 210 to about 85, with the third alone above them; four's go from x 50 and 260
+to 80 and 230, in two rows. The same 22 units outward keep MP2's space there too, 35 to 40 units.
+
+The order is the message's own, not the players': most 2 vs 2 minigames name the lower player first, but five (0x1A,
+0x1F, 0x20, 0x42 and Torpedo Targets, 0x43) seat each team's two at random in the rules screen (func at 0x80108170) and
+name them by seat. #222's fix went by the lower player and put half of Torpedo Targets' names on the wrong side. So the
+names are placed as the message is made (func_800691FC, which every one goes through), before its letters are: a moved
+name is a copy with 4 spaces before or after it, the table's pointer made its, and every next message points the table at
+MP2's own again, so a name alone is on its centre.
 
 MP2's Face Lift (minigame 0x0C, its overlay at ROM 0x1CFB60, 0x80102800) draws each player's name in their corner from
 a table of its own, as MP1's does (Face Lift, below): pointers by character at 0x80109A24 (ROM 0x1D6D84) to full-width
@@ -151,20 +159,25 @@ MP2 reads a name a byte at a time (func_8008D4DC, func_8008D3C8), so one may sta
 corners said the slots' (#360). Stderr's "Face Lift (names): MP2's MARIO's is DAISY" says it ran.
 
 The message bank's names (ROM 0x1142DD0, messages 0x46 + character and 0x4C + character, read by func_80068CD4_698D4)
-are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and little
-else. The explanation writes no player's name; the results after a minigame are MP3's.
+are not read in a minigame: there the bank gives the explanation its minigame's name (0x3D9 + its number) and its
+pages. The explanation does name players: where the two sides of a 1 vs 3 or 2 vs 2 have controls of their own (Bowl
+Over, Torpedo Targets), each side's Controls page is headed by its players' names (func_80103C84 of overlay 0x5F, and
+0x60's), message 0x1BA + character, which is the name picture of the next paragraph. The results after a minigame are
+MP3's.
 
-The board's text, which plays in MP2's own scenes of its boards (docs/boards.md: the opening's turn order, the
-Bowser space, Chance Time, Last 5 Turns and the party's end), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
+MP2's text, in the scenes of its boards (docs/boards.md: the opening's turn order, the Bowser space, Chance Time,
+Last 5 Turns and the party's end) and in a minigame's explanation and pause box, where the players' names head their
+side's controls (Torpedo Targets', a 2 vs 2, #427, #468), names a player by a picture, not a message: control code 0x18 and a character's number ("goes to \x18\x03!" in the Bonus Stars' awards,
 "Captain \x18\x03!!!" in the Superstar's story) draws that character's name in green capitals. func_8008AA90 draws it
 as a sprite from a file of dir 0 (Mario 0x46, Luigi 0x47, Peach 0x48, Yoshi 0x49, Wario 0x4B, DK 0x4A: a 38x12 4-bit
 picture of the name's letters from column 0), named by a 12-byte row of a table in MP2's main data at 0x800CD988 (the
 file at +4, the room the text gives the name at +9). MP2 has no picture of WALUIGI or DAISY, so src/combined.cpp
 (window_name_for) puts them together from the letters of MP2's own names as it loads the ROM, a column apart (WALUIGI
-needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays one of those scenes the
-stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
-after (stand_in_rom's board_text). Not in a minigame: with it in every minigame, Move to the Music's first allocation found MP2's heap broken as it
-started, as it did when the message bank's offsets were changed instead, a cause not found.
+needs 40 columns, so its picture is widened). They go in the ROM's free end, and while MP2 plays a scene or a minigame
+the stand-in's dir 0 entry points at its player's picture and its row's room is made the picture's, MP2's own again
+after (stand_in_rom). Until v0.2.3 that was in the board's scenes alone, so a pause box said the slots' names: with
+it in every minigame, Move to the Music had crashed as it started, at an allocation in func_80025384, on a broken
+heap. That was the faces' fault (The faces, by name, below), fixed a day later, not the names'.
 
 Some minigames draw a name as a picture instead: Slot Car Derby's corners (MARIO over its speed), Deep Sea Salvage's
 (over the coins), Rakin' 'em In's, Quicksand Cache's and Torpedo Targets'. The pictures are files of MP2's data file
@@ -381,7 +394,7 @@ MP2's Grab Bag (overlay GrabBag, MP2's minigame 0x07) does the same with a table
 slot, Daisy had no bag on the rules screen, Waluigi's hung at his legs and a stray one floated by the title, and in
 play neither had one while Luigi, whose body's name is Waluigi's, had two (issue #182); on Linux the game crashed in MP2's func_800B30D0 (from func_800286FC) as the rules screen faded in, 3 runs of 3, and on Windows (Direct3D 12, 4K) nothing was drawn from the rules screen on, its scene staying 0x5F through 75 s of presses, in v0.1.37 and main alike. So MP2's dirs also name the
 guest's body as the slot character's high, medium and low models (0xD1-0xD3) have it, read from the slot
-character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD) keep the guest's own body.
+character's own dir (2, 3, 7, 4, 5, 6) as the ROM is loaded. The costumes (0xD4-0xDD), the guest in the board's clothes (Waluigi's and Daisy's board costumes, docs/boards.md), keep the guest's own body's name.
 
 ### The faces, by name
 
@@ -409,12 +422,22 @@ MP1's Chance Time's overlay (0x01) has its own mixed-case names in its read-only
 then Wario's to Mario's. (Another set, "DONKEY" and "YOSI", is in the overlay at 0x31BF04, which the combined program
 never plays.) The message bank's names (ROM 0xFCB860, messages 0x2C + character and 0x32 + character, "Mario" and its
 NUL) are read by the board's code, which plays in the party's end MP1 plays for its own boards, and by a minigame's
-pause box, which heads each side's controls with its players' (0x8007B71C on). A message is read
+pause box, which heads each side's controls with its players' (0x8007B71C on), as the rules screen before it does
+(overlay 0x6F, func_800F7C58) where the sides' controls differ (minigames 0x10, 0x11, 0x1F, 0x23, 0x31, 0x32 and 0x36,
+by the second message in its table at 0x8010E4F8). A message is read
 from the ROM by a copy in RAM of the bank's offsets (0x800D8918 points at it, 0x800D8910 holds the bank's ROM
 address): "Waluigi" and "Daisy" go after the ROM as messages of their own, and the stand-in's two offsets point at its
 player's while MP1 plays. src/combined.cpp (mp1_names) writes the stand-in's MP3 name over
 its slot's name in the three tables as the minigame starts. It also writes it into Chance Time's names in the ROM,
 which an overlay is loaded from after the handover. As the minigame ends it puts MP1's own names back.
+
+Two of the banners name players together, 22 units a letter and 11 a space as MP2's. Three winners' (type 19,
+func_8007A978, Tug o' War's three) has each on a line of its own, centred at x 80, 160 and 240, so none is beside
+another; but WALUIGI's 7 letters came within 3 units of the picture's left side as the first and 8 of its right as the
+third, where MP1's own names keep about 25. So the message, as it is made (GMesCreate), moves such a name 22 units in,
+by 4 spaces before or after a copy of it, as MP2's names are moved (`mp1-patches/names.c`). Two winners' (type 15,
+func_8007A0FC) has them side by side, WALUIGI 12 units from a name of 5 letters, but no one sees it: only what Trinity
+doesn't play makes it (minigame 0x08, which is unused, Bombsketball, 0x2A, and the Mini-Game House, 0x6B).
 
 Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
 full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character
@@ -508,10 +531,11 @@ The minigame's end puts the entry back.
 | 0x1B 0x0B-0x10 | Day at the Races | a 32x32 head in a coloured bubble | made at the ROM's load: Peach's bubble with MP3's Daisy head, Luigi's with MP3's Waluigi head. Named their own (W, D): each bubble names its texture after its character (`111_ruige`, Luigi's), so with Luigi playing beside Waluigi one of the two was drawn for both (#221) |
 | 0x19 0x00-0x05 | Bumper Balloon Cars (its overlay's tables at 0x80108520, by the character) | each character's car: one mesh of the car (one 32x128 texture, the flag's colour too) and the character's head in it, told apart by their textures | made at the ROM's load (`with_driver`): Luigi's car without his head (ATR1's 0) and with MP3's Waluigi's low one (8 0xA2) where it was, its greens violet; Peach's without hers (1 and 2) and with MP3's Daisy's (9 3), hair and all (its colour turned to 36 degrees, as MP2 draws a model colour about squared: MP3's own came out red), its pinks light blue. Violet at 262 degrees, apart from Wario's purple (295); light blue at 205, near her jewels', as the balloons are half clear and the floor yellow: a yellow one stood 6-19 from the floor (Lab distance), DK's orange 13-42, the light blue 69 or more. Named their own (W, D). The stand-ins drove (#360) |
 | 0x19 0x0D-0x12 | Bumper Balloon Cars | each character's balloon, a 32x32 4-bit picture of a ramp of their colour | made at the ROM's load (`turned_picture`): Luigi's and Peach's turned to their cars' colours |
+| 0x43 0x17-0x1C | Driver's Ed (played from the Mini-Game Room) | each character's car: one mesh of the car (texture 0, the character's colour) and the character's head in it (Luigi's 1 and 2, his high model's; Peach's hair and face in model colours, so not to be told by a texture) | made at the ROM's load (`with_driver`): Luigi's car without his head and with MP3's Waluigi's (8 0xA0), its greens violet; and with MP3's Daisy's (9 0x00), tipped back so her hair lies on the boot, its greens light blue, as Bumper Balloon Cars' are. Named their own (W, D) |
 | 0x31 0x36-0x3B | Face Lift | each character's glove (Luigi's white, Peach's long) | Peach's glove for Daisy, Luigi's for Waluigi |
-| 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange and its blues turquoise; Luigi's with MP3's Waluigi's own head (8 0xA0's, below) in place of its driver's, its blue bricks violet. Named their own (W, D): with Luigi playing beside Waluigi, Luigi's tank was drawn for both (#221) |
-| 0x30 0x0D-0x12 | Magnet Carta (its overlay's table, by the character) | each character's driver on their kart: face (texture 0) and clothes (1), in their MP2 model's layout | made at the ROM's load: Luigi's with MP3's Waluigi's own head (8 0xA0's, below) in place of its own, for Waluigi; Peach's with MP3's Daisy face (9 0x00's 0), her dress and crown's pinks orange, its blues turquoise and her yellow hair auburn, for Daisy. Named their own (W, D). The stand-ins' heads rode the karts (#221) |
-| 0x27 0x0E-0x18 (even) | Archer-ival | each character's archer, in their MP2 model's layout | made at the ROM's load: Luigi's with MP3's Waluigi overalls (8 0xA0's texture 1) in its texture 0, for Waluigi; Peach's, her pinks orange and her blues turquoise, for Daisy. Named their own (W, D) |
+| 0x32 0x05-0x0A | Shell Shocked | each character's tank, the driver's face and clothes in its textures | made at the ROM's load: Peach's tank with MP3's Daisy face (9 0x00's texture 0), its pinks turned orange, its earrings turquoise and its crown Daisy's (red, a gold and a blue gem, as 9 0x00's texture 4: Peach's is gold with a red and a blue one, #445); Luigi's with MP3's Waluigi's own head (8 0xA0's, below) in place of its driver's, its blue bricks violet. Named their own (W, D): with Luigi playing beside Waluigi, Luigi's tank was drawn for both (#221) |
+| 0x30 0x0D-0x12 | Magnet Carta (its overlay's table, by the character) | each character's driver on their kart: face (texture 0) and clothes (1), in their MP2 model's layout | made at the ROM's load: Luigi's with MP3's Waluigi's own head (8 0xA0's, below) in place of its own, for Waluigi; Peach's with MP3's Daisy face (9 0x00's 0), her dress's pinks orange, her earrings turquoise, her yellow hair auburn and her crown Daisy's red, as the tank's, for Daisy. Named their own (W, D). The stand-ins' heads rode the karts (#221) |
+| 0x27 0x0E-0x18 (even) | Archer-ival | each character's archer, in their MP2 model's layout | made at the ROM's load: Luigi's with MP3's Waluigi overalls (8 0xA0's texture 1) in its texture 0, for Waluigi; Peach's, her pinks orange and her crown Daisy's red, for Daisy. Named their own (W, D) |
 | 0x27 0x0F-0x19 (odd) | Archer-ival | each character's archer again, with the quiver | made at the ROM's load: Luigi's with MP3's Waluigi overalls (8 0xA0's 1) in its texture 0, for Waluigi; Peach's with MP3's Daisy textures 2 and 3 (9 0x00's, the layout of its 0 and 1), for Daisy. Named their own (W, D) |
 | 0x27 0x00-0x05 | Archer-ival | each character's target board, a 32x48 picture of them running on wood (`mato_<x>_DEF`; every board but Mario's also holds Mario's, `mato_m`) | made at the ROM's load: Luigi's turned, greens violet and blues near black, for Waluigi; Peach's turned, pinks orange and the yellow hair auburn, for Daisy (the wood, about 30 degrees, stays). Named their own (W, D). The stand-ins' boards stood instead (#221) |
 | 0x4A 0x18-0x1D, 0x24-0x29 | Torpedo Targets (its overlay's tables, one for each side) | each character's head in their sub's hatch: Luigi's textures are Filet Relay's penguin's (0x26 0x0E's 1 and 2) byte for byte, Peach's Bobsled Run's rider's (0x29 0x19's) | made at the ROM's load as those are: MP3's Waluigi's own head (his low model's, 8 0xA2's, below) in place of Luigi's, for Waluigi; Peach's as Bobsled Run's Daisy rider, for Daisy. Named their own (W, D). The stand-ins' heads were in the subs (#221) |
@@ -526,7 +550,7 @@ The minigame's end puts the entry back.
 | 0x26 0x0D-0x12 | Filet Relay (the same table) | each character's penguin: one body (19 objects), its two suit colours COL1 0 and 1, the character's face (texture 1) and the side of their head (2: Luigi's cap and overalls, Peach's hair and earring) in their MP2 model's layout, named after the character (c001n_0) | made at the ROM's load: Luigi's with MP3's Waluigi's own head (his low model's, 8 0xA2's, below) in place of its own and a violet suit, for Waluigi; Peach's with MP3's Daisy face and hair side (9 0x00's 0 and 4), an orange suit and auburn hair, for Daisy. Named their own (W, D) |
 | 0x23 0x0D-0x12 | Look Away (its overlay's table at 0x80106748, by the character) | each character's head alone, the face pictures (its table at 0x80106760, of the character's dir) put on its face texture: Mario's and Luigi's the head mesh of their high model at rest, Peach's another make of hers, 1.3 times as big and set lower | made at the ROM's load for each slot (`slot_head`): the guest's high model in their dir of the slot (its head and face named the slot character's), every part its root holds but the head's scaled to nothing, the head at rest, and its motions (MTN1, a pose a joint, which would scale them back) left out. Waluigi's at the root's place, of his model's own scale, as Mario's; Daisy's where Peach's is and of its scale, her two hair joints (`cone7_2_1_group`, the long `cone7_3_1_group` it holds) turned and scaled as Peach's head here has them, folded in (`hair_folded_like`). The stand-in's head showed the guest's face (#178); Daisy's hair, at her model's rest, stood out behind her head as a long spike when she turned it (#222) |
 | 0x23 0x13-0x24 | Look Away (its overlay's table at 0x801066E0, three by the character: 0x13 + 3 * character + 0-2) | each character's faces of the minigame's own: the one a head turns with (index 13 of the 16 the overlay reads for a player at 0x80106AE0), and the two the top player's mouth takes in turn with the first face as it calls (14, 15). Each a strip of three frames of one look (open, half shut, shut), 64x192 at 4 bits a pixel | made at the ROM's load for each slot (`face_strip`): the slot's strip with MP3's face of one frame in each frame, and its palette. Waluigi's wide eyes (8 0xAA), open mouth (8 0xA8) and teeth (8 0xA5); Daisy's open eyes (9 0x25), her smile (9 0x27, a strip of three as it is) and her round mouth (9 0x24). The stand-in's showed: Daisy with Luigi's eyes and moustache, Waluigi with Yoshi's green (#222) |
-| 0x29 0x17-0x1C | Bobsled Run | each character's rider in the sled once seated: the head alone, under a root at the seat, its face (texture 0) and the side of the head (1: Luigi's cap, Peach's crown) | made at the ROM's load: Luigi's with MP3's Waluigi's own head (8 0xA0's, below) in place of its own, for Waluigi; Peach's with MP3's Daisy face (9 0x00's 0, 64x64, sampled to the rider's 48x48), auburn hair and turquoise earrings and crown gems, for Daisy. Named their own (W, D). The stand-in's rider showed once seated (#180) |
+| 0x29 0x17-0x1C | Bobsled Run | each character's rider in the sled once seated: the head alone, under a root at the seat, its face (texture 0) and the side of the head (1: Luigi's cap, Peach's crown) | made at the ROM's load: Luigi's with MP3's Waluigi's own head (8 0xA0's, below) in place of its own, for Waluigi; Peach's with MP3's Daisy face (9 0x00's 0, 64x64, sampled to the rider's 48x48), auburn hair, turquoise earrings and Daisy's red crown, as the tank's (#445: it stayed Peach's gold), for Daisy. Named their own (W, D). The stand-in's rider showed once seated (#180) |
 | 0x29 0x1D, 0x21 + 5 * character | Bobsled Run | the rider's seat and ride motions, of the rider's root and joints (1-3, the push and jump, are the player model's and left as they are) | Luigi's for Waluigi, Peach's for Daisy, as their riders are made from those |
 | 0x29 0x0D-0x12 | Sky Pilots and Bobsled Run (their overlays' tables, by the character) | the heads on its progress bar, 16x16 at 4 bits a pixel, facing right | MP3's 0x21 0x06 and 0x07 as they are (MP3's of the same layout, 0-7 by MP3's character). The stand-in's head was on the bar (#183) |
 | 0x46 0x05-0x0A | Dizzy Dancing (its overlay's list at 0x80107814) | each character's stagger while dizzy: a whole model with a motion (MTN1) made for its skeleton, of which only the motion shows | Luigi's for Waluigi, Peach's for Daisy, their textures named their own (W, D), as Mecha-Marathon's below. With the stand-in's motion on her joints Daisy walked on her hands (#332) |
@@ -662,8 +686,7 @@ Torpedo Targets `0x4D500243` (0x3A) and Deep Sea Salvage `0x4D500248` (0x3C).
 Left as they are, being no character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, Face Lift's
 models and faces (0x31), Rakin' 'em In's 0x1A 0x0D-0x12, Bowser's Big Blast's stands and plungers (0x49 0x03-0x0F),
 the Bloopers (0x3A, 0x3B), the fruit (0x3D), the podiums (0x34) and Slot Car Derby's balloon (0x40 0x18).
-The results screen's portraits are MP3's own. Driver's Ed has a car a character (0x43 0x17-0x1C), the stand-in's
-still: only MP2's own Mini-Game modes play it, which are never played here, nor is it in the Mini-Game Room. Crazy
+The results screen's portraits are MP3's own. Crazy
 Cutters has no table of six of its own (Magnet Carta's and Torpedo Targets' heads are their own files, above). Rows of
 motions a character: the duels' (Desert's Quick Draw Corks, Pirate's Saber Swipes) were looked at in a frame dump from
 the Mini-Game Room and are right, as Bob-omb Barrage's are; Rules Land's and the Minigame Coaster's are never played
@@ -787,7 +810,8 @@ machine while the HUD named the guest (#221).
 `mp1_guest_dirs::append_dolls` makes theirs as the ROM is loaded (`guest_files::made`): Waluigi's is Luigi's with
 the shirt and cap violet, the overalls near black and the L turned upside down (a Γ: 10x10 at 10, 7 of texture 1);
 Daisy's is Peach's with her yellow hair auburn (the face's and the back's in `peach_3_DEF`, 55 degrees, beside the
-crown's paler yellow at 61, which stays: the back was left blonde until #221), her dress and crown's pinks orange and the blues turquoise. MP1 keeps
+crown's paler yellow at 61, which becomes the red of Daisy's own crown, its red gem gold: the back was left blonde
+until #221, the crown Peach's until #445), her dress's pinks orange and the blues turquoise. MP1 keeps
 one texture of a name, as MP2 does (`lu_DEF` is the low model's too), so theirs are named their own (W, D). While
 Crane Game plays, `dress_doll` points dir 0x36's entry for the stand-in at theirs, as `dress_bobsled` does, and
 `undress` puts it back. Stderr's "Waluigi's Crane Game doll at ROM ..." and "MP1's character 1's Crane Game doll is
@@ -829,3 +853,11 @@ A test is the survey with the event `0x4D50012F` in a 2 vs 2 minigame's place, `
 `0x4D500111` in a 1 vs 3 one's (its first side alone, so the other three are the pins), and
 `COMBINED_CHARACTERS=6712` (`1267` for Bowl Over); MP1's 0x800F09F4 is the minigame's ID while it plays. Stderr names
 each file as it is put in.
+
+A car's model has a head of its own, its character's. The race takes the player's from his low model (0x9F) by its name
+(`func_80020EA0`, sized by a table of the race's), but MP1's rules screen (0x6F) shows the car as it is, so Peach and
+Luigi came up in Daisy's and Waluigi's cars there (#433). `mp1-patches/slot_car.c` puts the player's own on for those two
+as the car's run in starts (`func_80105B24_MinigameInstructions`), with the race's sizes; `combined_stand_in` (0x8F000F10)
+says who they are. MP2's rules (0x60) join it themselves. A part's current size (0x50 of its place, what the race sets) is
+drawn only in a model with an animation. The rules' cars have none and are drawn by matrices made at the load, so there
+the size goes in the place's loaded one (0x20) and `func_8003394C` makes the matrices again.

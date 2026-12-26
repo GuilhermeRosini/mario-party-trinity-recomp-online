@@ -43,6 +43,10 @@ __asm__(".globl combined_logo\n combined_logo = 0x8F000F14\n");
 // combined_logo numbers them, the ID + 1 0 for any of the game's; 0 for none.
 s32 combined_roulette_test(s32 i);
 __asm__(".globl combined_roulette_test\n combined_roulette_test = 0x8F000F58\n");
+// combined.cpp's: a guest's minigame (2 MP2, 1 MP1, by its ID) has come up in a party (above 0), what opens it in the
+// Mini-Game Room. In an online match by the host's list, the same on every PC.
+s32 combined_room_unlocked(s32 game, s32 id);
+__asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n");
 // MP3's native (its patches/syms.ld), told the row the cursor is on while the list spins: the engine unpairs each game
 // frame the cursor moves in, so the hand and the green highlight are not slid between the rows, nor up the list at the
 // wrap from the last name to the first, and the highlighted name stays in its bar (#218).
@@ -179,6 +183,10 @@ static const Mp2Minigame mp2_2v2[] = {
     { 0x44, "\x0B" "Destruction Duet", TRUE },
 };
 
+// The last MP2_ROOM_ONLY are the Mini-Game Room's alone: Driver's Ed's five courses, a type of its own in MP2's table (5,
+// one player, played from its Mini-Game modes), which no party of MP2's draws and so none here. Its one minigame, 0x39, is
+// five books, as MP1's Bumper Ball Maze is three: 0x50 + the course, IDs past MP2's own, src/combined.cpp's to tell.
+#define MP2_ROOM_ONLY 5
 static const Mp2Minigame mp2_item[] = {
     { 0x01, "\x0B" "Bowser Slots", TRUE },
     { 0x02, "\x0BRoll Out the Barrels", TRUE },
@@ -186,6 +194,11 @@ static const Mp2Minigame mp2_item[] = {
     { 0x04, "\x0BHammer Slammer", TRUE },
     { 0x05, "\x0BGive Me a Brake\xC2", TRUE },
     { 0x06, "\x0BMallet\x3DGo\x3DRound", TRUE },
+    { 0x50, "\x0B" "Driver\x5Cs Ed 1", FALSE },
+    { 0x51, "\x0B" "Driver\x5Cs Ed 2", FALSE },
+    { 0x52, "\x0B" "Driver\x5Cs Ed 3", FALSE },
+    { 0x53, "\x0B" "Driver\x5Cs Ed 4", FALSE },
+    { 0x54, "\x0B" "Driver\x5Cs Ed 5", FALSE },
 };
 
 static const Mp2Minigame mp2_battle[] = {
@@ -208,8 +221,8 @@ static const Mp2Minigame mp2_duel[] = {
     { 0x40, "\x0BRock\x82 Paper\x82 Mario", TRUE },
 };
 
-// Not static: mp3-patches/minigame_room.c fills the Mini-Game Room's shelves from these too.
-const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
+// MP2's of a kind that a party's roulette draws from.
+static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp2_4p);
@@ -221,7 +234,7 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
             *count = ARRAY_COUNT(mp2_2v2);
             return mp2_2v2;
         case MINIGAME_ITEM:
-            *count = ARRAY_COUNT(mp2_item);
+            *count = ARRAY_COUNT(mp2_item) - MP2_ROOM_ONLY;
             return mp2_item;
         case MINIGAME_BATTLE:
             *count = ARRAY_COUNT(mp2_battle);
@@ -232,6 +245,16 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     }
     *count = 0;
     return NULL;
+}
+
+// And all of MP2's of a kind, the Mini-Game Room's own with them. Not static: mp3-patches/minigame_room.c fills the room's
+// shelves from these, and mp3-patches/records.c finds its lines' names.
+const Mp2Minigame* mp2_room_pool(s32 kind, s32* count) {
+    const Mp2Minigame* pool = mp2_pool(kind, count);
+    if (pool == mp2_item) {
+        *count += MP2_ROOM_ONLY;
+    }
+    return pool;
 }
 
 // MP1's of the 4-player, 1 vs 3 and 2 vs 2 kinds, and its 1-player ones as Item minigames (one player plays, for MP1's
@@ -390,15 +413,18 @@ static u8* mp3_pool(s32 kind, s32* count) {
     return D_801020C8_shared_board[kind];
 }
 
-// A list entry's name: MP3's message for one of its own (or its "?" one, not unlocked yet and not landed on: the one
-// landed on is always named, as in MP3), a guest's own text for its.
+// A list entry's name: MP3's "????" for one that has not come up in a party yet, any game's, until it is landed on (the
+// one landed on is always named, as in MP3); else MP3's message for one of its own, a guest's own text for its.
 static void roulette_name_set(s16 obj, s32 kind, s32 minigame, s32 landed) {
-    if (minigame < 0) {
-        func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
-    } else if (landed || GWMgUnlockCheck(minigame - 1) != FALSE) {
-        func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
-    } else {
+    s32 known = landed || (minigame < 0 ? combined_room_unlocked(pick_game(minigame), pick_id(minigame)) > 0
+                                        : GWMgUnlockCheck(minigame - 1) != FALSE);
+
+    if (!known) {
         func_8005B43C_main(obj, 0x4748, -2, 4);
+    } else if (minigame < 0) {
+        func_8005B43C_main(obj, (s32)(u32)guest_name(kind, minigame), -2, 4);
+    } else {
+        func_8005B43C_main(obj, minigame + FILE_FROM_OVL_ID(boardcall) - 1, -2, 4);
     }
 }
 

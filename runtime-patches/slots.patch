@@ -384,7 +384,7 @@ index e382ecb..efaeb3c 100644
              if (!recomp::sram_allowed()) {
                  ultramodern::error_handling::message_box("Attempted to use SRAM saving with other save type");
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index eaed55e..e0c8d49 100644
+index e7a1a9b..3704c17 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
 @@ -15,6 +15,8 @@
@@ -396,7 +396,7 @@ index eaed55e..e0c8d49 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -975,6 +977,182 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -976,6 +978,182 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
@@ -605,6 +605,21 @@ index 1cb3f6a..632aa80 100644
  uint8_t dmem[0x1000];
  uint16_t rspReciprocals[512];
  uint16_t rspInverseSquareRoots[512];
+diff --git a/ultramodern/include/ultramodern/renderer_context.hpp b/ultramodern/include/ultramodern/renderer_context.hpp
+index 367baa9..5f4cc63 100644
+--- a/ultramodern/include/ultramodern/renderer_context.hpp
++++ b/ultramodern/include/ultramodern/renderer_context.hpp
+@@ -93,6 +93,10 @@ namespace ultramodern {
+                 // what the renderer has to build before the game draws is built here, where it holds up nothing the
+                 // player hears, rather than at the game's first frames, where the game waits with its sound started.
+                 virtual void prepare_for_game() {}
++                // Called on the graphics thread after a switch of game slots (ultramodern::slots::switch_runtime), before
++                // anything the slot switched to draws or shows: RDRAM holds another game's memory now, so what the
++                // renderer compares with it to find a framebuffer the CPU wrote to has to start over.
++                virtual void rdram_replaced() {}
+ 
+             protected:
+                 SetupResult setup_result;
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
 index 79670bc..93d2696 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
@@ -726,7 +741,7 @@ index 212234e..2949587 100644
  }
  
 diff --git a/ultramodern/src/coroutine_threads.cpp b/ultramodern/src/coroutine_threads.cpp
-index 3770550..2baded3 100644
+index 7dca77d..05e187d 100644
 --- a/ultramodern/src/coroutine_threads.cpp
 +++ b/ultramodern/src/coroutine_threads.cpp
 @@ -34,6 +34,15 @@ struct {
@@ -745,7 +760,7 @@ index 3770550..2baded3 100644
  uint8_t* game_rdram = nullptr;
  std::atomic_bool host_thread_done = true;
  
-@@ -91,6 +100,11 @@ void ultramodern::coroutine_threads::create(RDRAM_ARG PTR(OSThread) t_, PTR(thre
+@@ -99,6 +108,11 @@ void ultramodern::coroutine_threads::create(RDRAM_ARG PTR(OSThread) t_, OSId id,
  }
  
  void ultramodern::coroutine_threads::start_first(RDRAM_ARG PTR(OSThread) t) {
@@ -757,7 +772,7 @@ index 3770550..2baded3 100644
      host_thread_done = false;
      // It runs on past the end of the program's main, as the game's threads do when each has its own.
      std::thread{ [](int first) {
-@@ -103,6 +117,27 @@ void ultramodern::coroutine_threads::start_first(RDRAM_ARG PTR(OSThread) t) {
+@@ -111,6 +125,27 @@ void ultramodern::coroutine_threads::start_first(RDRAM_ARG PTR(OSThread) t) {
      }, thread_of(TO_PTR(OSThread, t))->waits_on }.detach();
  }
  
@@ -785,7 +800,7 @@ index 3770550..2baded3 100644
  void ultramodern::coroutine_threads::run(RDRAM_ARG OSThread* to) {
      const PTR(OSThread) self = thread_self;
      thread_of(TO_PTR(OSThread, self))->waits_on = coroutines::current();
-@@ -137,10 +172,12 @@ bool ultramodern::coroutine_threads::done() {
+@@ -145,10 +180,12 @@ bool ultramodern::coroutine_threads::done() {
  void ultramodern::coroutine_threads::copy_out(std::vector<uint8_t>& to) {
      game_state::put(to, table);
      game_state::put(to, thread_self);
@@ -800,18 +815,18 @@ index 3770550..2baded3 100644
 +    return sizeof(table) + sizeof(thread_self) + sizeof(parked);
  }
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 0bbe071..e70cf01 100644
+index e5878b9..ad731c1 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
-@@ -14,6 +14,7 @@
+@@ -16,6 +16,7 @@
  #include "ultramodern/ultra64.h"
  #include "ultramodern/ultramodern.hpp"
  #include "ultramodern/extensions.h"
 +#include "ultramodern/coroutines.hpp"
- #include "ultramodern/game_state.hpp"
- #include "game_state_parts.hpp"
  
-@@ -45,7 +46,12 @@ struct PrepareForGameAction {
+ #include "ultramodern/rsp.hpp"
+ #include "ultramodern/renderer_context.hpp"
+@@ -45,7 +46,16 @@ struct PrepareForGameAction {
      moodycamel::LightweightSemaphore* done;
  };
  
@@ -821,11 +836,39 @@ index 0bbe071..e70cf01 100644
 +    moodycamel::LightweightSemaphore* done;
 +};
 +
-+using Action = std::variant<SpTaskAction, ScreenUpdateAction, UpdateConfigAction, DummyWorkloadAction, PrepareForGameAction, FenceAction>;
++// RDRAM holds another game slot's memory (ultramodern::slots::switch_runtime, RendererContext::rdram_replaced).
++struct RdramReplacedAction {
++};
++
++using Action = std::variant<SpTaskAction, ScreenUpdateAction, UpdateConfigAction, DummyWorkloadAction, PrepareForGameAction, FenceAction, RdramReplacedAction>;
  
  struct ViState {
      const OSViMode* mode = nullptr;
-@@ -503,15 +509,22 @@ void vi_thread_func() {
+@@ -106,6 +116,14 @@ static struct {
+         ViState states[2];
+         ultramodern::renderer::ViRegs regs;
+         ultramodern::renderer::ViRegs update_screen_regs;
++        // Set by a switch of game slots: the screen is black until the slot switched to swaps in a framebuffer it has
++        // drawn since (ultramodern::slots::switch_runtime).
++        bool blank = false;
++        std::atomic<bool> drawn = false;
++        // A frame's first task has been queued, and its swap hasn't come. frame_cut: the slot switched to was left there,
++        // so its first swap shows a frame begun before it was left, which ends no black.
++        std::atomic<bool> frame_begun = false;
++        bool frame_cut = false;
+ 
+         ViState* get_next_state() {
+             return &states[cur_state ^ 1];
+@@ -133,7 +151,7 @@ static struct {
+ 
+             // Process the VI state flags.
+             uint32_t hStart = common_regs->hStart;
+-            if (next_state->state & VI_STATE_BLACK) {
++            if (blank || (next_state->state & VI_STATE_BLACK)) {
+                 hStart = 0;
+             }
+ 
+@@ -494,15 +512,22 @@ void vi_thread_func() {
          // The screen update shows the framebuffer this VI swaps in, queued right behind the workloads that drew it and
          // before the next frame's. Queued before the swap, it showed the one swapped in at the VI before: a VI late, after
          // the next frame's first workloads, where RT64_GAME_FRAME_WORKLOADS ends a game frame at its framebuffer's present.
@@ -853,7 +896,7 @@ index 0bbe071..e70cf01 100644
  #endif
  
          // If the game has started, handle sending VI and AI events.
-@@ -573,6 +586,9 @@ void dp_complete() {
+@@ -560,6 +585,9 @@ void dp_complete() {
      ultramodern::enqueue_external_message_src(events_context.dp.mq, events_context.dp.msg, false, ultramodern::EventMessageSource::Dp);
  }
  
@@ -863,7 +906,7 @@ index 0bbe071..e70cf01 100644
  void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready) {
      ultramodern::set_native_thread_name("SP Task Thread");
      ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
-@@ -597,6 +613,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -584,6 +612,8 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
                  while (queue.try_dequeue(task_left)) {
                  }
              }(events_context.sp_task_queue);
@@ -872,25 +915,28 @@ index 0bbe071..e70cf01 100644
              events_context.sp_tasks_done.signal();
              continue;
          }
-@@ -609,6 +627,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+@@ -595,6 +625,7 @@ void task_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_r
+ 
          // Tell the game that the RSP has completed
          sp_complete();
-         events_context.rsp_tasks_left--;
 +        sp_tasks_in_flight--;
      }
  }
  
-@@ -731,6 +750,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -717,6 +748,12 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
                  renderer_context->prepare_for_game();
                  prepare_action->done->signal();
              }
 +            else if (const auto* fence_action = std::get_if<FenceAction>(&action)) {
 +                fence_action->done->signal();
 +            }
++            else if (std::get_if<RdramReplacedAction>(&action)) {
++                renderer_context->rdram_replaced();
++            }
          }
      }
  
-@@ -904,7 +926,106 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -889,9 +926,134 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -906,6 +952,7 @@ index 0bbe071..e70cf01 100644
 +    int field = 0;
 +    ViState states[2]{};
 +    ultramodern::renderer::ViRegs regs{};
++    bool frame_begun = false;
 +    PTR(OSMesgQueue) sp_mq = NULLPTR;
 +    OSMesg sp_msg = (OSMesg)0;
 +    PTR(OSMesgQueue) dp_mq = NULLPTR;
@@ -931,6 +978,16 @@ index 0bbe071..e70cf01 100644
 +    // The timer thread puts the slot's timers aside and waits.
 +    timer_switch_begin(from, to);
 +
++    // The screen is black from here until the slot switched to shows a picture it drew (osViSwapBuffer): what either
++    // slot showed last is nothing to show, and a screen update of a black screen reads nothing of RDRAM, which one
++    // queued behind the fence would do while it's swapped.
++    {
++        std::lock_guard lock{ events_context.message_mutex };
++        events_context.vi.blank = true;
++        events_context.vi.drawn = false;
++        events_context.vi.regs.VI_H_START_REG = 0;
++    }
++
 +    // Every graphics action and RSP task queued so far is done, so each one's completion went to this slot's queue
 +    // and nothing reads RDRAM while it's swapped.
 +    moodycamel::LightweightSemaphore fence_done;
@@ -954,6 +1011,7 @@ index 0bbe071..e70cf01 100644
 +        out.states[0] = vi.states[0];
 +        out.states[1] = vi.states[1];
 +        out.regs = vi.regs;
++        out.frame_begun = vi.frame_begun;
 +        out.sp_mq = events_context.sp.mq;
 +        out.sp_msg = events_context.sp.msg;
 +        out.dp_mq = events_context.dp.mq;
@@ -968,9 +1026,13 @@ index 0bbe071..e70cf01 100644
 +        vi.field = in.field;
 +        vi.states[0] = in.states[0];
 +        vi.states[1] = in.states[1];
-+        // A slot that never set a mode keeps the screen's last registers until it does.
++        vi.frame_begun = in.frame_begun;
++        vi.frame_cut = in.frame_begun;
++        vi.drawn = false;
++        // A slot that never set a mode keeps the screen's last registers, black, until it does.
 +        if (in.states[0].mode != nullptr || in.states[1].mode != nullptr) {
 +            vi.regs = in.regs;
++            vi.regs.VI_H_START_REG = 0;
 +        }
 +        events_context.sp.mq = in.sp_mq;
 +        events_context.sp.msg = in.sp_msg;
@@ -985,6 +1047,11 @@ index 0bbe071..e70cf01 100644
 +        swap_running_queue(from, to);
 +        swap_audio(from, to);
 +        inside();
++
++        // The renderer keeps its pictures by address, which the slots share, and takes RDRAM's copy where that changed
++        // since it last looked, as if the CPU had written it. After a switch all of it changed, and a framebuffer the
++        // slot had just drawn showed what its RDRAM held there: an old frame, where any was ever copied to RDRAM.
++        events_context.action_queue.enqueue(RdramReplacedAction{});
 +    }
 +
 +    timer_switch_end();
@@ -996,20 +1063,33 @@ index 0bbe071..e70cf01 100644
 +    }
      std::lock_guard lock{ events_context.message_mutex };
      events_context.vi.get_next_state()->framebuffer = frameBufPtr;
++    if (events_context.vi.drawn && !events_context.vi.frame_cut) {
++        events_context.vi.blank = false;
++    }
++    events_context.vi.frame_begun = false;
++    events_context.vi.frame_cut = false;
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
-@@ -1036,6 +1157,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+     // The screen update for the framebuffer swapped in, queued now behind the workloads that drew it, as the VI after
+     // would queue it (set_present_at_swap). Before the game starts the VI thread shows its own dummy framebuffers, and
+@@ -1010,10 +1172,13 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+ 
+     // Send gfx tasks to the graphics action queue
+     if (task->t.type == M_GFXTASK) {
++        events_context.vi.drawn = true;
++        events_context.vi.frame_begun = true;
+         events_context.action_queue.enqueue(SpTaskAction{ *task });
+     }
      // Set all other tasks as the RSP task
      else {
-         events_context.rsp_tasks_left++;
 +        sp_tasks_in_flight++;
          events_context.sp_task_queue.enqueue(task);
      }
  }
 diff --git a/ultramodern/src/game_state.cpp b/ultramodern/src/game_state.cpp
-index d8cbc7f..89e6df9 100644
+index 3795426..73115a6 100644
 --- a/ultramodern/src/game_state.cpp
 +++ b/ultramodern/src/game_state.cpp
-@@ -13,6 +13,7 @@ bool ultramodern::game_state::possible() {
+@@ -65,6 +65,7 @@ bool ultramodern::game_state::possible() {
  void ultramodern::game_state::copy_out(std::vector<uint8_t>& to) {
      copy_out_running_queue(to);
      copy_out_events(to);
@@ -1017,7 +1097,7 @@ index d8cbc7f..89e6df9 100644
      copy_out_messages(to);
      copy_out_clock(to);
      coroutine_threads::copy_out(to);
-@@ -26,6 +27,7 @@ size_t ultramodern::game_state::put_back(const uint8_t* from) {
+@@ -78,6 +79,7 @@ size_t ultramodern::game_state::put_back(const uint8_t* from) {
      const uint8_t* at = from;
      put_back_running_queue(at);
      put_back_events(at);  // which drops every message there is
@@ -1026,10 +1106,10 @@ index d8cbc7f..89e6df9 100644
      put_back_clock(at);
      at += coroutine_threads::put_back(at);
 diff --git a/ultramodern/src/game_state_parts.hpp b/ultramodern/src/game_state_parts.hpp
-index 4c69a2c..8d8dc2f 100644
+index 374fbce..4943eea 100644
 --- a/ultramodern/src/game_state_parts.hpp
 +++ b/ultramodern/src/game_state_parts.hpp
-@@ -37,6 +37,9 @@ void put_back_messages(const uint8_t*& from);
+@@ -56,6 +56,9 @@ void put_back_messages(const uint8_t*& from);
  // events.cpp
  void copy_out_events(std::vector<uint8_t>& to);
  void put_back_events(const uint8_t*& from);
@@ -1040,7 +1120,7 @@ index 4c69a2c..8d8dc2f 100644
  bool timers_used();
  void copy_out_clock(std::vector<uint8_t>& to);
 diff --git a/ultramodern/src/mesgqueue.cpp b/ultramodern/src/mesgqueue.cpp
-index 044975d..7eb4c23 100644
+index 5fca409..2f74a82 100644
 --- a/ultramodern/src/mesgqueue.cpp
 +++ b/ultramodern/src/mesgqueue.cpp
 @@ -1,3 +1,4 @@
@@ -1219,10 +1299,10 @@ index 170163f..a41c66f 100644
  
  static PTR(OSThread)* queue_to_ptr(RDRAM_ARG PTR(PTR(OSThread)) queue) {
 diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
-index cea5eeb..91d35d8 100644
+index f7b9714..43756fb 100644
 --- a/ultramodern/src/timer.cpp
 +++ b/ultramodern/src/timer.cpp
-@@ -75,7 +75,16 @@ struct RemoveTimerAction {
+@@ -71,7 +71,16 @@ struct RemoveTimerAction {
      PTR(OSTimer) timer;
  };
  
@@ -1240,7 +1320,7 @@ index cea5eeb..91d35d8 100644
  
  struct {
      std::thread thread;
-@@ -127,6 +136,10 @@ public:
+@@ -123,6 +132,10 @@ public:
          return timers.begin();
      }
  
@@ -1251,7 +1331,7 @@ index cea5eeb..91d35d8 100644
      // Adds a timer at its timestamp now, in place of where it was if it is active already.
      void insert(PTR(OSTimer) timer_) {
          erase(timer_);
-@@ -200,6 +213,8 @@ void timer_thread(RDRAM_ARG1) {
+@@ -196,6 +209,8 @@ void timer_thread(RDRAM_ARG1) {
  #endif
      
      // Lambda to process a timer action to handle adding and removing timers
@@ -1260,7 +1340,7 @@ index cea5eeb..91d35d8 100644
      auto process_timer_action = [&](const Action& action) {
          // Determine the action type and act on it
          if (const auto* add_action = std::get_if<AddTimerAction>(&action)) {
-@@ -215,6 +230,16 @@ void timer_thread(RDRAM_ARG1) {
+@@ -211,6 +226,16 @@ void timer_thread(RDRAM_ARG1) {
                  timers_cleared.signal();
              }
              active_timers.erase(remove_action->timer);
@@ -1277,7 +1357,7 @@ index cea5eeb..91d35d8 100644
          }
      };
  
-@@ -261,6 +286,18 @@ void timer_thread(RDRAM_ARG1) {
+@@ -257,6 +282,18 @@ void timer_thread(RDRAM_ARG1) {
      }
  }
  

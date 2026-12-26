@@ -1,7 +1,5 @@
 # Mario Party Trinity: Recompiled
 
-<a href="https://recomplauncher.com/game/mario-party-trinity-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
-
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which
 > don't take AI-written code.
@@ -42,7 +40,7 @@ The launcher has a row for each game. Load ROMs takes them in any order, one or 
 or `.n64` too), and says what is wrong with a file it refuses. Start Game shows once all three are in, and a later start
 asks for nothing.
 
-[RecompLauncher](https://recomplauncher.com) and Quiver Launcher can find the three among your files and hand them to the
+Quiver Launcher and RecompLauncher can find the three among your files and hand them to the
 program, which then starts with all three in: each release has the `recomplauncher.json` they read, made from the three
 games' own by `cmake/inject.cmake`.
 
@@ -95,9 +93,11 @@ Blocks.
 - MP1's 1-player minigames (Memory Match, Ground Pound, Bumper Ball Maze...) are in the Item roulette, played alone for
   coins in place of an item.
 - MP3's Mini-Game Room holds the guests' minigames too, on pages of their own, MP1's 1-player ones on the Item shelf.
-  One opens there once it has come up in a party, and its best times and distances are kept.
+  One opens there once it has come up in a party, and its best times and distances are kept. MP2's Driver's Ed, which no
+  party has, is there from the start, its five courses each with their best time.
 - The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
   played and wins by character.
+- The Sound Room there plays the songs and sounds of all three games: MP2's play lists, MP1's Juke Box and its parrot.
 
 ### Characters and items
 
@@ -152,6 +152,8 @@ The build reads the three ROMs, which never go into git. Put them in `roms/` as 
 
 Run it in MP3's Linux build image (`lib/mario-party-3-recomp/tools/docker/Dockerfile.linux`), from the
 repository's root. The program and what it reads beside it are staged in `build/stage`.
+With `CCACHE_DIR` set to a folder that outlives the container, a later build in
+another checkout compiles only what changed; the shaders are kept beside it, in `$CCACHE_DIR-dxc`.
 
 ### Windows
 

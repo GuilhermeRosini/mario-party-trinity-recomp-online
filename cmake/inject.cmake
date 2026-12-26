@@ -11,7 +11,7 @@ set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.3")
+set(COMBINED_VERSION "0.2.6")
 set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
@@ -19,7 +19,7 @@ string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_N
 # program's name, repo and folders, and what the guests add, each from its own game's file: its ROM, asked for beside
 # MP3's and passed in the variable src/launcher.cpp reads it from (MP3's goes as --rom=, as in MP3's), and
 # See-Through Models, MP2's option on the program's Graphics tab, with the program's own default (src/settings.cpp).
-# Its files are the ones in the folder the launcher keeps for the program, {data} (runtime-patches/data-folder.patch).
+# Its files are in the folder the launcher keeps for the program, {data}, as MP3's are.
 file(WRITE "${CMAKE_BINARY_DIR}/program_id.txt" "${COMBINED_PROGRAM_ID}\n")
 set(launcher_mp3 "${CMAKE_SOURCE_DIR}/recomplauncher.json")
 set(launcher_mp2 "${COMBINED_SOURCE_DIR}/lib/mario-party-2-recomp/recomplauncher.json")
@@ -40,19 +40,10 @@ foreach(guest mp2 mp1)
 endforeach()
 # What Play opens: the program's own launcher, with Start Game, Mods and the rest.
 string(JSON launcher SET "${launcher}" start opens "\"launcher\"")
-# Where the program's files are when a launcher starts it: the settings, the saves with the records the program keeps
-# beside them (minigame_records.txt, board_records.txt, played_minigames.txt: each named with a _, which a crash
-# report's text is not), and the mods, with a button that opens their folder.
-string(JSON last LENGTH "${launcher}" config)
-math(EXPR last "${last} - 1")
-foreach(i RANGE ${last})
-    string(JSON path GET "${launcher}" config ${i} file 0 path)
-    cmake_path(GET path FILENAME path)
-    string(JSON launcher SET "${launcher}" config ${i} file "[{ \"path\": \"{data}/${path}\" }]")
-endforeach()
+# The saves, with the records the program keeps beside them (minigame_records.txt, board_records.txt,
+# played_minigames.txt: each named with a _, which a crash report's text is not). A launcher matches the copies it keeps
+# by their place in this list, and only while it has as many entries.
 string(JSON launcher SET "${launcher}" saves [=[["{data}/saves", "{data}/*_*.txt"]]=])
-string(JSON launcher SET "${launcher}" folders [=[{ "mods": [{ "path": "{data}/mods" }] }]=])
-string(JSON launcher SET "${launcher}" actions [=[[{ "id": "mods", "label": "Open Mods Folder", "open": "mods" }]]=])
 # What a PC needs, as the README has it (Vulkan 1.2 is RT64's).
 string(JSON launcher SET "${launcher}" system linux graphics [=[{ "vulkan": "1.2" }]=])
 string(JSON launcher SET "${launcher}" system linux minimum [=[{
@@ -121,13 +112,16 @@ function(combined_add_guest)
     # src/logos.cpp: the games' logos, read from their ROMs as the program runs (the roulette's marks). src/settings.cpp:
     # the program's own options on MP3's Graphics tab, which MP3's config.cpp calls (runtime-patches/config.patch).
     # src/online.cpp: online play, every game on MP3's one netplay. src/start_watch.cpp: a report of a start that got
-    # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules.
-    # src/board_records.cpp: the guest boards' finished games and winners.
+    # stuck. src/room_books.cpp: the Mini-Game Room's guest books' pictures and rules. src/costumes.cpp: Waluigi's and
+    # Daisy's costumes on MP2's costume boards. src/board_records.cpp: the guest boards' finished games and winners.
+    # src/music_room.cpp: the castle's Sound Room's pages of the guests' songs and sounds.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
         "${COMBINED_SOURCE_DIR}/src/online.cpp" "${COMBINED_SOURCE_DIR}/src/start_watch.cpp"
-        "${COMBINED_SOURCE_DIR}/src/room_books.cpp" "${COMBINED_SOURCE_DIR}/src/board_records.cpp")
+        "${COMBINED_SOURCE_DIR}/src/room_books.cpp" "${COMBINED_SOURCE_DIR}/src/costumes.cpp"
+        "${COMBINED_SOURCE_DIR}/src/board_records.cpp"
+        "${COMBINED_SOURCE_DIR}/src/music_room.cpp")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")

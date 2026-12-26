@@ -76,13 +76,14 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
-| 0x8F000F98 | `combined_board_costume(guest, chr)`: on an MP2 board with costumes, the MP2 costume model a player of MP2's six wears there (Board costumes, below), as a guest file, high or low by Character Models; 0 on any other board, and for Waluigi and Daisy. |
+| 0x8F000F98 | `combined_board_costume(guest, chr)`: on an MP2 board with costumes, the costume model a player wears there (Board costumes, below), as a guest file, high or low by Character Models; 0 on any other board. |
 | 0x8F000FA0 | `combined_board_fast()`: 1 when the Board Movement option is Fast, which walks MBMain at the pause menu's Fast whatever it says (an MP1 board's walk, What the patch does with it below). |
 | 0x8F000FA8 | `recomp_model_leapt(slot)`: the engine's own (mario-party-engine's `src/model_ids.cpp`): a model put elsewhere at once, so no frame between the game's draws it on the way (the target of Wario's Battle Canyon's cannons, `wbc_target`). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
 | 0x8F000F7C | `combined_results_picture(frame, dst)`: the thumbnail of the guest board played on the end-of-game Results (`mp3-patches/results.c`), its board select picture in the frame of MP3's thumbnail at frame, as an MP3 sprite file. |
+| 0x8F000FBC | `combined_board_name_picture(guest, dst)`: a guest board's name as file select's Party Mode panel shows a suspended party's (`mp3-patches/file_select.c`, `docs/menus.md`), as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it. |
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, or MP1's FX ID fx with 0x10000 set (0x10000 alone: 0 if MP1's are merged), -1 if it isn't merged. |
 | 0x8F000F74 | `combined_boards_map()`: the guest ROMs mapped and their songs and effects merged, from MP3's boot as it sets up its sound driver (`func_80000EA8_main`), before the driver reads them. |
@@ -94,8 +95,8 @@ Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C)
 played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
-0x8F000F8C, 0x8F000FAC and 0x8F000FB0 are the Mini-Game Room's, and 0x8F000FB4 and 0x8F000FB8 the guest boards' records'
-(`docs/menus.md`).
+0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
+0x8F000FC0 the castle's Sound Room's (`docs/menus.md`).
 
 ## What the patch does with it
 
@@ -485,19 +486,19 @@ minigame left the player, which the board, back, pays where it gives an Item min
   merged banks don't fit the driver's heap MP3 gives it (512 KB at 0x802E0000, 0x2BD0 bytes free with MP3's own banks;
   MP1's and MP2's instrument banks add about 104 KB), so the patch of `func_80077250_main` (libaudio's `alHeapInit`,
   called only by the driver's start) moves it to 1 MB at 0x80400000: MP3, a 4 MB game, never uses RDRAM past
-  0x80400000, and each game's slot swaps its own 16 MB. About 400 KB of it is free with all the merges in.
+  0x80400000, and each game's slot swaps its own 16 MB. About 135 KB of it is free with all the merges in.
 - **Sound effects.** MP3 plays effects from one bank. As MP3 boots, `merge_sfx` (`src/boards.cpp`) adds to it the
-  MP2 effects listed in `guest_sounds`, with only the scripts they run and the sounds those name; the waves are read
+  MP2 effects listed in `board_sounds` and after them the castle's Sound Room's (`src/music_room.cpp`), with only the scripts they run and the sounds those name; the waves are read
   from MP2's ROM as they play. The bank's effect and sound sections are read into MP3's audio heap at boot. The merge
-  stays within `SFX_ROOM` (64 KB: about a sixth of the ~400 KB the moved heap has free with every merge in, and over
-  twice the 0x6C73 bytes MP2's and MP1's lists take now; it was 0x2000 when the heap had 0x2BD0 bytes free) and
+  stays within `SFX_ROOM` (128 KB: over twice the 0xD893 bytes MP2's and MP1's lists take with the Sound Room's, which
+  the ~135 KB free counts; it was 0x2000 when the heap had 0x2BD0 bytes free) and
   leaves MP3's bank alone, with a line on stderr, if the lists would take more. An event plays
   MP2's effect with `guest_sound(fx)`, MP2's own number; a number that isn't listed plays nothing and says so on
-  stderr. Each board adds the effects its events play to `guest_sounds`. Western Land's are 0x0C and 0x0D (the
+  stderr. Each board adds the effects its events play to `board_sounds`. Western Land's are 0x0C and 0x0D (the
   direction block's forward and back) and 0x399 (the engine's puff of smoke). Pirate Land's are 0x36D and 0x36E (a Thwomp rises and sinks), 0x3AA and 0x3AB (a cannon fires and hits) and 0x3AD (Sushi's splash). Bowser Land's are 0x408 (a pipe, in and out), 0x404 (an office's sign turning), and the parade's fanfare and its title's fireworks (0x40F, 0x409). Mystery Land's are 0x3EE (a warp), 0x3F4 (the UFO's beam) and 0x3EF (the UFO stopping over the player, before the alien speaks). Horror Land's are 0x3D1 and 0x3D2 (daybreak and nightfall, with MP2's word of it: `hl_turn`, so at a ? space, the round's end, the dance and the Darkness Lamp), 0xEA (a Whomp's voice by day), 0x3D3, 0x3E1 and 0x3DD (Mr. I appearing, lifting the player off, going), 0x379 (the lamp lit) and 0x3E2 (the ghosts' dance, after the ghosts' 0xEB as they come out). MP2's Horror Land code has three more routines with sounds of its own (0x3D4 to 0x3D7, 0x3E8, 0x3EA, at 0x801158C0, 0x8011A7B4 and 0x8011AAE8) that nothing in its overlay calls or lists, so none of its events plays them. Every MP2 board's are the voices of its Toad, Koopas and Boo (0x120, 0xE6, 0xEB) and Multiplying Toads' (0x11E the fake's offer, 0x332 Bowser's word, 0x36C the fake's smoke), and its players' cries and jumps in MP2's six characters' voices (0xFC to 0x101, 0x111 to 0x116, 0x103 to 0x108 and 0x42 to 0x47: Players' voices, below).
 - **MP1's sound effects.** MP1 has no SBF0 bank: its driver plays an FX ID from its FX table ('T3' at ROM
   0x01832AE0), whose entry names a sound, its rate and either a pan and volume or a script of its own byte code (MP1's
-  ops, each with a 16-bit wait). `merge_sfx` makes each ID in `mp1_sounds` one more MP3 effect after MP2's, in the same
+  ops, each with a 16-bit wait). `merge_sfx` makes each ID in `mp1_board_sounds`, and the Sound Room's after them, one more MP3 effect after MP2's, in the same
   bank and room: it plays the ID's script through as MP1's driver would, and writes what that does as MP3's script
   ops (sound, rate, pan, volume, reverb, note on, pitch, release, waits), MP1's loops unrolled and repeats folded back
   into MP3's loop op, a script that never ends (DK's boulder's roll, a gate's move) as MP3's jump back to its wait, and
@@ -539,7 +540,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - **Players' voices.** Where MP2's event has a player cry out, MP2 plays a line in that player's voice (its
   `0x800797DC`: the line's Mario sound plus the character), which MP3 has in every character's voice too, Daisy's and
   Waluigi's included. `guest_voice(line, player)` plays MP2's own sound for MP2's six characters, the line plus the
-  character, merged with the boards' effects (`guest_sounds`: 0xFC to 0x101, its "Oh no!", 0x111 to 0x116, a hurt
+  character, merged with the boards' effects (`board_sounds`: 0xFC to 0x101, its "Oh no!", 0x111 to 0x116, a hurt
   cry, 0x103 to 0x108, a cheer, and 0x42 to 0x47, the jump), as MP2 and its minigames do. Waluigi and Daisy, who have
   no MP2 voice, play MP3's nearest line in their own (`CharFXPlay`'s number, the line plus the character plus 1):
   0x111 as 0x286 and 0x103 as 0x2BD, as `src/combined.cpp`'s `guest_voices` pairs, and 0xFC as the short cry 0x286,
@@ -565,7 +566,21 @@ minigame left the player, which the board, back, pays where it gives an Item min
   read from MP2's character table (ROM 0xCE038, 0x18 bytes a character, the dir at 4). The piece is made from that
   file (`MBModelFileCreate`, GUEST_DATA) with MP3's shadow and scale for the character, and plays MP3's motions, as
   MP2's costumes share its characters' skeletons. Character Models picks the pair's high or low model as the piece is
-  made. Waluigi and Daisy, with no MP2 costumes, and the Bowser Suit's piece keep MP3's.
+  made. The Bowser Suit's piece keeps MP3's.
+- **Waluigi's and Daisy's board costumes.** MP2 made none for them, so `src/costumes.cpp` makes them on the player's PC
+  as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
+  character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
+  part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
+  their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
+  Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
+  sides runs up the hat), Peach's pinks to yellow and orange. Neither game draws a face from its back, so what the
+  other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
+  and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
+  body is wider at the shoulders, to meet his arms. The
+  textures get names of their own (`W001…`, `D002…`), since MP2 draws one texture for all of a name and Luigi or
+  Peach may stand beside them. The ten are in two places: in the guest's MP2 dirs at 0xD4-0xDD, for MP2's own
+  scenes of these boards (docs/characters.md), and for the board view after the files of Luigi's (3) and Peach's (7)
+  dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -665,7 +680,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
-  `combined_item_used` (MP1's only).
+  `combined_item_used` and 0x8F000F10 `combined_stand_in` (both MP1's only).
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the
@@ -711,7 +726,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   drawn here: `MB1Ev_ShopMasu` turns the camera to the shop, makes its house and keeper there and has him greet only
   on Chilly's two shop spaces (119 and 124, which no guest's shop has), so `GuestShop` does the turn and the greeting
   as MP2 does, rolls who keeps the shop so that he greets in his own voice, and the routine goes on with the lines and
-  the sale. The bank and the shop play on one of Chilly's two pairs (space and stand) by swapping its spaces with the
+  the sale. Its "View the Map" is `MB1_ComShopEnterChoice`'s, patched: the routine itself takes a player on
+  neither space for one using the Cellular Shopper, whose map closes at once off the item menu and leaves the board and
+  its camera paused. The bank and the shop play on one of Chilly's two pairs (space and stand) by swapping its spaces with the
   guest's (`host_event`; the board's drawing finds each space's own entry meanwhile, `guest_masu`), the other pair where the guest's numbers meet the first: Pirate Land's shop is passed on its
   space 115, Chilly's first shop keeper's (0x73), so it plays on the second (124 and 110). No guest's bank or shop meets
   both; one that did would play nothing (traced 6: the space, Chilly's, the stand). Traced (35: the shop, 1 the Koopa

@@ -630,11 +630,12 @@ static Object* guest_model(s32 index) {
     return guest_model_as(index, 0);
 }
 
-// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, MP2's six wear the
+// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, the players wear the
 // board's (combined_board_costume), as in MP2, which puts its players in them for the whole party; MP3 made them in
 // MP3's own models, so they wore their costumes in MP2's opening and lost them as play began. The costume models share
 // the character's skeleton, so MP3's motions (arg1) play on them; made as MP3's piece is (its row of the board models'
-// table, D_80100850, for the shadow and scales). Waluigi, Daisy, and the Bowser Suit's pieces (arg2 1 and 2) are MP3's.
+// table, D_80100850, for the shadow and scales). Waluigi's and Daisy's are made on their own MP3 models
+// (src/costumes.cpp). The Bowser Suit's pieces (arg2 1 and 2) are MP3's.
 typedef struct BoardModelRow {
     s32 data;
     s32 shadow;
@@ -2464,6 +2465,62 @@ static void GuestShop(void) {
     combined_board_trace(35, g->shopMasu[i], keeper, GwPlayer[GwSystem.current_player_index].coin);
 }
 
+// The shop's first menu (buy, nothing, the map), as MP3 has it.
+static s32 shop_enter_choice(void) {
+    s32 cur = GwSystem.current_player_index;
+    s32 presses = 0;
+    s16 keys[MB_MAX_PLAYERS];
+    s32 i;
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        s16* key = &keys[GwPlayer[i].pad];
+
+        if (i != cur) {
+            *key = 0;
+        } else if (GwPlayer[i].stat & 1) {
+            presses = func_8011D1F8_ChillyWaters();
+            *key = 0x400;
+        } else {
+            func_8005FE54_main(mbDlgWinId, 1 << GwPlayer[i].pad);
+            *key = -1;
+        }
+    }
+    if (presses != 0) {
+        func_8005B63C_main(mbDlgWinId, 2, 2);
+        for (i = 0; presses != 0; i++) {
+            if (--presses == 0) {
+                keys[GwPlayer[cur].pad] = -0x8000;
+            }
+            func_8005F698_main(keys[0], keys[1], keys[2], keys[3], i == 0 ? func_800EDC40_shared_board() : 5);
+        }
+    } else {
+        func_8005F744_main(keys[0], keys[1], keys[2], keys[3]);
+    }
+    return func_8005E1D8_main(mbDlgWinId, 0, 1);
+}
+
+// The map from a guest board's shop is shown here, and the event never told of it. It takes a player whose path has
+// neither of Chilly's shop spaces for one who opened the shop with the Cellular Shopper, on whose map it opens a map
+// the item menu left live and pauses the board again for that menu to resume. Walked past, no item menu is there: the
+// map closed as it opened, and the board's processes, its camera's among them, stayed paused after the shop (issues
+// 420 and 421). The Shopper itself, on any board, still goes that way.
+RECOMP_PATCH s32 MB1_ComShopEnterChoice(void) {
+    s32 choice = shop_enter_choice();
+
+    while (shop_lines_on && choice == 2) {
+        MBDlgWinClose();
+        MBDlgWinKill();
+        MB1_MapScroll();
+        if (GwSystem.forceShopHost == SHOP_BABY_BOWSER) {
+            MBDlgWinCreate(5, 0x3D00);
+        } else {
+            MBDlgWinCreate(3, 0x3B00);
+        }
+        choice = shop_enter_choice();
+    }
+    return choice;
+}
+
 static s32 star_fake_line; // the real Toad's "calling me a fake?" due, while a fake is out (HuAudFXPlay, his voice)
 static void fake_toad_event(s32 fake);
 static void baby_bowser_event(s32 at);
@@ -3788,7 +3845,7 @@ static void guest_sound(s32 fx) {
     }
 }
 
-// MP1's sound effect fx (its FX ID), played as MP3's (src/boards.cpp's merge_sfx, its mp1_sounds), where an MP1 board's
+// MP1's sound effect fx (its FX ID), played as MP3's (src/boards.cpp's merge_sfx, its mp1_board_sounds), where an MP1 board's
 // event plays it in MP1: what HuAudFXPlay returns (for HuAudFXStop), or -1 without MP1's sounds. mp1_sound_or plays
 // MP3's sound mp3 instead without them, and mp3_sound MP3's alone, where MP1 plays nothing.
 #define MP1_FX 0x10000
@@ -4095,7 +4152,7 @@ finish:
 
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character). MP2's
 // six play MP2's own sound, the line plus the character (merged with the board's effects: src/boards.cpp's
-// guest_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, play MP3's nearest line in their own
+// board_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, play MP3's nearest line in their own
 // (MP3's CharFXPlay: the line plus the character plus 1): 0x111, a hurt cry, as 0x286, 0x103, a cheer, as 0x2BD, and
 // 0xFC, MP2's "Oh no!", which MP3 hasn't (its 0x26B, which the minigames' stand-ins play for it, is "I lost!"), as
 // the short cry 0x286. 0x42 is the boards' own: not a voice but the character's jump, MP2's as its player leaves the

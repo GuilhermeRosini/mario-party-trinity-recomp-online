@@ -56,9 +56,14 @@ has come up in a party.
   mgenter's goto to the stand-in (its instructions 0x70, or itself), `__wrap_mp_survey_goto` calls `room_play`, which
   hands the trip to the guest game as a party's minigame goes (the room's teams; an Item one the first player's, a
   Duel the first two players'; Skip Rules sets the field Hide Mini-Game Explanations does, 0x800CD06B, and either way
-  the guest's own skip flag follows it) and, when it parks again, sends MP3 back to the room's entry in the overlay
-  history (0x69, event 1), as after MP3's own. Nothing is paid: the room's players are not a party's. A record is kept,
-  as below.
+  the guest's own skip flag follows it) and, when it parks again, sends MP3 to mgenter's entry in the overlay history
+  (0x68, event 0), as after MP3's own: "Want to play again?". Nothing is paid: the room's players are not a party's. A
+  record is kept, as below.
+- **Playing it again.** That screen is MP3's (`func_80106294_mgenter`), its two buttons too: A leaves for the stand-in
+  itself, which `room_play` takes to the guest again, its rules skipped (mgenter sets 0x800CD06B there, as for MP3's
+  own), and B goes back to the room (0x69, event 1). `mp3-patches/play_again.c` makes it the guest's: its name in the
+  same lettering and the picture its book has, or its game's logo where it has none. The native `combined_room_guest()`
+  (0x8F000FC4) answers which guest's minigame it is, 0 for MP3's own, whose screen is as it was.
 - **Unlocks.** A guest's minigame opens in the room once it has come up in a party: the party path calls
   `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
@@ -108,7 +113,8 @@ has come up in a party.
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
   Mini-Game Room Pictures on the Graphics tab (src/settings.cpp), On unless set, turns all of it off: no frame is
-  copied, no file written, and no guest book shows a picture. The files already there stay, for when it is On again.
+  copied, no file written, and no guest book shows a picture, nor does "Want to play again?", which has the game's logo
+  then. The files already there stay, for when it is On again.
   One of the easy set (roulette.c's `easy`, the lists a party's Mini-Game option draws from) has MP3's "EASY SET" along
   its picture's bottom edge, the sprite MP3's own easy books show, and none where it has no picture to be on.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,

@@ -2,10 +2,12 @@
 // shelves. A shelf's books are pages: the first MP3's own, as MP3 fills it, then the shelf's kind's MP2 minigames, then
 // MP1's, as many to a page as the shelf has books, L and R turning them and a window over the shelf naming the page's
 // game. A guest's book is filled once that minigame has come up in a party (src/combined.cpp keeps which have), as
-// MP3's own open, and played as MP3 plays its own from the room: the same teams screen and question, MP3's first
-// minigame of the kind standing in for it as the minigame_index, and src/combined.cpp playing the guest's when MP3
-// leaves for the stand-in, then back to the room. Its window shows its picture and its rules as MP3's own books do
-// (src/room_books.cpp has both). The shelf's hover count (func_80108CF4) counts the guests' too.
+// MP3's own open (MP2's Driver's Ed, which no party has, from the start), and played as MP3 plays its own from the
+// room: the same teams screen and question, MP3's first minigame of the kind standing in for it as the minigame_index,
+// and src/combined.cpp playing the guest's when MP3 leaves for the stand-in, then back to the room. Its window shows
+// its picture and its rules as MP3's own books do (src/room_books.cpp has both). The shelf's hover count
+// (func_80108CF4) counts the guests' too, a shelf with only guests' books open can be picked (func_80108DDC), and
+// so can the room itself in the mode select (GWMgUnlockCheck).
 //
 // func_801090C4_mgmode is lib/marioparty3's (asm/nonmatchings/overlays/mgmode/46CC10), written out in C, as MP3
 // builds it but for the pages. The room's other functions read its book list (D_8011B6B0) too, so a guest page is in
@@ -22,10 +24,10 @@ typedef struct GuestMinigame {
     const char* name;
     u8 easy;
 } GuestMinigame;
-const GuestMinigame* mp2_pool(s32 kind, s32* count);
+const GuestMinigame* mp2_room_pool(s32 kind, s32* count);
 const GuestMinigame* mp1_pool(s32 kind, s32* count);
 
-// The natives (src/combined.cpp): whether a guest's minigame has come up in a party (1), not yet (0) or the game is
+// The natives (src/combined.cpp): whether a guest's minigame is open in the room (1), not yet (0) or the game is
 // not there to play it (-1); the guest's minigame picked, to play when MP3 leaves for the stand-in; and its record
 // (its own game's, kept by src/combined.cpp), as its game's records screen writes it, 0 for one that keeps none. And
 // src/room_books.cpp's: its picture, as MP3's previews (dst 0: whether there is one), and its rules, up to four lines
@@ -74,6 +76,7 @@ void func_801182B4_mgmode(s16);
 void func_801182C0_mgmode(s16);
 s16 func_801182DC_mgmode(s16, s8);
 void func_80118D0C_mgmode(void);
+void func_80116ED4_mgmode(s16, s16, s16, s16);
 void func_80109C10_mgmode(s16, s16);
 void func_80109DBC_mgmode(s16, s16);
 s16 func_8010A148_mgmode(s32);
@@ -146,7 +149,7 @@ static const GuestMinigame* guest_pool(s32 game, s32 kind, s32* count) {
     if (roulette_kind[kind & 7] < 0) {
         return NULL;
     }
-    return game == GAME_MP1 ? mp1_pool(roulette_kind[kind], count) : mp2_pool(roulette_kind[kind], count);
+    return game == GAME_MP1 ? mp1_pool(roulette_kind[kind], count) : mp2_room_pool(roulette_kind[kind], count);
 }
 
 static char* text_add(char* at, const char* text) {
@@ -296,6 +299,19 @@ static void page_set(s32 shelf, s32 page, s32 count) {
     books_colour(shelf, count);
 }
 
+// Whether the page in the shelf's list has a book open.
+static s32 page_open(s32 shelf, s32 count) {
+    s32 kind = D_801191E4_mgmode[shelf];
+    s32 i;
+
+    for (i = 0; i < count; i++) {
+        if (D_8011B6B0_mgmode[kind][i] != EMPTY) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static const GuestMinigame* page_book(s32 page, s32 book) {
     s32 at = pages[page].first + book;
     return pages[page].game != 0 && at < page_pool_count ? &page_pool[at] : NULL;
@@ -365,15 +381,28 @@ static s32 guest_picture(s32 game, s32 id) {
 
 // The book the glove is on, in the shelf's window: MP3's as MP3 shows it, and a guest's the same, its picture with its
 // name and rules beside it, or the name and rules alone across the window where it has no picture yet.
-static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u16 marker, s32 first) {
+static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u16 marker) {
     s32 kind = D_801191E4_mgmode[shelf];
     u8 index = D_8011B6B0_mgmode[kind][book];
     const GuestMinigame* guest = page_book(page, book);
+    u16 info;
 
-    if (index != EMPTY && (index < MP3_MINIGAMES || guest != NULL)) {
-        func_80109C10_mgmode(shelf, book);
+    if (index == EMPTY) {
+        // One not yet open, a guest's or MP3's own, or a gap at the end of a guest's last page. MP3 has no words for it:
+        // its glove never stops on one, but a page turned under the glove does, and message 0x4401, its code's for this,
+        // is another minigame's rules under the last book's name. MP3 has ? and . at 0xC3 and 0x85: their ASCII codes
+        // crash its text.
+        text_add(book_text, guest != NULL || pages[page].game == 0
+                                ? "\x0B\x05\xC3\xC3\xC3\x08\x0A" "Not played yet\x85 It opens\x0A"
+                                  "once it comes up in a\x0A" "party\x85"
+                                : "\x0B ");
+        func_8000BB94_main(picture);
+        func_8000BB94_main(marker);
+        func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
+        return;
     }
-    if (guest != NULL && index != EMPTY) {
+    func_80109C10_mgmode(shelf, book);
+    if (guest != NULL) {
         // The name green and set off, past the picture by ten of its wide indents, as MP3's books' are; its record on the
         // same line if it keeps one, as the rules take the four below.
         char record[32];
@@ -401,38 +430,16 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
         return;
     }
-    if (pages[page].game != 0) {
-        // A guest's not yet open, or a gap at the end of its last page. MP3's message 0x4401 is not one for this,
-        // and MP3 has ? and . at 0xC3 and 0x85: their ASCII codes crash its text.
-        text_add(book_text, guest != NULL ? "\x0B\x05\xC3\xC3\xC3\x08\x0A" "Not played yet\x85 It opens\x0A"
-                                            "once it comes up in a\x0A" "party\x85"
-                                          : "\x0B ");
-        func_8000BB94_main(picture);
-        func_8000BB94_main(marker);
-        func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
-        return;
-    }
-    if (index != EMPTY && index < MP3_MINIGAMES) {
-        u16 info = *(u16*)((u8*)&D_800A6D44_main[index] + 2);
-        func_8000BB54_main(picture);
-        if (info & 0x8000) {
-            func_8000BB54_main(marker);
-        } else {
-            func_8000BB94_main(marker);
-        }
-        func_80116C18_mgmode(info & 0x7FF);
-        func_8005B6BC_main(window, index + 0x4700, 0);
-        func_8005B43C_main(window, D_80119200_mgmode[index], -1, -1);
-        return;
-    }
-    func_8000BB94_main(picture);
-    func_8000BB94_main(marker);
-    if (first) {
-        func_8005B6BC_main(window, index + 0x4700, 0);
-        func_8005B43C_main(window, D_80119200_mgmode[index], -1, -1);
+    info = *(u16*)((u8*)&D_800A6D44_main[index] + 2);
+    func_8000BB54_main(picture);
+    if (info & 0x8000) {
+        func_8000BB54_main(marker);
     } else {
-        func_8005B43C_main(window, 0x4401, -1, -1);
+        func_8000BB94_main(marker);
     }
+    func_80116C18_mgmode(info & 0x7FF);
+    func_8005B6BC_main(window, index + 0x4700, 0);
+    func_8005B43C_main(window, D_80119200_mgmode[index], -1, -1);
 }
 
 static void shelves_lower(void) {
@@ -502,6 +509,13 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     if (page != 0) {
         page_set(shelf, page, count);
     }
+    // With nothing open there, the first page with something: MP3's is empty on a new save, where the Item shelf has
+    // only Driver's Ed.
+    for (i = 0; i < page_count && !page_open((s16)shelf, count); i++) {
+        page = i;
+        page_set(shelf, page, count);
+    }
+    shelf_page[(s16)shelf] = page;
     book = (s8)D_800D2120_main[4 + (s16)shelf];
     for (i = 0; i < count; i++) {
         u8 index = D_8011B6B0_mgmode[kind][i];
@@ -518,7 +532,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     func_801181F4_mgmode(book);
     func_801182B4_mgmode(1);
     func_8011829C_mgmode(3);
-    book_show(shelf, page, book, window, picture, marker, 1);
+    book_show(shelf, page, book, window, picture, marker);
     func_80061388_main(window);
     tabs = page_count > 1 && page_tabs(page);
     if (page_count > 1 && !tabs) {
@@ -546,7 +560,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
                 book = to;
                 D_800D2120_main[4 + (s16)shelf] = book;
                 shelves_lower();
-                book_show(shelf, page, book, window, picture, marker, 0);
+                book_show(shelf, page, book, window, picture, marker);
                 HuPrcSleep(3);
             }
             continue;
@@ -558,7 +572,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             HuAudFXPlay(1);
             page_set(shelf, page, count);
             shelves_lower();
-            book_show(shelf, page, book, window, picture, marker, 0);
+            book_show(shelf, page, book, window, picture, marker);
             if (tabs && !page_tabs(page)) {
                 tabs = 0;
                 page_window = func_80061188_main(-1, PAGE_X, PAGE_Y, PAGE_W, PAGE_H, 0);
@@ -602,7 +616,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             if (choice == -1) {
                 func_801182B4_mgmode(1);
                 HuPrcSleep(2);
-                book_show(shelf, page, book, window, picture, marker, 0);
+                book_show(shelf, page, book, window, picture, marker);
                 continue;
             }
             func_801182B4_mgmode(0);
@@ -662,14 +676,12 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     }
 }
 
-// The shelf's hover text: how many of its minigames are open, the guests' with MP3's, and MP3's words for none, some
-// or all.
-RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
+// How many of a shelf's minigames are open, the guests' with MP3's, and how many there are.
+static s32 shelf_open(s32 shelf, s32* of) {
     static const s8 games[2] = { GAME_MP2, GAME_MP1 };
     s32 kind = D_801191E4_mgmode[shelf];
     s32 open = D_8011B928_mgmode[kind];
     s32 all = D_8011B940_mgmode[kind];
-    s32 state;
     s32 g;
     s32 i;
 
@@ -684,8 +696,125 @@ RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
             open += combined_room_unlocked(games[g], pool[i].id) > 0;
         }
     }
-    state = open == all ? 0xE : open != 0 ? 7 : 0;
+    *of = all;
+    return open;
+}
+
+// The shelf's hover text: how many of its minigames are open, and MP3's words for none, some or all.
+RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
+    s32 all;
+    s32 open = shelf_open(shelf, &all);
+    s32 state = open == all ? 0xE : open != 0 ? 7 : 0;
+
     number_add(D_8011A708_mgmode, open);
     func_8005B6BC_main(D_8011B6A0_mgmode, (u32)D_8011A708_mgmode, 0);
     func_8005B43C_main(D_8011B6A0_mgmode, D_80119190_mgmode[state + shelf], -1, -1);
+}
+
+// The shelves, the glove going from one to another until one is picked, as MP3's own (written out in C) but for which can
+// be: one with any of its minigames open, the guests' too, where MP3 asks for one of its own. On a new save the Item
+// shelf has only MP2's Driver's Ed.
+#define SHELF_PLACES ((s16*)0x80119170)
+
+static void shelves_glove(s16 shelf) {
+    func_8011822C_mgmode(SHELF_PLACES);
+    func_801181F4_mgmode(shelf);
+    func_8011829C_mgmode(5);
+    func_801182B4_mgmode(1);
+}
+
+RECOMP_PATCH void func_80108DDC_mgmode(s16 shelf) {
+    func_80108CF4_mgmode(shelf);
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+    shelves_glove(shelf);
+    HuPrcSleep(5);
+
+    while (TRUE) {
+        u16 pressed;
+        s8 x;
+        s8 y;
+        s32 all;
+
+        HuPrcVSleep();
+        func_80118D0C_mgmode();
+        x = D_800CBB6E_main[D_8011B808_mgmode];
+        y = D_800D20A1_main[D_8011B808_mgmode];
+        pressed = D_800D5558_main[D_8011B808_mgmode];
+
+        if (x >= 0x1F || x <= -0x1F || y >= 0x1F || y <= -0x1F) {
+            s16 to = func_801182DC_mgmode(-x, y);
+            if (to != -1) {
+                HuAudFXPlay(1);
+                func_801182A8_mgmode(to);
+                HuPrcSleep(5);
+                func_80108CF4_mgmode(to);
+                shelf = to;
+            }
+            continue;
+        }
+
+        if ((pressed & BUTTON_A) && shelf_open(shelf, &all) != 0) {
+            HuAudFXPlay(2);
+            func_801182B4_mgmode(0);
+            func_80061A5C_main(D_8011B6A0_mgmode, 0);
+            func_80116ED4_mgmode(shelf + 7, 15, 1, -1);
+            func_801090C4_mgmode(shelf);
+            func_80116ED4_mgmode(2, 15, 1, -1);
+            shelves_glove(shelf);
+            func_80108CF4_mgmode(shelf);
+            func_80061388_main(D_8011B6A0_mgmode);
+            continue;
+        }
+
+        if (pressed & BUTTON_B) {
+            HuAudFXPlay(4);
+            func_801182B4_mgmode(0);
+            func_80061A5C_main(D_8011B6A0_mgmode, 0);
+            func_80116ED4_mgmode(1, 10, 1, -1);
+            return;
+        }
+    }
+}
+
+// Whether one of MP3's minigames is open. The mode select (overlay 0x77, func_8010CD00) asks it of 72 in turn and lets
+// nobody into the room with none, though a new save has MP2's Driver's Ed there. The last bit it asks, 0x47, is no
+// minigame's (MP3 has 0x47 of them, from 0): asked it there, this answers for the guests' minigames.
+#define OMOVL (*(s32*)0x800CE200)
+#define OVL_MODESEL 0x77
+#define MG_UNLOCK ((u8*)0x800CC0DE) // GwCommon.mgUnlock, 9 bytes
+#define MG_UNLOCK_SPARE 0x47
+
+void GWMgBitGet(s16 bitPos, s16* byteIdx, s16* bitIdx);
+
+static s32 guest_open(void) {
+    static const s8 games[2] = { GAME_MP2, GAME_MP1 };
+    s32 g;
+    s32 kind;
+    s32 i;
+
+    for (g = 0; g < 2; g++) {
+        for (kind = 0; kind < 8; kind++) {
+            s32 count;
+            const GuestMinigame* pool = guest_pool(games[g], kind, &count);
+            for (i = 0; pool != NULL && i < count; i++) {
+                if (combined_room_unlocked(games[g], pool[i].id) > 0) {
+                    return TRUE;
+                }
+            }
+        }
+    }
+    return FALSE;
+}
+
+RECOMP_PATCH s16 GWMgUnlockCheck(s16 minigame) {
+    s16 byte;
+    s16 bit;
+
+    if (minigame == MG_UNLOCK_SPARE && OMOVL == OVL_MODESEL) {
+        return guest_open();
+    }
+    GWMgBitGet(minigame, &byte, &bit);
+    return MG_UNLOCK[byte] & (1 << bit);
 }

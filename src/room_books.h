@@ -21,3 +21,5 @@ std::string combined_guest_message(int game, int id);
 int combined_guest_half(int game, uint32_t at);
 // src/combined.cpp's: whether this run plays by an online host's files, its room the same on every PC.
 bool combined_room_online();
+// And MP2's own ID of a minigame, which the room may have by one of its own (Driver's Ed's courses).
+int combined_room_mp2_minigame(int id);

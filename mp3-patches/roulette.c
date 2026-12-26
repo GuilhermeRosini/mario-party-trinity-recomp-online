@@ -179,6 +179,10 @@ static const Mp2Minigame mp2_2v2[] = {
     { 0x44, "\x0B" "Destruction Duet", TRUE },
 };
 
+// The last MP2_ROOM_ONLY are the Mini-Game Room's alone: Driver's Ed's five courses, a type of its own in MP2's table (5,
+// one player, played from its Mini-Game modes), which no party of MP2's draws and so none here. Its one minigame, 0x39, is
+// five books, as MP1's Bumper Ball Maze is three: 0x50 + the course, IDs past MP2's own, src/combined.cpp's to tell.
+#define MP2_ROOM_ONLY 5
 static const Mp2Minigame mp2_item[] = {
     { 0x01, "\x0B" "Bowser Slots", TRUE },
     { 0x02, "\x0BRoll Out the Barrels", TRUE },
@@ -186,6 +190,11 @@ static const Mp2Minigame mp2_item[] = {
     { 0x04, "\x0BHammer Slammer", TRUE },
     { 0x05, "\x0BGive Me a Brake\xC2", TRUE },
     { 0x06, "\x0BMallet\x3DGo\x3DRound", TRUE },
+    { 0x50, "\x0B" "Driver\x5Cs Ed 1", FALSE },
+    { 0x51, "\x0B" "Driver\x5Cs Ed 2", FALSE },
+    { 0x52, "\x0B" "Driver\x5Cs Ed 3", FALSE },
+    { 0x53, "\x0B" "Driver\x5Cs Ed 4", FALSE },
+    { 0x54, "\x0B" "Driver\x5Cs Ed 5", FALSE },
 };
 
 static const Mp2Minigame mp2_battle[] = {
@@ -208,8 +217,8 @@ static const Mp2Minigame mp2_duel[] = {
     { 0x40, "\x0BRock\x82 Paper\x82 Mario", TRUE },
 };
 
-// Not static: mp3-patches/minigame_room.c fills the Mini-Game Room's shelves from these too.
-const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
+// MP2's of a kind that a party's roulette draws from.
+static const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     switch (kind) {
         case MINIGAME_4P:
             *count = ARRAY_COUNT(mp2_4p);
@@ -221,7 +230,7 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
             *count = ARRAY_COUNT(mp2_2v2);
             return mp2_2v2;
         case MINIGAME_ITEM:
-            *count = ARRAY_COUNT(mp2_item);
+            *count = ARRAY_COUNT(mp2_item) - MP2_ROOM_ONLY;
             return mp2_item;
         case MINIGAME_BATTLE:
             *count = ARRAY_COUNT(mp2_battle);
@@ -232,6 +241,16 @@ const Mp2Minigame* mp2_pool(s32 kind, s32* count) {
     }
     *count = 0;
     return NULL;
+}
+
+// And all of MP2's of a kind, the Mini-Game Room's own with them. Not static: mp3-patches/minigame_room.c fills the room's
+// shelves from these, and mp3-patches/records.c finds its lines' names.
+const Mp2Minigame* mp2_room_pool(s32 kind, s32* count) {
+    const Mp2Minigame* pool = mp2_pool(kind, count);
+    if (pool == mp2_item) {
+        *count += MP2_ROOM_ONLY;
+    }
+    return pool;
 }
 
 // MP1's of the 4-player, 1 vs 3 and 2 vs 2 kinds, and its 1-player ones as Item minigames (one player plays, for MP1's

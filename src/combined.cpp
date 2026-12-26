@@ -6963,6 +6963,7 @@ namespace {
         constexpr gpr MIXED = (gpr)(int32_t)0x800C5218u;
         constexpr gpr PADDED = (gpr)(int32_t)0x800C5230u;
         constexpr int NAME_SIZE = 8;
+        constexpr uint32_t UPPER_MARIO = 0x800CBA68u; // where UPPER's Mario is, each next one's to Wario's before it
         struct OverlayNames { const char* minigame; uint32_t dk; bool upper; };
         constexpr OverlayNames OVERLAY_NAMES[] = { { "Chance Time", 0xE0230, false } };
         // Where each of Mario to Wario's is from an overlay's DK.
@@ -7075,6 +7076,8 @@ namespace {
             if (stand_in < 0 || stand_in >= (int)std::size(OVERLAY_SLOT) || character < 6) {
                 return;
             }
+            // The last three winners' banner may have left the pointer at its own copy of the name (mp1-patches/names.c).
+            MEM_W(4 * stand_in, UPPER) = (int32_t)(UPPER_MARIO - (uint32_t)stand_in * NAME_SIZE);
             for (const gpr table : { UPPER, MIXED, PADDED }) {
                 const uint32_t at = (uint32_t)MEM_W(4 * stand_in, table);
                 if (at < 0x80000000u || at >= 0x80800000u - NAME_SIZE) {

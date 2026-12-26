@@ -139,6 +139,7 @@ static Page pages[PAGES];
 static s32 page_count;
 static u8 mp3_books[BOOKS];          // the shelf's MP3 page, as MP3 filled it
 static u8 shown[BOOKS];              // and the page in the list, each book filled (1) or not
+static u8 away[BOOKS];               // and off the shelf (1): a guest's last page has fewer minigames than the shelf books
 static const GuestMinigame* page_pool;
 static s32 page_pool_count;
 static char book_text[512] __attribute__((aligned(8)));
@@ -246,6 +247,37 @@ static void books_colour(s32 shelf, s32 count) {
     }
 }
 
+// The books past the page's last minigame off the shelf, the others on it: a book taken off has its face's corners all
+// in one place, and gets them back from the model's own copy of them, which the faces are ordered by.
+static void books_place(s32 shelf, s32 books) {
+    HmfData* hmf = HmfModelData[(&D_8011B8B4_mgmode)[-4]].hmf;
+    u8* positions = *(u8**)((u8*)hmf + 0x40);
+    u8* faces[BOOKS];
+    s32 n = shelf_faces(shelf, faces);
+    s32 i;
+    s32 b;
+    s32 k;
+    s32 axis;
+
+    for (i = 0; i < n; i++) {
+        s32 now = i >= books;
+        if (now == away[i]) {
+            continue;
+        }
+        for (b = 0; b < D_800D1FF0_main; b++) {
+            u8* vertices = *(u8**)((u8*)hmf + 0x44 + b * 4);
+            for (k = 0; k < faces[i][0]; k++) {
+                s32 at = *(u16*)(faces[i] + 4 + k * 2) * 0x10;
+                s32 from = now ? *(u16*)(faces[i] + 4) * 0x10 : at;
+                for (axis = 0; axis < 6; axis += 2) {
+                    *(s16*)(vertices + at + axis) = *(s16*)(positions + from + axis);
+                }
+            }
+        }
+        away[i] = now;
+    }
+}
+
 // The shelf's pages: MP3's, then MP2's minigames of the kind and MP1's, as many to a page as the shelf has books.
 static void pages_make(s32 kind, s32 count) {
     static const s8 games[2] = { GAME_MP2, GAME_MP1 };
@@ -274,8 +306,24 @@ static void pages_make(s32 kind, s32 count) {
     }
 }
 
+// How many of the shelf's books a page has, the page in the list: all, but for a guest's last page.
+static s32 page_books(s32 page, s32 count) {
+    s32 left = page_pool_count - pages[page].first;
+    return pages[page].game != 0 && left < count ? left : count;
+}
+
+// The glove's book on a page turned under it, or on the shelf's opening: the same place, or the page's last book.
+static s8 page_glove(s32 shelf, s32 page, s32 count, s8 book) {
+    s32 books = page_books(page, count);
+    if (book >= books) {
+        book = books - 1;
+        D_800D2120_main[4 + shelf] = book;
+    }
+    return book;
+}
+
 // A page into the shelf's list: MP3's own, or GUEST + the book for a guest's open one and EMPTY for one not yet or
-// none, the books coloured to match and the glove's locked marks.
+// none, the books coloured to match, those the page has no minigame for off the shelf, and the glove's locked marks.
 static void page_set(s32 shelf, s32 page, s32 count) {
     s32 kind = D_801191E4_mgmode[shelf];
     s32 i;
@@ -297,6 +345,7 @@ static void page_set(s32 shelf, s32 page, s32 count) {
         D_8011B630_mgmode[i] = book == EMPTY || (pages[page].game == 0 && book >= MP3_MINIGAMES);
     }
     books_colour(shelf, count);
+    books_place(shelf, page_books(page, count));
 }
 
 // Whether the page in the shelf's list has a book open.
@@ -388,14 +437,11 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
     u16 info;
 
     if (index == EMPTY) {
-        // One not yet open, a guest's or MP3's own, or a gap at the end of a guest's last page. MP3 has no words for it:
-        // its glove never stops on one, but a page turned under the glove does, and message 0x4401, its code's for this,
-        // is another minigame's rules under the last book's name. MP3 has ? and . at 0xC3 and 0x85: their ASCII codes
-        // crash its text.
-        text_add(book_text, guest != NULL || pages[page].game == 0
-                                ? "\x0B\x05\xC3\xC3\xC3\x08\x0A" "Not played yet\x85 It opens\x0A"
-                                  "once it comes up in a\x0A" "party\x85"
-                                : "\x0B ");
+        // One not yet open, a guest's or MP3's own. MP3 has no words for it: its glove never stops on one, but a page
+        // turned under the glove does, and message 0x4401, its code's for this, is another minigame's rules under the
+        // last book's name. MP3 has ? and . at 0xC3 and 0x85: their ASCII codes crash its text.
+        text_add(book_text, "\x0B\x05\xC3\xC3\xC3\x08\x0A" "Not played yet\x85 It opens\x0A"
+                            "once it comes up in a\x0A" "party\x85");
         func_8000BB94_main(picture);
         func_8000BB94_main(marker);
         func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
@@ -503,6 +549,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     for (i = 0; i < count && i < BOOKS; i++) {
         mp3_books[i] = D_8011B6B0_mgmode[kind][i];
         shown[i] = mp3_books[i] != EMPTY;
+        away[i] = FALSE;
     }
     pages_make(kind, count);
     page = shelf_page[(s16)shelf] < page_count ? shelf_page[(s16)shelf] : 0;
@@ -529,6 +576,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     if (book < 0 || book >= count) {
         book = 0;
     }
+    book = page_glove((s16)shelf, page, count, book);
     func_801181F4_mgmode(book);
     func_801182B4_mgmode(1);
     func_8011829C_mgmode(3);
@@ -571,6 +619,8 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
             shelf_page[(s16)shelf] = page;
             HuAudFXPlay(1);
             page_set(shelf, page, count);
+            book = page_glove((s16)shelf, page, count, book);
+            func_801182A8_mgmode(book);
             shelves_lower();
             book_show(shelf, page, book, window, picture, marker);
             if (tabs && !page_tabs(page)) {

@@ -175,7 +175,7 @@ typedef struct GuestBoard {
     /* 0x65C */ s16 resultsBg; // its game's Results picture of its board, after a minigame (in hvq, as bg), -1 none
     /* 0x660 */ u32 logo;      // its board's logo, its own pause screen's (its data number in fs, dir << 16 | file), 0 none
     /* 0x664 */ s16 endSong;   // the song its party's end plays on as it fades to black (its Superstar's), -1 none
-    /* 0x666 */ s16 pad666;
+    /* 0x666 */ s16 starSong; // the song its Star show plays (MB1Ev_StarMapView), -1 none
     /* 0x668 */ u32 signs[2];  // an MP1 board's Piranha Plant pot signs of Waluigi and Daisy (MP1 has neither), its sign
                                // model 0x1D's with their face: data numbers in fs, 0 none (peach_spot_show)
 } GuestBoard;
@@ -15623,6 +15623,7 @@ RECOMP_PATCH void MB1_Create(void) {
 // the fake Toad's, with him out (the camera then taking the two in a random order, as MP2's, the line not telling which
 // is which), or Baby Bowser's (where he takes coins). Bowser Land's guide is Baby Bowser, his own messages and voice,
 // no faces (issue 186); the other five's is Toad in the board's own dress, MP2's faces 0x80039 then 0x8003A.
+// On an MP1 board it is MP1's own (mp1_star_show below), by MP1's Toad. Both play their own game's song (starSong).
 typedef struct {
     s16 board;             // guest_read
     u32 data;              // his model's data
@@ -15734,17 +15735,13 @@ static void mp2_guide_face(Object* o, u32 file, s32 first) {
     }
 }
 
-// The board's guide in the guide Toad's place, in his camera (MBGuideCreate's: camera 1, turned 15 degrees to it),
-// turned to MP2's angle, with his first face.
-static Object* mp2_guide_make(UnkMBGuideData* guide, const Mp2Guide* m) {
-    Object* o = MBModelFileCreate(GUEST_DATA | m->data, -1, 1.0f, 0.0f, NULL);
+// The guest's model o in the guide Toad's place, in his camera (MBGuideCreate's: camera 1), leaning `tilt` degrees to
+// it, at its game's size and turned to its angle.
+static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 tilt, f32 size, f32 angle) {
     f32* mtx;
     s16 model;
     s32 i;
 
-    if (o == NULL) {
-        return guide->obj;
-    }
     MBModelKill(guide->obj);
     guide->obj = o;
     o->flags |= 1;
@@ -15754,13 +15751,21 @@ static Object* mp2_guide_make(UnkMBGuideData* guide, const Mp2Guide* m) {
     for (i = 0; i < 16; i++) {
         mtx[i] = (i == 0 || i == 15) ? 1.0f : 0.0f;
     }
-    sincosdf(15.0f, &mtx[6], &mtx[5]);
+    sincosdf(tilt, &mtx[6], &mtx[5]);
     mtx[9] = -mtx[6];
     mtx[10] = mtx[5];
-    HuVecCopyXYZ(&o->scale, MP2_GUIDE_SIZE, MP2_GUIDE_SIZE, MP2_GUIDE_SIZE);
-    guest_face(o, m->angle);
-    mp2_guide_face(o, m->face[0], 1);
-    return o;
+    HuVecCopyXYZ(&o->scale, size, size, size);
+    guest_face(o, angle);
+}
+
+// An MP2 board's guide, leaning 15 degrees to the camera as MP2's MBGuideCreate leans him, with his first face.
+static void mp2_guide_make(UnkMBGuideData* guide, const Mp2Guide* m) {
+    Object* o = MBModelFileCreate(GUEST_DATA | m->data, -1, 1.0f, 0.0f, NULL);
+
+    if (o != NULL) {
+        guest_guide_put(guide, o, 15.0f, MP2_GUIDE_SIZE, m->angle);
+        mp2_guide_face(o, m->face[0], 1);
+    }
 }
 
 // A page in the guide's window, as MP3's guide says his lines: it opens, he talks, the player (or the CPU) presses on.
@@ -15855,6 +15860,174 @@ static void mp2_star_show(UnkMBGuideData* guide, const Mp2Guide* m) {
     }
 }
 
+// ---- MP1's Star show, the same on all its boards (DK's Jungle Adventure's func_800F6CD8): MP1's guide Toad (its model
+// 0x5D) hops in with his motion 0x70003 and says the first page, the camera goes to the Star's place, where the board's
+// own Toad stands all along, and as the guide says the second page the Star comes out high over him, sparkling, and
+// spins down onto him, shrinking away (its func_800F6A38). The boards whose Star stays say 0x4E6 and 0x4E7
+// (mp1_star_stays), the others 0x4E8 and 0x4E9 of the party's first Star, 0x4EA and 0x4EB of a next one.
+#define MP1_GUIDE_MODEL 0x5D
+#define MP1_GUIDE_HOP 0x70003
+#define MP1_GUIDE_SIZE 1.0f // MP1's 0.5 from its camera at 600: MP3's stands at 1200 (MBGuideCameraCreate)
+#define MP1_SHOW_STAR 0x40
+#define MP1_SHOW_SPARK 0x6B
+#define MP1_SHOW_SPARKS 16 // each is out 16 frames, and one comes a frame
+
+static Object* mp1_show_spark[MP1_SHOW_SPARKS];
+static f32 mp1_show_spark_size[MP1_SHOW_SPARKS]; // the Star's as it was made
+static s8 mp1_show_spark_age[MP1_SHOW_SPARKS];   // -1 none out
+
+static s32 mp1_guide_make(UnkMBGuideData* guide) {
+    Object* o = guest_mp1_board() ? guest_model(MP1_GUIDE_MODEL) : NULL;
+
+    if (o == NULL) {
+        return 0;
+    }
+    guest_guide_put(guide, o, 0.0f, MP1_GUIDE_SIZE, 0.0f);
+    return 1;
+}
+
+static f32 mp1_show_jitter(f32 size) {
+    return ((s32)(rand8() & 0xFF) % 200 - 100) * 0.5f * size;
+}
+
+// Frames of the Star's sparkles (MP1's emitter 0x80042728, type 0): one a frame, made up to 50 of the Star's size off it
+// on each axis, 30 under its middle, sinking 5 a frame and shrinking away over 16 (0x80042240). star NULL: no new ones.
+static void mp1_show_frames(Object* star, s32 frames) {
+    s32 fresh;
+    s32 i;
+
+    for (; frames > 0; frames--) {
+        fresh = 0;
+        for (i = 0; i < MP1_SHOW_SPARKS; i++) {
+            Object* o = mp1_show_spark[i];
+
+            if (o == NULL) {
+                continue;
+            }
+            if (mp1_show_spark_age[i] >= 0) {
+                if (++mp1_show_spark_age[i] < 16) {
+                    o->coords.y -= 5.0f * mp1_show_spark_size[i];
+                    ml_size(o, mp1_show_spark_size[i] * pl_sin(90.0f - mp1_show_spark_age[i] * (90.0f / 16)));
+                    continue;
+                }
+                MBModelDispOff(o);
+                mp1_show_spark_age[i] = -1;
+            }
+            if (star != NULL && !fresh) {
+                f32 size = star->scale.x;
+
+                fresh = 1;
+                o->coords.x = star->coords.x + mp1_show_jitter(size);
+                o->coords.y = star->coords.y + star->velocity.x - 30.0f * size + mp1_show_jitter(size);
+                o->coords.z = star->coords.z + mp1_show_jitter(size);
+                ml_size(o, size);
+                mp1_show_spark_size[i] = size;
+                mp1_show_spark_age[i] = 0;
+                MBModelDispOn(o);
+            }
+        }
+        HuPrcVSleep();
+    }
+}
+
+// The Star's own process (MP1's func_800F6A38), its place the process's data.
+static void mp1_show_star(void) {
+    SpaceData* space = HuPrcCurrentGet()->user_data;
+    Object* star = guest_model(MP1_SHOW_STAR);
+    f32 size = 0.0f;
+    f32 angle = 0.0f;
+    s32 i;
+
+    mp1_sound(0x6D);
+    if (star == NULL) {
+        omDelPrcObj(NULL);
+        return;
+    }
+    for (i = 0; i < MP1_SHOW_SPARKS; i++) {
+        mp1_show_spark_age[i] = -1;
+        mp1_show_spark[i] = i == 0 ? guest_model(MP1_SHOW_SPARK)
+                                   : mp1_show_spark[0] != NULL ? MBModelLinkCreate(mp1_show_spark[0]) : NULL;
+        if (mp1_show_spark[i] != NULL) {
+            MBModelDispOff(mp1_show_spark[i]);
+        }
+    }
+    star->flags |= 4;
+    guest_toad_face(star);
+    HuVecCopy3F(&star->coords, &space->coords);
+    star->velocity.x = 500.0f; // its height over the place
+    for (i = 0; i < 9; i++) {
+        ml_size(star, size);
+        size += i < 6 ? 0.4f : -0.4f;
+        mp1_show_frames(star, 1);
+    }
+    mp1_show_frames(star, 30);
+    mp1_sound(0x44);
+    while (1) {
+        func_8008A2A0_main(HmfModelData[star->omObj1->model[0]].mtx, angle);
+        angle += 20.0f;
+        size -= 0.02f;
+        if (size < 0.0f) {
+            break;
+        }
+        ml_size(star, size);
+        star->velocity.x -= 6.0f;
+        mp1_show_frames(star, 1);
+    }
+    mp1_show_frames(NULL, 30);
+    MBModelKill(star);
+    omDelPrcObj(NULL);
+}
+
+static void mp1_star_say(UnkMBGuideData* guide, s32 mes) {
+    combined_board_message(mes, mp2_star_text);
+    func_8005B43C_main(guide->amount, (s32)mp2_star_text, -1, -1);
+    func_80060C14_main(guide->amount, 1);
+}
+
+static void mp1_star_show(UnkMBGuideData* guide) {
+    GuestBoard* g = guest_board();
+    s32 star = GwSystem.star_spawn_indices[GwSystem.current_star_spawn];
+    s32 mes = mp1_star_stays() ? 0x4E6 : GwSystem.current_star_spawn == 0 && GWBoardFlagCheck(4) == 0 ? 0x4E8 : 0x4EA;
+    SpaceData* space = MBMasuGet(D_8011D37C_ChillyWaters[star]);
+    void* file = guest_file(g->fs, MP1_GUIDE_HOP >> 16, MP1_GUIDE_HOP & 0xFFFF);
+    s16 model = guide->obj->omObj1->model[0];
+    s32 k;
+
+    D_8011FAB8_ChillyWaters = NULL;
+    combined_board_trace(120, mes, star, file != NULL);
+    // The hop, MP3's own guide's (MP1's 20 up and 3 back a frame, seen from half as far), in MP1's motion.
+    guide->obj->velocity.y = 4.0f;
+    guide->obj->velocity.z = -0.6f;
+    if (file != NULL) {
+        mp2_guide_motion = func_8001F1FC_main(file, 8); // the load lets the file go itself (magma_erupt)
+        func_8001F304_main(model, mp2_guide_motion);
+        func_8001C814_main(model, -1, 0);
+    }
+    HuPrcSleep(3);
+    for (k = 0; k < 120 && (guide->obj->velocity.z != 0.0f || (file != NULL && !MBMotionCheck(guide->obj))); k++) {
+        HuPrcVSleep();
+    }
+    MBMotionSet(guide->obj, -1, 2);
+
+    mp1_star_say(guide, mes);
+    mp1_sound(0x465);
+    func_800EE2C0_shared_board(guide->amount);
+    func_80060EA8_main(guide->amount, 1);
+
+    MBCameraPos3DSet(&space->coords);
+    MBCameraSpeedSet(5.0f);
+    HuPrcSleep(5);
+    while (MBCameraStopCheck() != 0) {
+        HuPrcVSleep();
+    }
+    HuPrcSleep(5);
+    omAddPrcObj(mp1_show_star, 0x4800, 0, 0)->user_data = space;
+    HuPrcSleep(30);
+    mp1_star_say(guide, mes + 1);
+    func_800EE2C0_shared_board(guide->amount);
+    func_80060EA8_main(guide->amount, 1);
+}
+
 RECOMP_PATCH void MB1Ev_StarMapView(void) {
     UnkMBGuideData* guide;
     Process* proc;
@@ -15862,18 +16035,25 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
     s32 face;
     s32 mesNum;
     const Mp2Guide* mp2 = mp2_guide();
+    GuestBoard* g = guest_board();
+    s32 song = g != NULL && g->starSong >= 0 ? g->starSong : 0x12;
+    s32 mp1;
     GW_SYSTEM* system = &GwSystem;
 
     D_800A12D4_main = 0;
+    D_8011FABC_ChillyWaters = NULL;
     guide = MBGuideCreate(0, 0);
-    HuAudSeqPlay(0x12);
+    combined_board_trace(99, song, HuAudSeqPlay(song), 5);
+    mp1 = mp1_guide_make(guide);
     if (mp2 != NULL) {
         mp2_guide_make(guide, mp2);
-    } else {
+    } else if (!mp1) {
         MBGuideFaceCreate(guide->obj, 2, 0xF, D_8011D2D0_ChillyWaters[0]);
     }
     func_800FFF44_shared_board();
-    MBModelDispOff(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
+    if (!mp1) { // MP1's Toad stands at the place all along
+        MBModelDispOff(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
+    }
     WipeCreateIn(2, 0x10);
     while (WipeStatGet() != 0) {
         HuPrcVSleep();
@@ -15881,9 +16061,13 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
 
     func_800E6FCC_shared_board();
     func_800E9730_shared_board(3.0f);
-    func_80106544_ChillyWaters(guide);
+    if (!mp1) {
+        func_80106544_ChillyWaters(guide);
+    }
 
-    if (mp2 != NULL) {
+    if (mp1) {
+        mp1_star_show(guide);
+    } else if (mp2 != NULL) {
         mp2_star_show(guide, mp2);
     } else {
         if (system->current_board_index == 2) {
@@ -15936,8 +16120,10 @@ RECOMP_PATCH void MB1Ev_StarMapView(void) {
     HuPrcSleep(0x11);
     D_800A12D4_main = 1;
     func_80100130_shared_board();
-    func_80046558_main(D_8011FABC_ChillyWaters->omObj1->model[0]);
-    MBModelKill(D_8011FABC_ChillyWaters);
+    if (D_8011FABC_ChillyWaters != NULL) { // MP3's star, which MP1's show has none of
+        func_80046558_main(D_8011FABC_ChillyWaters->omObj1->model[0]);
+        MBModelKill(D_8011FABC_ChillyWaters);
+    }
     MBModelDispOn(D_8011FA78_ChillyWaters[system->star_spawn_indices[system->current_star_spawn]]);
     MBGuideKill(guide);
     if (mp2_guide_motion >= 0) {

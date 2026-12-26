@@ -200,12 +200,13 @@ reads DK, WARIO, DAISY, WALUIGI, DAISY, WALUIGI. A stand-in never
 plays DK's slot, whose 4 bytes are too short: it takes the first of the six nobody has, and four players leave one of
 the first five free.
 
-Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits
-a pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
-nothing of this kind, so src/combined.cpp (`chance_icons`) makes Waluigi's from Luigi's, his green turned violet, and
-Daisy's from Peach's, her pink turned orange, their colours added to the palette. The file goes after MP2's ROM
-uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's and dir 0x44's entry points at it;
-both are put back as it ends. Its status boxes are MP3's, with MP3's faces (`mp2-patches/panels.c`, docs/boards.md).
+Its blocks show each player's character as a flat icon: dir 0x44 file 2, one picture of seven 32x32 frames at 8 bits a
+pixel in one palette (Mario's to DK's, by the player's character, then Bowser's). MP3's blocks show its round faces,
+nothing of this kind, so Waluigi's and Daisy's are drawn for Trinity in MP2's way (`src/chance_art.h`; until v0.2.6 they
+were Luigi's and Peach's in other colours, #479), and src/combined.cpp (`chance_icons`) adds their colours to the
+palette. The file goes after MP2's ROM uncompressed. As the scene starts, the stand-in's frame in it becomes its guest's
+and dir 0x44's entry points at it; both are put back as it ends. Its status boxes are MP3's, with MP3's faces
+(`mp2-patches/panels.c`, docs/boards.md).
 
 ## MP2's voices
 
@@ -331,14 +332,14 @@ a black square. So the stand-in's sign showed: Luigi's face on Waluigi's pot. `a
 Mario's with their face drawn over his where it is not clear, as another file of the same dir, and while a scene
 plays the stand-in's row names it (`dress`, put back by `undress`).
 
-MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind
-of file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
+MP1's Chance Time (overlay 0x01) shows each player's character on its side blocks as MP2's does, from the same kind of
+file: dir 0x13 file 4, seven 32x32 frames at 8 bits a pixel in one palette of 229 colours, Mario's to DK's, then
 Bowser's (file 3 is the middle block's eleven, file 1 the block). So the stand-in's frame showed: Yoshi's lime for
-Daisy, Luigi's green for Waluigi. mp1_guest_dirs (`append_icons`) makes theirs with MP2's `chance_icons::make`, from
-Luigi's and Peach's frames, and writes dir 0x13 again after MP1's ROM with the file as one of its own (none
-compressed). Each turned colour is added to the palette while it has room for one (255 colours), and past that is the
-nearest of those it has. While a scene plays the stand-in's frame in it is its guest's and DataDirTbl's entry of dir
-0x13 names the copy; both are put back as it ends.
+Daisy, Luigi's green for Waluigi. Theirs are drawn in MP1's way (`src/chance_art.h`), and mp1_guest_dirs
+(`append_icons`) adds them with MP2's `chance_icons::make` and writes dir 0x13 again after MP1's ROM with the file as
+one of its own (none compressed). The palette has room for 26 more colours (255 in all), so MP1's two icons have at most
+13 each; were there more, the stand-in's own would show. While a scene plays the stand-in's frame in it is its guest's
+and DataDirTbl's entry of dir 0x13 names the copy; both are put back as it ends.
 
 A minigame with character files or tables of its own keeps the stand-in's there, as MP2's do, but for a head put on
 something else (below). Face Lift draws no character, only a glove each, from a table of files by character

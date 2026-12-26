@@ -25,7 +25,6 @@ enum { STORY_HEROES = 6, WALUIGI = 6, DAISY = 7 };
 #define FACE_WALUIGI 0x14001A  // the character menu's, 32 wide where the card's own are 40
 #define FACE_DAISY 0x14001B
 
-void HuMemMemoryFreePerm(void* data);
 s32 _CheckFlag(s32 flag);
 void _SetFlag(s32 flag);
 void _ClearFlag(s32 flag);
@@ -35,19 +34,18 @@ NETPLAY_STATE static s16 small_face = -1;  // the picture loaded for a face of t
 NETPLAY_STATE static s16 name_window = -1; // the card's window for the name
 NETPLAY_STATE static s16 after_title;      // the text just set was the card's title: the next is the name
 
-// A picture of the main file system's, made a sprite's: MP3's, but for the two faces the card's list hasn't.
-RECOMP_PATCH s16 func_8000B838_main(s32 file) {
-    s32 face = file == NAME_TEXT ? FACE_WALUIGI : file == NAME_TEXT + 1 ? FACE_DAISY : file;
-    void* data = DataRead(face);
-    s16 picture = func_80055810_main(data);
+// title.c's func_8000B838_main makes a sprite's picture of a file: the file for the one asked for, which is another only
+// for the two faces the card's list hasn't, and then the picture it made of it.
+s32 combined_story_result_file(s32 file) {
+    return file == NAME_TEXT ? FACE_WALUIGI : file == NAME_TEXT + 1 ? FACE_DAISY : file;
+}
 
-    HuMemMemoryFreePerm(data);
-    if (face != file) {
+void combined_story_result_picture(s32 file, s16 picture) {
+    if (file == NAME_TEXT || file == NAME_TEXT + 1) {
         small_face = picture;
     } else if (picture == small_face) {
         small_face = -1;
     }
-    return picture;
 }
 
 static void card_sprite(s16 group, s16 sprite, s16 picture, u16 priority, s16 x, s16 y) {

@@ -282,7 +282,7 @@ namespace {
         constexpr gpr SOUND_SIZE_LOADED = addr(0x800CD52A); // s16, beside the one the overlay asks for (0x800CD528)
         // GwCommon's minigame records, s16 each (its setter 0x80068088, its getter 0x800680D4, the defaults 0x8001CA48
         // sets): 1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots, 4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12
-        // Driver's Ed's, as its Records Bottle (messages 0x3A3 to 0x3AE) shows them.
+        // Driver's Ed's (records::As), as its Records Bottle (messages 0x3A3 to 0x3AE) shows them.
         constexpr gpr RECORDS = addr(0x800F8C62);
         constexpr int RECORD_COUNT = 13;
         constexpr int FLAG_NO_RESULTS = 0xC, FLAG_NO_RESULTS_2 = 0x13; // either sends the minigame back, not to 0x70
@@ -329,6 +329,18 @@ namespace {
         constexpr gpr MINIGAME_TABLE = addr(0x800CAD90); // D_800CAD90, 8 bytes an ID from 1: s32 overlay, u8 type
         constexpr int MINIGAME_SIZE = 0x08;
         constexpr int TYPE_4P = 0, TYPE_1V3 = 1, TYPE_2V2 = 2, TYPE_BATTLE = 3, TYPE_ITEM = 4, TYPE_DUEL = 7;
+        // Driver's Ed's own type: one player, as an Item one, played from MP2's Mini-Game modes only.
+        constexpr int TYPE_DRIVERS_ED = 5;
+        // Driver's Ed and its five courses. Its explanation takes the course from DRIVERS_ED_COURSE (s16, -1 for none
+        // picked) as MP2's own course menu leaves it there. In the Mini-Game Room each course is a book, its ID
+        // DRIVERS_ED_BOOK + the course, past MP2's own IDs (to 0x48).
+        constexpr int DRIVERS_ED = 0x39, DRIVERS_ED_BOOK = 0x50, DRIVERS_ED_COURSES = 5;
+        constexpr gpr DRIVERS_ED_COURSE = addr(0x800CAFEE);
+        // The course a book in the room is, -1 for any other.
+        int drivers_ed_course(int id) {
+            const int course = id - DRIVERS_ED_BOOK;
+            return course >= 0 && course < DRIVERS_ED_COURSES ? course : -1;
+        }
         constexpr int DUEL_FIRST = 0x3B;                 // the Duels, one a board, in the boards' order
         constexpr int32_t EXPLANATION_STAT = 0x84;       // as the debug menu goes there
         constexpr int32_t DUEL_STAT = 0x192;             // as a board starts its Duel
@@ -371,6 +383,7 @@ namespace {
             case TYPE_2V2: return Kind::TwoVsTwo;
             case TYPE_BATTLE: return Kind::Battle;
             case TYPE_ITEM: return Kind::Item;
+            case TYPE_DRIVERS_ED: return Kind::Item;
             case TYPE_DUEL: return Kind::Duel;
             default: return Kind::None;
             }
@@ -2312,6 +2325,15 @@ namespace {
         constexpr Hue DAISY_CAR_HUES[] = { { 0, 320, 356, 205, 1.1f, 1.0f }, { -1, 15, 30, 36, 1.0f, 1.0f } };
         constexpr Hue WALUIGI_BALLOON_HUES[] = { { 0, 90, 150, 262, 0.95f, 1.1f } };
         constexpr Hue DAISY_BALLOON_HUES[] = { { 0, 320, 350, 205, 1.1f, 1.0f } };
+        // Driver's Ed's (dir 0x43, 0x17-0x1C by character), bigger ones of the same: the body's texture (0) and the
+        // character's head (Luigi's 1 and 2: his high model's, 3 0xD1, tipped 4 degrees and moved). Both guests' are
+        // Luigi's, as Peach's face and hair have no texture to be told by, with MP3's high heads (8 0xA0, 9 0) and the
+        // colours of the cars above. Daisy looks up a little more, so her hair lies on the boot, not in it.
+        constexpr int LUIGI_IN_ED_CAR[] = { 1, 2 };
+        constexpr Driver WALUIGI_IN_ED_CAR{ LUIGI_IN_ED_CAR, "c001_000-atama_2_group", 1.2f, 4, 0, 50.1f, -37.58f };
+        constexpr Driver DAISY_IN_ED_CAR{ LUIGI_IN_ED_CAR, "C002_000b-bmerge10_1_group", 1.0f, -18, 0, 64, -24 };
+        constexpr Hue WALUIGI_ED_CAR_HUES[] = { { 0, 60, 185, 262, 0.85f, 1.5f } };
+        constexpr Hue DAISY_ED_CAR_HUES[] = { { 0, 60, 185, 205, 1.1f, 1.6f }, { -1, 15, 30, 36, 1.0f, 1.0f } };
         // Slot Car Derby's cars (dir 0x40, 0-5 by character): the body's texture (0: Luigi's of his teal, 169 degrees, and
         // a pale stripe; Peach's pinks and a red one) and the tyres' (1, their hubs in the same colour). The head on it is
         // the player's own, found by its name. Waluigi's bluer than Wario's purple (284), Daisy's yellower than DK's brown.
@@ -2372,6 +2394,9 @@ namespace {
             { "Bumper Balloon Cars (cars)", 0x19, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
                 { { From::Made, 1, 0x08, 0xA2, {}, WALUIGI_CAR_HUES, 'W', {}, nullptr, &WALUIGI_IN_CAR },
                   { From::Made, 2, 0x09, 0x03, {}, DAISY_CAR_HUES, 'D', {}, nullptr, &DAISY_IN_CAR } } },
+            { "Driver's Ed (cars)", 0x43, { 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C },
+                { { From::Made, 1, 0x08, 0xA0, {}, WALUIGI_ED_CAR_HUES, 'W', {}, nullptr, &WALUIGI_IN_ED_CAR },
+                  { From::Made, 1, 0x09, 0x00, {}, DAISY_ED_CAR_HUES, 'D', {}, nullptr, &DAISY_IN_ED_CAR } } },
             { "Bumper Balloon Cars (balloons)", 0x19, { 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12 },
                 { { From::Picture, 1, 0, 0, {}, WALUIGI_BALLOON_HUES }, { From::Picture, 2, 0, 0, {}, DAISY_BALLOON_HUES } } },
             // A glove of each character's colour: MP3 has none of theirs. Luigi's white one, Peach's long one.
@@ -6681,6 +6706,7 @@ namespace {
         int player = 0;    // Item: whose minigame; Duel: the challenger; Chance Time: whose
         int opponent = 0;  // Duel
         int stake = 0;     // Duel: each one's coins
+        int course = -1;   // MP2's Driver's Ed, from the Mini-Game Room: its course, 0 to 4
         int item = -1;     // Item: what the player won, MP3's ID, -1 none
         int winner = -1;   // Duel: -1 a draw
         bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
@@ -7891,27 +7917,35 @@ namespace records {
         }
     }
 
-    // The room's minigames that keep one: its index, its default (the guest's own), and whether it is Mecha-Marathon's
-    // yards (the yards in the high byte, its hundredths in the low, as MP2's Records Bottle shows it) or a time in frames.
+    // The room's minigames that keep one: its index, its default (the guest's own), and what it is, as MP2's Records
+    // Bottle shows them: a time in frames, Mecha-Marathon's yards (the yards in the high byte, the hundredths in the
+    // low), or Driver's Ed's time in digits, four of them, seconds and hundredths, a hex digit each (0: none yet, which
+    // MP2 shows as a minute).
+    enum class As { Frames, Yards, Digits };
     struct Book {
         int game;
         int id;
         int index;
         uint16_t first;
-        bool yards;
+        As as;
     };
     constexpr Book BOOKS[] = {
-        { 1, 0x1D, 0, 0x4650, false }, // Bobsled Run
-        { 1, 0x25, 1, 0x0E10, false }, // Slot Car Derby, its first course (the one MP3 plays)
-        { 1, 0x2F, 3, 0x4650, false }, // Handcar Havoc
-        { 1, 0x1B, 5, 0x0E10, false }, // Bumper Ball Maze 1
-        { 1, 0x24, 6, 0x0E10, false }, // Bumper Ball Maze 2
-        { 1, 0x35, 7, 0x0E10, false }, // Bumper Ball Maze 3
-        { 2, 0x1B, 1, 0x1518, false }, // Bobsled Run
-        { 2, 0x1C, 2, 0x0E10, false }, // Handcar Havoc
-        { 2, 0x1F, 3, 0x1518, false }, // Sky Pilots
-        { 2, 0x29, 4, 0x0000, true },  // Mecha-Marathon
-        { 2, 0x35, 5, 0x04B0, false }, // Slot Car Derby, its first course
+        { 1, 0x1D, 0, 0x4650, As::Frames }, // Bobsled Run
+        { 1, 0x25, 1, 0x0E10, As::Frames }, // Slot Car Derby, its first course (the one MP3 plays)
+        { 1, 0x2F, 3, 0x4650, As::Frames }, // Handcar Havoc
+        { 1, 0x1B, 5, 0x0E10, As::Frames }, // Bumper Ball Maze 1
+        { 1, 0x24, 6, 0x0E10, As::Frames }, // Bumper Ball Maze 2
+        { 1, 0x35, 7, 0x0E10, As::Frames }, // Bumper Ball Maze 3
+        { 2, 0x1B, 1, 0x1518, As::Frames }, // Bobsled Run
+        { 2, 0x1C, 2, 0x0E10, As::Frames }, // Handcar Havoc
+        { 2, 0x1F, 3, 0x1518, As::Frames }, // Sky Pilots
+        { 2, 0x29, 4, 0x0000, As::Yards }, // Mecha-Marathon
+        { 2, 0x35, 5, 0x04B0, As::Frames }, // Slot Car Derby, its first course
+        { 2, mp2::DRIVERS_ED_BOOK + 0, 8, 0x0000, As::Digits }, // Driver's Ed's courses
+        { 2, mp2::DRIVERS_ED_BOOK + 1, 9, 0x0000, As::Digits },
+        { 2, mp2::DRIVERS_ED_BOOK + 2, 10, 0x0000, As::Digits },
+        { 2, mp2::DRIVERS_ED_BOOK + 3, 11, 0x0000, As::Digits },
+        { 2, mp2::DRIVERS_ED_BOOK + 4, 12, 0x0000, As::Digits },
     };
 
     const Book* book(int game, int id) {
@@ -7929,9 +7963,13 @@ namespace records {
         const auto it = kept().find({ b.game, b.index });
         const uint16_t value = it != kept().end() ? it->second : b.first;
         char out[32];
-        if (b.yards) {
+        if (b.as == As::Yards) {
             const uint16_t v = value == 0 ? 0x1400 : value; // MP2 shows an unset one as 20.00
             std::snprintf(out, sizeof(out), "%d\x85%02d yards", v >> 8, v & 0xFF);
+        }
+        else if (b.as == As::Digits) {
+            std::snprintf(out, sizeof(out), "%d\x5C%x%x\x5B%x%x", value == 0 ? 1 : 0, value >> 12, value >> 8 & 15,
+                value >> 4 & 15, value & 15);
         }
         else {
             const int frames = (int16_t)value < 0 ? 0x7FFF : (int16_t)value;
@@ -7992,7 +8030,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             p.bonus = (int16_t)MEM_H(mp2::COINS_MG_BONUS, player);
             p.place = p.bonus;
         }
-        if (minigame.kind == Kind::Item) {
+        if (minigame.kind == Kind::Item && minigame.course < 0) { // Driver's Ed gives none
             const int item = minigame.players[minigame.player].bonus;
             minigame.item = item >= 0 && item < (int)Item::Count ? mp3::ITEMS[item] : -1;
             if (minigame.item >= 0 && (combined_boards_item_mask(rdram) >> minigame.item & 1) != 0) {
@@ -8127,8 +8165,10 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     guest_voices::apply(rdram);
     records::put_in(rdram, 2);
     if (is_minigame(minigame.kind)) {
-        combined_room_books::begin(2, minigame.id, minigame.kind == Kind::Duel);
+        combined_room_books::begin(2, minigame.course < 0 ? minigame.id : mp2::DRIVERS_ED_BOOK + minigame.course,
+            minigame.kind == Kind::Duel);
     }
+    MEM_H(0, mp2::DRIVERS_ED_COURSE) = (int16_t)minigame.course;
     MEM_H(0, mp2::MINIGAME_INDEX) = (int16_t)minigame.id;
     MEM_B(0, mp2::SKIP_EXPLANATION) = minigame.skip_rules ? 1 : 0;
     set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_NO_RESULTS, false);
@@ -8868,7 +8908,9 @@ namespace {
                 index);
             return;
         }
-        minigame = Minigame{ .kind = kind, .game = game, .id = id, .player = 0, .opponent = 1 };
+        const int course = game == 2 ? mp2::drivers_ed_course(id) : -1;
+        minigame = Minigame{ .kind = kind, .game = game, .id = course < 0 ? id : mp2::DRIVERS_ED, .player = 0,
+            .opponent = 1, .course = course };
         mp3_players(rdram);
         for (int i = 0; i < 4; i++) {
             switch (kind) {
@@ -8917,7 +8959,8 @@ namespace {
 }
 
 // combined_room_unlocked(game, id): a guest's minigame (2 MP2, 1 MP1, by its ID) open in the room (1: it has come up
-// in a party, or every one with COMBINED_ROOM_ALL), not yet (0), or its game not there to play it (-1).
+// in a party, or every one with COMBINED_ROOM_ALL), not yet (0), or its game not there to play it (-1). MP2's Driver's
+// Ed, which no party has, is open from the start.
 extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int game = (int32_t)ctx->r4;
@@ -8928,7 +8971,12 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = -1;
         return;
     }
-    ctx->r2 = all || played_minigames().count({ game, id }) != 0 ? 1 : 0;
+    ctx->r2 = all || (game == 2 && mp2::drivers_ed_course(id) >= 0) || played_minigames().count({ game, id }) != 0 ? 1 : 0;
+}
+
+// MP2's own ID of a minigame the room has by its own (src/room_books.cpp): Driver's Ed's courses.
+int combined_room_mp2_minigame(int id) {
+    return mp2::drivers_ed_course(id) < 0 ? id : mp2::DRIVERS_ED;
 }
 
 // MP2 and then MP1 boot, each parked before the next goes on, at MP3's first pad flush (src/online.cpp's
@@ -9380,6 +9428,13 @@ extern "C" void combined_panel_face(uint8_t* rdram, recomp_context* ctx) {
     const Player* p = guest_player_of((int32_t)ctx->r4);
     ctx->r2 = (gpr)(int32_t)guest_panel_file(
         guest_dirs::PANEL_FACE + (uint32_t)(p != nullptr ? p->character : (int32_t)ctx->r4));
+}
+
+// combined_stand_in(character): whether that player is one of MP3's own two, Daisy or Waluigi (mp1-patches/slot_car.c).
+extern "C" void combined_stand_in(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const Player* p = guest_player_of((int32_t)ctx->r4);
+    ctx->r2 = p != nullptr && p->character >= 6 ? 1 : 0;
 }
 
 // combined_panel_item(character, n): the n-th (0 to 2) item that player holds, MP3's ID; -1 none, and everywhere but in

@@ -93,7 +93,8 @@ Blocks.
 - MP1's 1-player minigames (Memory Match, Ground Pound, Bumper Ball Maze...) are in the Item roulette, played alone for
   coins in place of an item.
 - MP3's Mini-Game Room holds the guests' minigames too, on pages of their own, MP1's 1-player ones on the Item shelf.
-  One opens there once it has come up in a party, and its best times and distances are kept.
+  One opens there once it has come up in a party, and its best times and distances are kept. MP2's Driver's Ed, which no
+  party has, is there from the start, its five courses each with their best time.
 - The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
   played and wins by character.
 - The Sound Room there plays the songs and sounds of all three games: MP2's play lists, MP1's Juke Box and its parrot.
@@ -148,6 +149,8 @@ The build reads the three ROMs, which never go into git. Put them in `roms/` as 
 
 Run it in MP3's Linux build image (`lib/mario-party-3-recomp/tools/docker/Dockerfile.linux`), from the
 repository's root. The program and what it reads beside it are staged in `build/stage`.
+With `CCACHE_DIR` set to a folder that outlives the container, a later build in
+another checkout compiles only what changed; the shaders are kept beside it, in `$CCACHE_DIR-dxc`.
 
 ### Windows
 

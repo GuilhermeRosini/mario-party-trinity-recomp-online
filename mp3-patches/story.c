@@ -529,10 +529,16 @@ static const StoryLine story_lines[] = {
     { WALUIGI, 0x5B00, wit_stamp },     { WALUIGI, 0x5B07, wit_after },
 };
 
-static u32 story_line(u32 id) {
+u32 combined_story_result_text(s16 window, u32 id); // story_results.c
+
+static u32 story_line(s16 window, u32 id) {
     s32 i;
 
-    if (id > 0x80000000 || OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5) {
+    if (id > 0x80000000) {
+        return id;
+    }
+    id = combined_story_result_text(window, id);
+    if (OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5) {
         return id;
     }
     for (i = 0; i < ARRAY_COUNT(story_lines); i++) {
@@ -546,7 +552,7 @@ static u32 story_line(u32 id) {
 // A window's text, by its number or as a string: lib/marioparty3's, but for the line (story_line).
 RECOMP_PATCH void func_8005B43C_main(s16 window, s32 text, s32 x, s32 y) {
     u8* w = *(u8**)0x800CC69C + window * 0x26C;
-    u32 line = story_line(text);
+    u32 line = story_line(window, text);
 
     if (*(void**)(w + 0xD0) != NULL && w[0xD4] != 0) {
         func_800365E8_main(*(void**)(w + 0xD0));

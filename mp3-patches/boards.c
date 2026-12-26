@@ -15660,7 +15660,7 @@ s16 func_800329B4_main(void* data);
 void func_80032FC0_main(s16 anim, s32 a1, s32 a2);
 
 static s16 mp2_guide_motion = -1;        // his motion, let go after the show (with him)
-static char mp2_star_text[256] __attribute__((aligned(8)));
+static char mp2_star_text[256 + 8] __attribute__((aligned(8))); // with room for mp1_star_say's 0x0B
 static char mp2_star_page[256] __attribute__((aligned(8)));
 
 static const Mp2Guide* mp2_guide(void) {
@@ -15978,8 +15978,11 @@ static void mp1_show_star(void) {
     omDelPrcObj(NULL);
 }
 
+// A page of the guide's. MP1's messages have no 0x0B at their start, which empties MP3's window: without it the second
+// page went on after the first.
 static void mp1_star_say(UnkMBGuideData* guide, s32 mes) {
-    combined_board_message(mes, mp2_star_text);
+    mp2_star_text[0] = 0x0B;
+    combined_board_message(mes, &mp2_star_text[1]);
     func_8005B43C_main(guide->amount, (s32)mp2_star_text, -1, -1);
     func_80060C14_main(guide->amount, 1);
 }

@@ -436,27 +436,26 @@ RECOMP_PATCH s32 func_80106B30_mstory5(s32 character) {
 // Wario's and Peach's chapters' openings: the hero's number and the stamp's holder's, which the scene reads all its
 // cast by, then its processes.
 void func_80105FBC_mstory2(void);
-void func_80108A3C_mstory2(void);
-void func_8010C1E4_mstory2(void);
-void func_801088A4_mstory2(void);
-void func_80116D0C_mstory2(void);
-void func_8011A74C_mstory2(void);
-void func_80116B74_mstory2(void);
 u16 func_8000B108_main(s32 file, s32 flags);
 
+// Its cast's five processes, and a frame later the three that play it.
 static void opening_start(const u32* processes, s16* scene) {
     s32 i;
 
     func_80105FBC_mstory2();
     *scene = func_8000B108_main(9, 0x2B9);
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 8; i++) {
+        if (i == 5) {
+            HuPrcVSleep();
+        }
         omAddPrcObj((process_func)processes[i], 0x1001, 0x1000, 0);
     }
-    HuPrcVSleep();
+    func_8001C258_main(*scene, 4, 4);
 }
 
 RECOMP_PATCH void func_8010876C_mstory2(void) {
-    static const u32 processes[5] = { 0x80109D04, 0x8010AC1C, 0x8010B7B8, 0x8010C038, 0x8010C398 };
+    static const u32 processes[8] = { 0x80109D04, 0x8010AC1C, 0x8010B7B8, 0x8010C038,
+                                      0x8010C398, 0x80108A3C, 0x8010C1E4, 0x801088A4 };
     s16* scene = (s16*)0x8011C75A;
     char** faces = (char**)0x8011BA40;
     s32 hero = STORY_HERO;
@@ -468,14 +467,11 @@ RECOMP_PATCH void func_8010876C_mstory2(void) {
     *(s16*)0x8011C75C = hero;
     *(s16*)0x8011C75E = hero == WARIO ? LUIGI : WARIO;
     opening_start(processes, scene);
-    func_80108A3C_mstory2();
-    func_8010C1E4_mstory2();
-    func_801088A4_mstory2();
-    func_8001C258_main(*scene, 4, 4);
 }
 
 RECOMP_PATCH void func_80116A3C_mstory2(void) {
-    static const u32 processes[5] = { 0x8011831C, 0x80119234, 0x80119D20, 0x8011A5A0, 0x8011A960 };
+    static const u32 processes[8] = { 0x8011831C, 0x80119234, 0x80119D20, 0x8011A5A0,
+                                      0x8011A960, 0x80116D0C, 0x8011A74C, 0x80116B74 };
     s16* scene = (s16*)0x8011C9FA;
     char** faces = (char**)0x8011BDA0;
     s32 hero = STORY_HERO;
@@ -487,10 +483,6 @@ RECOMP_PATCH void func_80116A3C_mstory2(void) {
     *(s16*)0x8011C9FC = hero;
     *(s16*)0x8011C9FE = hero == PEACH ? LUIGI : PEACH;
     opening_start(processes, scene);
-    func_80116D0C_mstory2();
-    func_8011A74C_mstory2();
-    func_80116B74_mstory2();
-    func_8001C258_main(*scene, 4, 4);
 }
 
 // The scenes' lines that name a character who isn't the one there now. MP3's text: 0x5C an apostrophe, 0x82 a comma,

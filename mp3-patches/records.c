@@ -35,7 +35,7 @@ typedef struct GuestMinigame {
     const char* name;
     u8 easy;
 } GuestMinigame;
-const GuestMinigame* mp2_pool(s32 kind, s32* count);
+const GuestMinigame* mp2_room_pool(s32 kind, s32* count);
 const GuestMinigame* mp1_pool(s32 kind, s32* count);
 
 // mp3-patches/logo_title.c's page tabs.
@@ -220,9 +220,10 @@ static void windows_end(s16* windows, s32 count) {
 #define FLAG_RECORD_0 0x1E
 #define FLAG_RECORD_M1 0x1F
 
-// The guests' minigames that keep a record, in the order of their own games' records.
+// The guests' minigames that keep a record, in the order of their own games' records; Driver's Ed's courses are the
+// room's five (roulette.c's mp2_item).
 static const s8 mp1_records[] = { 0x1D, 0x25, 0x2F, 0x1B, 0x24, 0x35 };
-static const s8 mp2_records[] = { 0x1B, 0x1C, 0x1F, 0x29, 0x35 };
+static const s8 mp2_records[] = { 0x1B, 0x1C, 0x1F, 0x29, 0x35, 0x50, 0x51, 0x52, 0x53, 0x54 };
 
 static s32 guest_records(s32 game, const s8** ids) {
     *ids = game == GAME_MP1 ? mp1_records : mp2_records;
@@ -292,7 +293,7 @@ static const char* guest_name(s32 game, s32 id) {
     s32 kind, i, count;
 
     for (kind = MINIGAME_4P; kind < MINIGAME_TYPE_END; kind++) {
-        const GuestMinigame* pool = game == GAME_MP1 ? mp1_pool(kind, &count) : mp2_pool(kind, &count);
+        const GuestMinigame* pool = game == GAME_MP1 ? mp1_pool(kind, &count) : mp2_room_pool(kind, &count);
 
         for (i = 0; pool != NULL && i < count; i++) {
             if (pool[i].id == id) {

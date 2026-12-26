@@ -39,7 +39,11 @@ has come up in a party.
   the game's pages), shown only when the shelf has more than one page (the look below). A shelf remembers its page for the next visit and for the way back
   from a minigame. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
   2 vs 2, and its 1-player ones on the Item shelf), so the roulette and the room show the same names. MP3's grey shelf
-  (kind 7, its specials) has no guests' page.
+  (kind 7, its specials) has no guests' page. The Item shelf's MP2 minigames end with five the roulette never draws
+  (`mp2_room_pool`), Driver's Ed's courses: MP2's 0x39, one player, a type of its own (5) that MP2 plays from its
+  Mini-Game modes alone. Each is a book, 0x50 + the course, as MP1's Bumper Ball Maze is three; `room_play` turns it
+  into 0x39 and its course, written to 0x800CAFEE where MP2's own course menu leaves it (its explanation, 0x60, hands
+  it on to 0x800FA656, the minigame's).
 - **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
   or missing one), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
   offsets func_801076B0 adds, undone and redone per book). A guest book's window is laid out as MP3's own: a
@@ -58,7 +62,10 @@ has come up in a party.
   `minigame_played`, which keeps "MP2 0x25"-style lines in `played_minigames.txt` in the program's settings folder
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
   `combined_room_unlocked(game, id)` (0x8F000F80) answers 1 open, 0 not yet, -1 when that guest game is not there
-  (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test.
+  (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test. Driver's Ed's courses, which no
+  party can bring up, answer 1 from the start (decision 70), and are never in the file. MP3 lets a shelf be picked only
+  with a minigame of its own open on it, so on a new save they could not be reached: `func_80108DDC` is written out in
+  C too and asks for one of any game's.
   In an online match the room goes by the host's list and save, and no player's save is written. What comes up in the
   match's party still goes in each player's own `played_minigames.txt`: a guest's as offline, and MP3's own as "MP3
   0x12" lines (its unlock bit), noted as MP3 leaves for its explanation (`mp3_minigame_played`). `mp3_unlocks` sets
@@ -71,7 +78,8 @@ has come up in a party.
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
   4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12 Driver's Ed's; frames, but Mecha-Marathon's yards in the high
-  byte and hundredths in the low). src/combined.cpp's `records` writes the kept ones into the guest's array before
+  byte and hundredths in the low, and Driver's Ed's times four hex digits, seconds and hundredths, 0x1234 for 12"34,
+  0 none yet, shown as MP2 does, 1'00"00). src/combined.cpp's `records` writes the kept ones into the guest's array before
   each of its minigames (a party's or the room's) and reads it back when it is over, so the guest's own code compares,
   shows NEW RECORD and sets one as in its own game; the changed ones go into `minigame_records.txt` ("MP2 4 7736"
   lines) beside `played_minigames.txt`. A slot never set is the guest's own default. The book's window shows it after
@@ -92,7 +100,7 @@ has come up in a party.
   PC), and at its end the one nearest its middle with something to see is kept in `minigame_pictures/mp2-46.bin` (game and minigame) in
   the program's settings folder. Each play's takes the last one's place, and a
   practice's are dropped as its rules come back (they have its "QUIT" in them). A minigame that has no picture yet (last
-  played before the program took them) shows its name and rules across the whole window. In an online match no guest
+  played before the program took them, or Driver's Ed never played) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,

@@ -299,6 +299,19 @@ static void page_set(s32 shelf, s32 page, s32 count) {
     books_colour(shelf, count);
 }
 
+// Whether the page in the shelf's list has a book open.
+static s32 page_open(s32 shelf, s32 count) {
+    s32 kind = D_801191E4_mgmode[shelf];
+    s32 i;
+
+    for (i = 0; i < count; i++) {
+        if (D_8011B6B0_mgmode[kind][i] != EMPTY) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static const GuestMinigame* page_book(s32 page, s32 book) {
     s32 at = pages[page].first + book;
     return pages[page].game != 0 && at < page_pool_count ? &page_pool[at] : NULL;
@@ -425,7 +438,7 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
     }
     func_8000BB94_main(picture);
     func_8000BB94_main(marker);
-    if (first) {
+    if (first && index != EMPTY) { // a closed one has no name or blurb to look up, and MP3 opens no shelf at one
         func_8005B6BC_main(window, index + 0x4700, 0);
         func_8005B43C_main(window, D_80119200_mgmode[index], -1, -1);
     } else {
@@ -500,6 +513,13 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
     if (page != 0) {
         page_set(shelf, page, count);
     }
+    // With nothing open there, the first page with something: MP3's is empty on a new save, where the Item shelf has
+    // only Driver's Ed.
+    for (i = 0; i < page_count && !page_open((s16)shelf, count); i++) {
+        page = i;
+        page_set(shelf, page, count);
+    }
+    shelf_page[(s16)shelf] = page;
     book = (s8)D_800D2120_main[4 + (s16)shelf];
     for (i = 0; i < count; i++) {
         u8 index = D_8011B6B0_mgmode[kind][i];

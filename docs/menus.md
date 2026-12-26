@@ -37,7 +37,8 @@ has come up in a party.
   them, then MP2's minigames of the shelf's kind, then MP1's, each game's run cut into pages of the shelf's book count
   (`pages_make`). L and R flip, with the pages' tabs under the shelf naming the games and the page (a dot for each of
   the game's pages), shown only when the shelf has more than one page (the look below). A shelf remembers its page for the next visit and for the way back
-  from a minigame. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
+  from a minigame; with no book open on that page it opens at its first page with one, as on a new save, where the
+  Item shelf has only Driver's Ed's. The guests' lists are mp3-patches/roulette.c's pools (MP2's six kinds, MP1's 4P, 1 vs 3 and
   2 vs 2, and its 1-player ones on the Item shelf), so the roulette and the room show the same names. MP3's grey shelf
   (kind 7, its specials) has no guests' page. The Item shelf's MP2 minigames end with five the roulette never draws
   (`mp2_room_pool`), Driver's Ed's courses: MP2's 0x39, one player, a type of its own (5) that MP2 plays from its

@@ -45,8 +45,14 @@ has come up in a party.
   Mini-Game modes alone. Each is a book, 0x50 + the course, as MP1's Bumper Ball Maze is three; `room_play` turns it
   into 0x39 and its course, written to 0x800CAFEE where MP2's own course menu leaves it (its explanation, 0x60, hands
   it on to 0x800FA656, the minigame's).
+- **A page with fewer minigames than books.** A guest game's last page seldom fills the shelf (MP2's second 1 vs 3 page
+  has one minigame for ten books). The places left over have no book: `books_place` puts a face's corners all in one
+  place in each of the model's vertex buffers, and back from the model's own copy of them (hmf + 0x40) when a page
+  fills the place again, MP3's always when the shelf is left. The glove can't go there, and a page turned under it, or
+  the shelf opened, puts it on the page's last book (`page_glove`). They were grey books like the closed ones, whose
+  window stayed empty.
 - **Books.** A page refills `D_8011B6B0[kind]` (an open guest book as 0x80+n, its n in the page's pool; 0xFF a closed
-  or missing one), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
+  one or none), the glove's lock marks (`D_8011B630`) and the books' colours (`books_colour`: the texture-coordinate
   offsets func_801076B0 adds, undone and redone per book). A guest book's window is laid out as MP3's own: a
   picture of the minigame, its name in green and its rules beside it (Guest books' windows, below). The shelf's hover text (func_80108CF4) counts the guests' open and all books
   with MP3's ("You can play all 16 of the Duel Mini-Games").

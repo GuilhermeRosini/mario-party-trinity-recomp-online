@@ -64,7 +64,7 @@ has come up in a party.
   (MP3's own unlocks stay in its save; GwCommon is packed, with no room for 100 more bits). The native
   `combined_room_unlocked(game, id)` (0x8F000F80) answers 1 open, 0 not yet, -1 when that guest game is not there
   (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test. Driver's Ed's courses, which no
-  party can bring up, answer 1 from the start (decision 70), and are never in the file. MP3 lets a shelf be picked only
+  party can bring up, answer 1 from the start (decision 71), and are never in the file. MP3 lets a shelf be picked only
   with a minigame of its own open on it, so on a new save they could not be reached: `func_80108DDC` is written out in
   C too and asks for one of any game's. The mode select lets nobody into the room itself without one of MP3's either
   (its `func_8010CD00` asks `GWMgUnlockCheck` of 0 to 0x47, and says there are none to play), so `GWMgUnlockCheck`
@@ -119,6 +119,12 @@ has come up in a party.
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
   own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`).
+- **The Millennium Star's suggestion.** Spoken to in the Party Mode hub (modesel, omovl 0x77), he suggests a map and then,
+  when one character alone has the most wins there, names that character. MP3 draws one of eleven of its maps (never
+  Waluigi's Island), all in `func_8010CD00_modesel`. `mp3-patches/star_suggestion.c` replaces the small functions
+  that one calls for it: board select's guest boards are drawn with MP3's, each with the same chance, named as board
+  select names them and with their own wins (`combined_board_counts`). A guest without its ROM is never named. With MP1's
+  longest names the most-wins message says "wins" for "victories", which has no room there.
 - **File select's suspended party.** A file's Party Mode panel names the board of its suspended party with a picture,
   one for each of MP3's six boards by `GwSystem.current_board_index`, which is Chilly Waters' for every guest board.
   `mp3-patches/file_select.c` keeps each file's guest board as file select unpacks its party (`GUEST_SAVE_BYTE`,

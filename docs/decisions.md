@@ -20,7 +20,7 @@ group.
 8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet).
 9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main. A version is an ordinary release.
 56. The settings are MP3's, on its own tabs. A guest's setting MP3 has none of is added to them as the program's own and drives the guest's code through the guest's own switch: MP2's See-Through Models, on the Graphics tab, Smooth by default as in MP2. A setting the games share (2D Backgrounds, say) stays one, MP3's.
-69. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (`runtime-patches/data-folder.patch`): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.
+69. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (N64Recomp-browser's patch of RecompFrontend, in MP3's build too): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.
 
 ## Minigames
 
@@ -82,6 +82,7 @@ group.
 67. MP1's rules screen offers Practice too, on R, as MP2's and MP3's do, which MP1 never had: nothing is won, lost or recorded, and R in the minigame ("QUIT R") or its end goes back to the rules, to practice again or START. MP2's button and MP3's quit sign, in MP1's own screen. In every place MP1's rules come up: a party, an MP1 board's Mini-Game and Bowser spaces, the Mini-Game Room (`mp1-patches/practice.c`).
 68. The two computers in Peach's Castle have a page for each game, turned with L and R as the other menus' are, MP3's first and as it was: the red one's minigame records and the green one's boards, with games played and wins by character. A guest board's games are counted as its own, no longer as Chilly Waters'; those counted there before stay, as nothing tells them apart (`docs/menus.md`).
 70. The Millennium Star's suggestion in the Party Mode hub can be any game's board: MP1's and MP2's are drawn with MP3's own, each board with the same chance, and the character with the most wins there is named from that board's own count (68) (`docs/menus.md`).
+70. The Sound Room in Peach's Castle plays MP1's and MP2's songs and sounds too, on pages of their own turned with L and R as the castle's computers are, MP3's first and as it was. They are the guests' own Option Houses' lists, no more and no less, under their own names, and all open from the start: a guest sells its songs for coins or opens them for what was done in its own Option House, which isn't here (`docs/menus.md`).
 
 ## Characters
 

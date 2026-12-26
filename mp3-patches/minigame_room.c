@@ -6,7 +6,8 @@
 // room: the same teams screen and question, MP3's first minigame of the kind standing in for it as the minigame_index,
 // and src/combined.cpp playing the guest's when MP3 leaves for the stand-in, then back to the room. Its window shows
 // its picture and its rules as MP3's own books do (src/room_books.cpp has both). The shelf's hover count
-// (func_80108CF4) counts the guests' too, and a shelf with only guests' books open can be picked (func_80108DDC).
+// (func_80108CF4) counts the guests' too, a shelf with only guests' books open can be picked (func_80108DDC), and
+// so can the room itself in the mode select (GWMgUnlockCheck).
 //
 // func_801090C4_mgmode is lib/marioparty3's (asm/nonmatchings/overlays/mgmode/46CC10), written out in C, as MP3
 // builds it but for the pages. The room's other functions read its book list (D_8011B6B0) too, so a guest page is in
@@ -759,4 +760,45 @@ RECOMP_PATCH void func_80108DDC_mgmode(s16 shelf) {
             return;
         }
     }
+}
+
+// Whether one of MP3's minigames is open. The mode select (overlay 0x77, func_8010CD00) asks it of 72 in turn and lets
+// nobody into the room with none, though a new save has MP2's Driver's Ed there. The last bit it asks, 0x47, is no
+// minigame's (MP3 has 0x47 of them, from 0): asked it there, this answers for the guests' minigames.
+#define OMOVL (*(s32*)0x800CE200)
+#define OVL_MODESEL 0x77
+#define MG_UNLOCK ((u8*)0x800CC0DE) // GwCommon.mgUnlock, 9 bytes
+#define MG_UNLOCK_SPARE 0x47
+
+void GWMgBitGet(s16 bitPos, s16* byteIdx, s16* bitIdx);
+
+static s32 guest_open(void) {
+    static const s8 games[2] = { GAME_MP2, GAME_MP1 };
+    s32 g;
+    s32 kind;
+    s32 i;
+
+    for (g = 0; g < 2; g++) {
+        for (kind = 0; kind < 8; kind++) {
+            s32 count;
+            const GuestMinigame* pool = guest_pool(games[g], kind, &count);
+            for (i = 0; pool != NULL && i < count; i++) {
+                if (combined_room_unlocked(games[g], pool[i].id) > 0) {
+                    return TRUE;
+                }
+            }
+        }
+    }
+    return FALSE;
+}
+
+RECOMP_PATCH s16 GWMgUnlockCheck(s16 minigame) {
+    s16 byte;
+    s16 bit;
+
+    if (minigame == MG_UNLOCK_SPARE && OMOVL == OVL_MODESEL) {
+        return guest_open();
+    }
+    GWMgBitGet(minigame, &byte, &bit);
+    return MG_UNLOCK[byte] & (1 << bit);
 }

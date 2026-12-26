@@ -65,7 +65,9 @@ has come up in a party.
   (then its pages are left out). `COMBINED_ROOM_ALL=1` opens them all, for a test. Driver's Ed's courses, which no
   party can bring up, answer 1 from the start (decision 70), and are never in the file. MP3 lets a shelf be picked only
   with a minigame of its own open on it, so on a new save they could not be reached: `func_80108DDC` is written out in
-  C too and asks for one of any game's.
+  C too and asks for one of any game's. The mode select lets nobody into the room itself without one of MP3's either
+  (its `func_8010CD00` asks `GWMgUnlockCheck` of 0 to 0x47, and says there are none to play), so `GWMgUnlockCheck`
+  answers its last question, a bit that is no minigame's, for the guests' minigames.
   In an online match the room goes by the host's list and save, and no player's save is written. What comes up in the
   match's party still goes in each player's own `played_minigames.txt`: a guest's as offline, and MP3's own as "MP3
   0x12" lines (its unlock bit), noted as MP3 leaves for its explanation (`mp3_minigame_played`). `mp3_unlocks` sets

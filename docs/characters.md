@@ -426,6 +426,14 @@ player's while MP1 plays. src/combined.cpp (mp1_names) writes the stand-in's MP3
 its slot's name in the three tables as the minigame starts. It also writes it into Chance Time's names in the ROM,
 which an overlay is loaded from after the handover. As the minigame ends it puts MP1's own names back.
 
+Two of the banners name players together, 22 units a letter and 11 a space as MP2's. Three winners' (type 19,
+func_8007A978, Tug o' War's three) has each on a line of its own, centred at x 80, 160 and 240, so none is beside
+another; but WALUIGI's 7 letters came within 3 units of the picture's left side as the first and 8 of its right as the
+third, where MP1's own names keep about 25. So the message, as it is made (GMesCreate), moves such a name 22 units in,
+by 4 spaces before or after a copy of it, as MP2's names are moved (`mp1-patches/names.c`). Two winners' (type 15,
+func_8007A0FC) has them side by side, WALUIGI 12 units from a name of 5 letters, but no one sees it: only what Trinity
+doesn't play makes it (minigame 0x08, which is unused, Bombsketball, 0x2A, and the Mini-Game House, 0x6B).
+
 Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
 full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character
 at 0x800FC7AC (ROM 0x131DEC; its code at 0x800F83E4). A full-width WALUIGI and its NUL are 15 bytes, more than a slot,

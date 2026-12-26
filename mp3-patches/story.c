@@ -761,7 +761,7 @@ static s16 wide_panel(void) {
     u8* from = DataReadTemp(PANEL_FILE);
     const u32 pixels = 0x2C;
     s32 h = *(u16*)(from + 0x16);
-    s32 colours = *(u16*)(from + 0x1A);
+    s32 colours = from[0x1A];
     u8* to;
     s16 sprite;
     s32 x, y;
@@ -839,14 +839,16 @@ static void story_characters(void) {
     }
     panel = HuSprGrpCreate(PANEL_SPRITES, 0);
     menu_sprite(panel, 0, wide_panel(), 0x1000, 0x100);
+    HuSprPriSet(panel, 0, 0x1F4);
     for (i = 0; i < CHARACTERS; i++) {
         menu_sprite(panel, 1 + i, func_8000B838_main(FILE_ID(0x14, story_cells[i].face)), 0x1000 | HIDDEN, 0x100);
         HuSprPriSet(panel, 1 + i, 0x190);
     }
     menu_sprite(panel, FACES, func_8000B838_main(FILE_ID(0x13, 0x3D)), 0x1000, 0x100);     // Daisy's
     menu_sprite(panel, FACES + 1, func_8000B838_main(FILE_ID(0x13, 0x3C)), 0x1000, 0x100); // Waluigi's
-    HuSprPriSet(panel, FACES, 0x18F);
-    HuSprPriSet(panel, FACES + 1, 0x18F);
+    // On the panel, behind the shades and the lit faces: the highest priority is the farthest back.
+    HuSprPriSet(panel, FACES, 0x1F3);
+    HuSprPriSet(panel, FACES + 1, 0x1F3);
     shades = HuSprGrpCreate(1 + CHARACTERS, 0);
     shade = func_8000B838_main(FILE_ID(0x14, 0x64));
     for (i = 0; i < 1 + CHARACTERS; i++) {

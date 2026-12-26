@@ -426,6 +426,14 @@ player's while MP1 plays. src/combined.cpp (mp1_names) writes the stand-in's MP3
 its slot's name in the three tables as the minigame starts. It also writes it into Chance Time's names in the ROM,
 which an overlay is loaded from after the handover. As the minigame ends it puts MP1's own names back.
 
+Two of the banners name players together, 22 units a letter and 11 a space as MP2's. Three winners' (type 19,
+func_8007A978, Tug o' War's three) has each on a line of its own, centred at x 80, 160 and 240, so none is beside
+another; but WALUIGI's 7 letters came within 3 units of the picture's left side as the first and 8 of its right as the
+third, where MP1's own names keep about 25. So the message, as it is made (GMesCreate), moves such a name 22 units in,
+by 4 spaces before or after a copy of it, as MP2's names are moved (`mp1-patches/names.c`). Two winners' (type 15,
+func_8007A0FC) has them side by side, WALUIGI 12 units from a name of 5 letters, but no one sees it: only what Trinity
+doesn't play makes it (minigame 0x08, which is unused, Bombsketball, 0x2A, and the Mini-Game House, 0x6B).
+
 Face Lift (overlay 0x0E, ROM 0x12BC20 at 0x800F65E0) draws each player's name in their quarter of the screen, in
 full-width Shift-JIS ("ＭＡＲＩＯ", ROM 0x131F2C, DK's 4 bytes then 12 each), through a table of pointers by character
 at 0x800FC7AC (ROM 0x131DEC; its code at 0x800F83E4). A full-width WALUIGI and its NUL are 15 bytes, more than a slot,
@@ -840,3 +848,11 @@ A test is the survey with the event `0x4D50012F` in a 2 vs 2 minigame's place, `
 `0x4D500111` in a 1 vs 3 one's (its first side alone, so the other three are the pins), and
 `COMBINED_CHARACTERS=6712` (`1267` for Bowl Over); MP1's 0x800F09F4 is the minigame's ID while it plays. Stderr names
 each file as it is put in.
+
+A car's model has a head of its own, its character's. The race takes the player's from his low model (0x9F) by its name
+(`func_80020EA0`, sized by a table of the race's), but MP1's rules screen (0x6F) shows the car as it is, so Peach and
+Luigi came up in Daisy's and Waluigi's cars there (#433). `mp1-patches/slot_car.c` puts the player's own on for those two
+as the car's run in starts (`func_80105B24_MinigameInstructions`), with the race's sizes; `combined_stand_in` (0x8F000F10)
+says who they are. MP2's rules (0x60) join it themselves. A part's current size (0x50 of its place, what the race sets) is
+drawn only in a model with an animation. The rules' cars have none and are drawn by matrices made at the load, so there
+the size goes in the place's loaded one (0x20) and `func_8003394C` makes the matrices again.

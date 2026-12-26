@@ -760,13 +760,29 @@ std::vector<uint8_t> combined_mp1_costume(const std::vector<uint8_t>& mp1_form, 
 
     const std::map<std::string, const Bytes*> made{ { "OBJ1", &obj }, { "STRG", &strg }, { "COL1", &col }, { "MAT1", &mat } };
     Bytes out{ 'F', 'O', 'R', 'M', 0, 0, 0, 0, 'H', 'B', 'I', 'N' };
-    for (const Model::Chunk& c : clothes->chunks) {
-        const auto m = made.find(c.tag);
-        const Bytes& data = m == made.end() ? c.data : *m->second;
-        out.insert(out.end(), c.tag.begin(), c.tag.end());
+    auto write = [&](const std::string& tag, const Bytes& data) {
+        out.insert(out.end(), tag.begin(), tag.end());
         add32(out, (uint32_t)data.size());
         out.insert(out.end(), data.begin(), data.end());
         out.resize(out.size() + (out.size() & 1));
+    };
+    // The model's own motions (MTN1) are MP1's too: each names its joint by its place in STRG, and MP1 moves a joint
+    // it does not find at address 0 (the end of its rules screen plays them).
+    bool moved = false;
+    for (const Model::Chunk& c : clothes->chunks) {
+        if (c.tag == "MTN1") {
+            for (const Model::Chunk& own : body->chunks) {
+                if (!moved && own.tag == "MTN1" && own.data.size() >= 2) {
+                    Bytes motion = own.data;
+                    set16(motion, 0, (uint16_t)(u16(motion, 0) + names));
+                    write(own.tag, motion);
+                }
+            }
+            moved = true;
+            continue;
+        }
+        const auto m = made.find(c.tag);
+        write(c.tag, m == made.end() ? c.data : *m->second);
     }
     const uint32_t size = (uint32_t)out.size() - 8;
     for (int i = 0; i < 4; i++) {

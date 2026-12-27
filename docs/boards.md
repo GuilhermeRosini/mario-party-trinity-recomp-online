@@ -657,7 +657,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
   their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
-  sides runs up the hat), Peach's pinks to yellow and orange. Neither game draws a face from its back, so what the
+  sides runs up the hat), Peach's pinks to yellow and orange. The
+  wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
+  texture is the hat's own, `WIZARD_HAT`) and his shoes violet (#549). Neither game draws a face from its back, so what the
   other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
   and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
   body is wider at the shoulders, to meet his arms. The

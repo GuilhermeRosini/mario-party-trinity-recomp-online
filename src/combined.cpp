@@ -166,7 +166,6 @@ void combined_boards_map_roms();
 const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
-void combined_boards_reset_options(); // src/boards.cpp: the party's MP1 options at setup, as they start out
 const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
@@ -9618,6 +9617,8 @@ std::vector<uint8_t> combined_own_files() {
     return std::vector<uint8_t>(text.begin(), text.end());
 }
 
+void combined_boards_match_starts(); // src/boards.cpp: the board picked and MP1's party options, the same on every PC
+
 // Every player, the host too, as the match starts: the host's (empty for a new save), in place of this PC's own for the
 // rest of the run, which are never written over from then on. The bytes are the host's, so only lines that read as one
 // are taken, as the files are read.
@@ -9629,8 +9630,8 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
     records::kept().clear();
     played_minigames().clear();
     combined_board_records::use_hosts();
+    combined_boards_match_starts();
     combined_minigame_toggles::use_hosts();
-    combined_boards_reset_options();
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     std::string line;
     int records_taken = 0, played_taken = 0, boards_taken = 0;

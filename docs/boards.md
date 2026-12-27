@@ -424,6 +424,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (decision 37): Koopa and Boo are always there. They are rows in MP3's choice window on the party's setup after
   Bonus (`docs/menus.md`); `COMBINED_MP1_OPTIONS` sets them for a test. Story Mode and the Duel maps have none, and
   so has every party without MP1's ROM.
+  The rows keep the last party's until the program closes, MP1 boards' apart from the others'; an online match starts
+  from the first ones on every PC (`combined_boards_match_starts`), so the players' boards are the same.
   They are kept in the party's `boardData`: on a guest board in byte 8, from `MB1_SaveInit`, with the Event Block's
   space in half word 3; on MP3's own boards, which use those for things of their own, in byte 14, from the party's
   first turn (`mp1_turn_start`), with the Event Block's space in half word 6. Byte 14's 0x80 says they were kept, so a

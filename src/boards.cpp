@@ -31,8 +31,8 @@
 //   COMBINED_BOARD_HAPPEN and its blue spaces ? ones (the board's happening on each; on an MP1 board, of the start
 //                         space's kind where it is a Mushroom, Chance Time or Bowser one; on an MP2 board, of the
 //                         start space's type where it is a !, Battle or Bowser space)
-//   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks from Baby Bowser's space at the round's
-//                         end)
+//   COMBINED_BOARD_BOMB   and the first player with a Bowser Bomb (Bowser walks at the round's end; COMBINED_BOMB_WALK,
+//                         src/combined.cpp, is a walk every round on any board)
 //   COMBINED_BOARD_BONUS  and MP3's Bonus on, so the board's hidden blocks are there
 //   COMBINED_BOARD_TOADS  and on an MP2 board, Bowser's Multiplying Toads' fake Toad at the start's Star place (with
 //                         COMBINED_BOARD_START there), the Star at the next place in the order
@@ -1979,13 +1979,11 @@ static int party_board(uint8_t* rdram) {
 }
 
 // The items (MP3's, a bit for each) the board MP3 plays now (party_board) can't use, as mp3-patches/boards.c's
-// combined_item_mask has them: the Koopa Kard (15) with no bank, the
-// Cellular Shopper (4) with no shop, the Skeleton Key (1) with no gate, the Lamps (9, 14) with one Star space, the
-// Bowser Bomb (20) off MP2's boards, MP3's own included.
+// combined_item_mask has them: the Koopa Kard (15) with no bank, the Cellular Shopper (4) with no shop, the Skeleton Key
+// (1) with no gate, the Lamps (9, 14) with one Star space. None on MP3's own boards.
 uint32_t combined_boards_item_mask(uint8_t* rdram) {
-    constexpr uint32_t BOMB = 1u << 20;
     const int id = party_board(rdram);
-    if (id == 0) return BOMB;
+    if (id == 0) return 0;
     const BoardEntry& b = boards[id - 1];
     uint32_t mask = 0;
     if (b.bank_count == 0) mask |= 1u << 15;
@@ -1994,7 +1992,6 @@ uint32_t combined_boards_item_mask(uint8_t* rdram) {
     if (!shops) mask |= 1u << 4;
     if (b.gate_fns[0] == 0) mask |= 1u << 1;
     if (b.star_count <= 1) mask |= (1u << 9) | (1u << 14);
-    if (b.game != G_MP2) mask |= BOMB;
     return mask;
 }
 

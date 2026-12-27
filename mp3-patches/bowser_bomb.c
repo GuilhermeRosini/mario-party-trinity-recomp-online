@@ -8,9 +8,11 @@
 // (GwPlayer[4], the dice's and MBKSuitCreate's own fifth, remnants of MP2's), junctions at random and passing no
 // event, takes all the coins of each player he passes, and is gone, and every Bomb with him.
 //
-// The Bomb is on MP2's boards only, the boards with a Baby Bowser, whose space for him combined_baby_bowser_space()
-// gives (mp3-patches/boards.c: the space of the Star before the current one): no other board hands it out
-// (mp3-patches/items.c). COMBINED_BABY_BOWSER (src/combined.cpp) puts him on an MP3 board for a test.
+// Baby Bowser is on MP2's boards, his space there combined_baby_bowser_space()'s (mp3-patches/boards.c: the space of the
+// Star before the current one). On MP1's and MP3's boards Bowser comes by himself, out at one of the board's own Bowser
+// spaces (combined_bowser_start), and a space whose event sends a player on or holds them up (a cannon, a warp, a gate)
+// has its way on for him in combined_bowser_way. COMBINED_BABY_BOWSER (src/combined.cpp) is a test's start for him on
+// those, COMBINED_BOMB_WALK a walk of that many steps at every round's end, on any board, with no Bomb held.
 //
 // MP3's tables of items (icons, the menu's functions, the descriptions) end at 19 or 20, so the functions that read
 // them for a player's item are lib/marioparty3's (src/overlays/ovl_80_shared_board: F5E80.c's MBItemSel and
@@ -49,6 +51,13 @@
 s32 combined_baby_bowser_test(void);
 __asm__(".globl combined_baby_bowser_test\n combined_baby_bowser_test = 0x8F000F08\n");
 
+// COMBINED_BOMB_WALK's (src/combined.cpp): the steps Bowser walks at every round's end, for a test; 0 none.
+s32 combined_bomb_walk_test(void);
+__asm__(".globl combined_bomb_walk_test\n combined_bomb_walk_test = 0x8F000FE4\n");
+
+// boards.c's: a line on stderr, for a test.
+void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
+
 // mp3-patches/boards.c's: MP2's Bowser's Appearing Act (his Bowser space's roulette) pending for this turn's end, taken.
 s32 guest_appearing_act_take(void);
 // boards.c's: the way a board's own fork picks for a computer (0 or 1), -1 at any other junction.
@@ -60,8 +69,20 @@ void guest_turn_start(void);
 // mp3-patches/boards.c's: Baby Bowser's space on the board played, -1 on a board without him.
 s16 combined_baby_bowser_space(void);
 
-// mp3-patches/boards.c's: Baby Bowser's figure at his place shown (1) or hidden (0), where there is one.
-void combined_baby_bowser_show(s32 on);
+// mp3-patches/boards.c's, on a board without him: the space Bowser comes out at, and his way on from a space whose own
+// event sends a player on (0 none; WAY_SENT: put down at that place; else that place is his next space).
+#define WAY_ON 1
+#define WAY_BACK 2
+#define WAY_KEEP 3
+#define WAY_SENT 4
+s16 combined_bowser_start(void);
+s32 combined_bowser_way(s16 space, s16 from, s32* link, s32* idx);
+
+// boards.c's: the board's view wiped shut (func_800F29EC opens it).
+Process* func_800F292C_shared_board(void);
+
+// boards.c's: the board's own Bowser's figure (Baby Bowser on MP2's) shown (1) or hidden (0), where there is one.
+void combined_board_bowser_show(s32 on);
 
 // F5E80.c's.
 typedef struct Unk3 Unk3;
@@ -136,6 +157,10 @@ static const char bomb_desc[] = "\x0B" "Baby Bowser turns into Bowser\x0A"
                                 "at the end of the turn\x82 and he\x0A"
                                 "takes all the coins of everyone\x0A"
                                 "he passes\xC2";
+// On a board without Baby Bowser.
+static const char bomb_desc_alone[] = "\x0B" "Bowser appears at the end of\x0A"
+                                      "the turn\x82 and he takes all the\x0A"
+                                      "coins of everyone he passes\xC2";
 static const char bomb_by_itself[] = "\x0B" "The Bowser Bomb goes off by itself\x0A"
                                      "at the end of the turn\xC2";
 static const char bomb_baby_bowser[] = "\x0B" "What\x5Cs this\xC2 A Bowser Bomb\xC2\x0A"
@@ -143,9 +168,14 @@ static const char bomb_baby_bowser[] = "\x0B" "What\x5Cs this\xC2 A Bowser Bomb\
 static const char bomb_bowser[] = "\x0B" "Bwahaha\xC2 Bowser is back\xC2\x0A"
                                   "Every coin I pass is mine\xC2";
 static const char bomb_bowser_gone[] = "\x0B" "Bwahaha\xC2 So long\x82 losers\xC2";
-static const char bowser_name[] = "Bowser";
+// Its inserts: 0x11 the player's name, 0x12 the coins; 0x03 0x0F to 0x16 0x19 red, 0xFF waits for a press.
+static const char bomb_takes[] = "\x0B" "Bowser took all of \x11\x5Cs\x0A"
+                                 "\x03\x0F\x12 coins\x16\x19\xC2\xFF";
+static const char bomb_takes_one[] = "\x0B" "Bowser took \x11\x5Cs\x0A"
+                                     "last \x03\x0F" "coin\x16\x19\xC2\xFF";
 
-static s16 baby_bowser_space(void) {
+// Where Bowser comes out: Baby Bowser's space, a test's, or on a board without him one of its Bowser spaces. -1 none.
+static s16 bowser_space(void) {
     s16 at = combined_baby_bowser_space();
     s32 test;
     s32 p;
@@ -161,7 +191,7 @@ static s16 baby_bowser_space(void) {
     if (p >= 0 && p < 4) {
         return MBMasuLinkMasuIdGet(GwPlayer[p].blink, GwPlayer[p].bidx);
     }
-    return -1;
+    return combined_bowser_start();
 }
 
 // The item menu's choice of the Bomb: MP2 never uses it from there.
@@ -196,7 +226,8 @@ static void bowser_take(s32 p) {
         return;
     }
     sprintf(buf, "%2d", (int)n);
-    MBDlgWinInsertCreate(-1, 0x3A15, mbCharNameMesTbl[GwPlayer[p].chr], (s32)(u32)buf, (s32)(u32)bowser_name, 0, 0);
+    MBDlgWinInsertCreate(-1, (s32)(u32)(n == 1 ? bomb_takes_one : bomb_takes), mbCharNameMesTbl[GwPlayer[p].chr],
+        (s32)(u32)buf, 0, 0, 0);
     MBDlgWinClose();
     MBDlgWinKill();
     func_8004ACE0_main(0, p);
@@ -205,8 +236,40 @@ static void bowser_take(s32 p) {
     HuPrcSleep(30);
 }
 
-// The Bomb goes off: Bowser where Baby Bowser stands, three dice, his walk, and gone. MP2's Appearing Act (from his
-// Bowser space) brings the same walk, as MP2 has it: Bowser appears at the turn's end for either (its func_8004E94C).
+// Takes the coins of each player on a space Bowser is on, once each in a walk (taken: those he has).
+static void bowser_take_at(s16 at, s32* taken) {
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        if (!(*taken & (1 << i)) && MBMasuLinkMasuIdGet(GwPlayer[i].clink, GwPlayer[i].cidx) == at) {
+            *taken |= 1 << i;
+            MBPlayerMotionSet(-1, -1, 2);
+            bowser_take(i);
+            MBPlayerMotionSet(-1, 0, 2);
+        }
+    }
+}
+
+// Bowser put down elsewhere, where a board's own event sends a player (a cannon's shot, a warp, a pipe): he goes where
+// he stands as he does at his walk's end, the view wipes shut and open again there, and he comes out of the ground.
+static void bowser_send(Object* obj, s32 link, s32 idx) {
+    MBPlayerMotionSet(-1, -1, 2);
+    HuAudFXPlay(0x143);
+    bowser_scale(obj, 1.0f, 0.0f, 15);
+    HuPrcChildLink(HuPrcCurrentGet(), func_800F292C_shared_board());
+    HuPrcChildWait();
+    MBMoveMasuSet(4, link, idx);
+    HuVecCopy3F(&obj->coords, &MBMasuGet(MBMasuLinkMasuIdGet(link, idx))->coords);
+    HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());
+    HuPrcChildWait();
+    HuAudFXPlay(0x143);
+    bowser_scale(obj, 0.0f, 1.0f, 15);
+    MBPlayerMotionSet(-1, 0, 2);
+}
+
+// The Bomb goes off: Bowser where Baby Bowser stands (on a board without him, at a Bowser space), three dice, his walk,
+// and gone. MP2's Appearing Act (from his Bowser space) brings the same walk, as MP2 has it: Bowser appears at the turn's
+// end for either (its func_8004E94C).
 static void bomb_go_off(void) {
     GW_PLAYER* bowser = &GwPlayer[4];
     SpaceData* space;
@@ -219,6 +282,12 @@ static void bomb_go_off(void) {
     s8 link, idx;
     s32 held = 0;
     s32 act = guest_appearing_act_take();
+    s32 test = combined_bomb_walk_test();
+    s32 baby = combined_baby_bowser_space() >= 0;
+    s32 moves;
+    s32 way;
+    s32 way_link, way_idx;
+    s16 from = -1;
     s32 i, j;
 
     for (i = 0; i < 4; i++) {
@@ -228,12 +297,12 @@ static void bomb_go_off(void) {
             }
         }
     }
-    if (!held && !act) {
+    if (!held && !act && test <= 0) {
         return;
     }
-    at = baby_bowser_space();
+    at = bowser_space();
     if (at < 0) {
-        return; // no Baby Bowser: only MP2's boards hand the Bomb out, so it waits for a board with him
+        return;
     }
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 3; j++) {
@@ -253,13 +322,16 @@ static void bomb_go_off(void) {
     bowser->itemTurn = 0;
     bowser->rev = 0;
     bowser->coin = 0;
+    for (j = 0; j < 3; j++) {
+        bowser->itemNo[j] = ITEM_NONE; // a gate's event looks for its key among his
+    }
     func_800EB24C_shared_board(at, &link, &idx);
     bowser->clink = link;
     bowser->cidx = idx;
     bowser->nlink = link;
     bowser->nidx = idx + 1;
     bowser->blink = link;
-    bowser->bidx = idx;
+    bowser->bidx = idx > 0 ? idx - 1 : idx; // the space before, by which a join knows where he came from
     obj = MBKSuitCreate();
     bowser->player_obj = obj;
     space = MBMasuGet(at);
@@ -268,12 +340,12 @@ static void bomb_go_off(void) {
     HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());
     HuPrcChildWait();
 
-    if (held) {
+    if (held && baby) {
         MBDlgWinExec(CHAR_BABY_BOWSER, (s32)(u32)bomb_baby_bowser);
     }
     HuVecCopyXYZ(&obj->scale, 0.0f, 0.0f, 0.0f);
     MBModelDispOn(obj);
-    combined_baby_bowser_show(0); // he turns into Bowser
+    combined_board_bowser_show(0); // Baby Bowser turns into Bowser, an MP1 board's own Bowser is the one who walks
     HuAudFXPlay(0x143);
     bowser_scale(obj, 0.0f, 1.0f, 15);
     MBDlgWinExec(CHAR_BOWSER, (s32)(u32)bomb_bowser);
@@ -285,13 +357,38 @@ static void bomb_go_off(void) {
     HuPrcChildLink(HuPrcCurrentGet(), proc);
     HuPrcChildWait();
     walk = func_800DCD9C_shared_board(4);
+    if (test > 0) {
+        walk = test;
+    }
+    combined_board_trace(123, at, walk, GwSystem.current_board_index);
 
     // The walk, MBMain's, but a junction's or path end's events alone and at random (MBComTreeExec), and the coins of
-    // each player on a space he steps on.
+    // each player on a space he steps on. Where a board's own event would send a player on or hold them up, the way on
+    // is combined_bowser_way's. Spaces that count no step (a Star's, a sign's) can't keep him walking for ever: moves
+    // ends it.
     MBPlayerMotionSet(-1, 0, 2);
-    while (walk > 0) {
-        if (bowser->nidx < 0 || bowser->nidx >= MBMasuLinkNumGet(bowser->clink)) {
-            MBMasuEventCall(MBMasuLinkMasuIdGet(bowser->clink, bowser->cidx), 1);
+    for (moves = 100 + walk * 4; walk > 0 && moves > 0; moves--) {
+        at = MBMasuLinkMasuIdGet(bowser->clink, bowser->cidx);
+        way = combined_bowser_way(at, from, &way_link, &way_idx);
+        from = at;
+        if (way != 0) {
+            combined_board_trace(124, at, way, way_link << 8 | way_idx);
+        }
+        if (way == WAY_SENT) {
+            bowser_send(obj, way_link, way_idx);
+            from = -1;
+            bowser_take_at(MBMasuLinkMasuIdGet(way_link, way_idx), &taken);
+            func_800DB884_shared_board(4);
+            continue;
+        }
+        if (way != 0) {
+            bowser->nlink = way_link;
+            bowser->nidx = way_idx;
+            if (way != WAY_KEEP) {
+                bowser->rev = way == WAY_BACK;
+            }
+        } else if (bowser->nidx < 0 || bowser->nidx >= MBMasuLinkNumGet(bowser->clink)) {
+            MBMasuEventCall(at, 1);
             if (bowser->nidx < 0 || bowser->nidx >= MBMasuLinkNumGet(bowser->nlink)) {
                 break;
             }
@@ -334,7 +431,9 @@ static void bomb_go_off(void) {
             case SPACE_BATTLE:
             case SPACE_BOWSER:
             case SPACE_GAME_GUY:
-                func_800DBFBC_shared_board(4);
+                if (test <= 0 || func_800DCD9C_shared_board(4) > 0) { // a test's walk is longer than its dice
+                    func_800DBFBC_shared_board(4);
+                }
                 walk--;
                 func_800EB97C_shared_board(at);
                 break;
@@ -345,16 +444,13 @@ static void bomb_go_off(void) {
             func_800F965C_shared_board_0010D27C(space->space_type);
         }
 
-        for (i = 0; i < 4; i++) {
-            if (!(taken & (1 << i)) && MBMasuLinkMasuIdGet(GwPlayer[i].clink, GwPlayer[i].cidx) == at) {
-                taken |= 1 << i;
-                MBPlayerMotionSet(-1, -1, 2);
-                bowser_take(i);
-                MBPlayerMotionSet(-1, 0, 2);
-            }
+        if (test > 0) {
+            combined_board_trace(126, at, bowser->clink << 8 | (bowser->cidx & 0xFF), walk);
         }
+        bowser_take_at(at, &taken);
         func_800DB884_shared_board(4);
     }
+    combined_board_trace(125, at, walk, moves);
     MBPlayerMotionSet(-1, -1, 2);
     func_800DCA64_shared_board(4);
     // The number of steps left too: it follows its player's object each frame, unchecked, so a walk that ended with
@@ -368,7 +464,7 @@ static void bomb_go_off(void) {
     MBKSuitKill();
     bowser->player_obj = NULL;
     GwSystem.current_player_index = saved_player;
-    combined_baby_bowser_show(1);
+    combined_board_bowser_show(1);
     HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());
     HuPrcChildWait();
     HuPrcSleep(10);
@@ -536,7 +632,7 @@ static s32 desc_picture(s32 item) {
 }
 
 static s32 desc_text(s32 item) {
-    return item == BOMB_ID ? (s32)(u32)bomb_desc
+    return item == BOMB_ID ? (s32)(u32)(combined_baby_bowser_space() >= 0 ? bomb_desc : bomb_desc_alone)
                            : D_801010F8_shared_board[item];
 }
 

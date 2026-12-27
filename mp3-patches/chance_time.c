@@ -44,7 +44,8 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // lottery as boards.c's PEACH_LOTTERY keeps it; for 0x50, the cannon | the targets << 2; for 0x51, the cannons' targets
 // before it; for 0x52, the targets | the Star's place << 1 | the steps left (7 at most) << 5 | who is on path 3 << 8 |
 // 1 << 12 to ask from its second menu; for 0x65, 0, or the window to ask again from after its map).
-// The Event Block's three (0x60, 0x65, 0x45) are played on any party's board. 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
+// The Event Block's three (0x60, 0x65, 0x45) are played on any party's board. 0 if it was not played (MP1 not there, or
+// not an MP1 board), else 0x100,
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
 // to his minigame, 0x800 if a roulette was won or the Whomp or the door switch paid (or the Thwomp, with its toll now in
 // the low byte; or the lottery's seed was the winner, with the lottery as it left it in the low byte; or the Fly Guy,

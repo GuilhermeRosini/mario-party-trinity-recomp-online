@@ -9,7 +9,6 @@
 // minigame_allowed for each it might draw.
 
 #include "patches.h"
-#include "rt64_extended_gbi.h"
 #include "game/board.h"
 
 typedef s16 Array2D[2][18];
@@ -36,6 +35,9 @@ __asm__(".globl combined_minigame_choices\n combined_minigame_choices = 0x8F000F
 // src/logos.cpp's: a picture as a sprite file at dst, its size (dst NULL: the size alone; 0: none).
 s32 combined_minigames_picture(s32 kind, void* dst, s32 look, s32 detail);
 __asm__(".globl combined_minigames_picture\n combined_minigames_picture = 0x8F000FDC\n");
+// The engine's (hud.cpp): a sprite that jumped is drawn where it is, with no frames in between; NULL forgets them all.
+void recomp_hud_sprite_nudge(void* sprite, s32 quarters, s32 jumped);
+__asm__(".globl recomp_hud_sprite_nudge\n recomp_hud_sprite_nudge = 0x8F000FE0\n");
 s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
 s32 combined_room_unlocked(s32 game, s32 id); // -1 without the game (2 MP2, 1 MP1)
 const Mp2Minigame* mp2_room_pool(s32 kind, s32* count);
@@ -48,8 +50,6 @@ void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 void* HuMemMemoryAllocPerm(u32 size);
 void HuPrcVSleep(void);
-void func_80054658_main(Gfx** list, s32 matrices, s32 camera); // draws the sprites without 0x4000
-extern s16 D_800D10F2_main; // the model that draws them
 s16 func_80055810_main(void*);
 void func_80032FC0_main(s16 anim, s32 arg1, s32 arg2);
 void func_80033430_main(s16);
@@ -670,28 +670,25 @@ static void box_place(s32 step) {
     }
 }
 
-// The sprites without 0x4000 (the box and all on it), drawn with no in-between frames.
-static void sprites_unsmoothed(Gfx** list, s32 matrices, s32 camera) {
-    gEXEnable((*list)++);
-    gEXMatrixGroupNoInterpolate((*list)++, G_EX_PUSH, G_MTX_MODELVIEW, G_EX_EDIT_NONE);
-    func_80054658_main(list, matrices, camera);
-    gEXPopMatrixGroup((*list)++, G_MTX_MODELVIEW);
-}
-
-// The box from one size to the other, a step a frame. RT64 smooths between two frames by pairing each sprite with the
-// nearest like it in the last frame, whichever sprite that was: as the box moves, one of its pieces is left without and
-// comes apart from the rest. So the sprites aren't smoothed until it stands still.
+// The box from one size to the other, a step a frame. The renderer smooths between two frames by pairing what is drawn in
+// one with the like of it in the other, piece by piece: one with no pair is a step ahead of the rest, and the box comes
+// apart. So each step is a jump to every piece.
 static void box_move(s32 from, s32 to) {
-    s32 step;
+    s32 step = from;
+    s32 i;
 
-    HmfModelData[D_800D10F2_main].unk70 = sprites_unsmoothed;
-    for (step = from; step != to; step += from < to ? 1 : -1) {
+    while (TRUE) {
         box_place(step);
+        for (i = 0; i < 9; i++) {
+            recomp_hud_sprite_nudge(((void**)(((u8**)0x800CDD70)[menu_group] + 0x10))[AT_BOX + i], 0, TRUE);
+        }
         HuPrcVSleep();
+        if (step == to) {
+            break;
+        }
+        step += from < to ? 1 : -1;
     }
-    box_place(to);
-    HuPrcVSleep();
-    HmfModelData[D_800D10F2_main].unk70 = func_80054658_main;
+    recomp_hud_sprite_nudge(NULL, 0, FALSE);
 }
 
 static void caption_show(s32 shown) {

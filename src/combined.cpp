@@ -2765,6 +2765,22 @@ namespace {
             // own file, of Peach's textures' names, and Waluigi in Peach's slot had Peach's face (#332).
             { "Mecha-Marathon (winding up)", 0x35, { 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 },
                 { { From::Made, 1, 0, 0, {}, {}, 'W' }, { From::Made, 2, 0, 0, {}, {}, 'D' } } },
+            // Motions a character, for that character's joints, a table of them in the minigame's overlay: the stand-in's
+            // turned a guest's joints of other numbers (Daisy held no lever of her machine, #497). Theirs are their
+            // source's own files, whose skeleton they have: Rakin' 'em In's two at the levers (its list at 0x80106F78),
+            // Luigi's of which turn his root and never move it, so Waluigi's root scale has no part in them; and
+            // Speed Hockey's three of the driver in the car (its list at 0x80106B08), whose car is made from their
+            // source's.
+            { "Rakin' 'em In (motions)", 0x1A, { 0x13, 0x14, 0x15, 0x16, 0x17, 0x18 },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            { "Rakin' 'em In (motions)", 0x1A, { 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            { "Speed Hockey (motions)", 0x2D, { 0x09, 0x0C, 0x0F, 0x12, 0x15, 0x18 },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            { "Speed Hockey (motions)", 0x2D, { 0x0A, 0x0D, 0x10, 0x13, 0x16, 0x19 },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+            { "Speed Hockey (motions)", 0x2D, { 0x0B, 0x0E, 0x11, 0x14, 0x17, 0x1A },
+                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
             { "Slot Car Derby (cars)", 0x40, { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 },
                 { { From::Made, 1, 0, 0, {}, WALUIGI_SLOT_CAR_HUES, 'W' },
                   { From::Made, 2, 0, 0, {}, DAISY_SLOT_CAR_HUES, 'D' } } },

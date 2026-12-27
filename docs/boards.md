@@ -476,7 +476,10 @@ minigame left the player, which the board, back, pays where it gives an Item min
   one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
   its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A Koopa's house, shut, stands at
   each at half its size (`mp1_shop_houses`, trace 121: the shops, whether each house was made), and the Board view marks it
-  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. A player passing gets the whole of
+  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. The
+  space it is passed at has the white chest of MP2's Item space over its own picture (`guest_shop_marks_draw`), at three
+  quarters of its size, so it still shows the blue space it is, and in the map view too. The chest is cut out of its green
+  as the picture is read from MP2's ROM (`shop_mark_cut`), so without that ROM there is none. A player passing gets the whole of
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as

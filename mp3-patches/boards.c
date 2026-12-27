@@ -588,10 +588,16 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
                                  0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
-// MP1's board models whose own motion MP1 plays from the moment it makes them, here so far Yoshi's Tropical Island's
-// own pieces and Eternal Star's keeper: their overlays call func_8003E174 (MP3's MBModelTempAllocFree again) right
-// after MBModelCreate on the two Yoshis (0x72, 0x73), the whirlpools (0x75) and the keeper (0x79).
-static const u8 mp1_moving[] = { 0x72, 0x73, 0x75, 0x79 };
+// MP1's board models whose own motion MP1 plays from the moment it makes them: its boards' overlays call func_8003E174
+// (MP3's MBModelTempAllocFree again) right after MBModelCreate on these, and a model it isn't called on stands frozen
+// (#496). Every board's Koopa (0x39), Toad (0x3A), Bowser (0x3B) and Boo (0x6A); DK's Whomps (0xA) and gates (0x29);
+// Peach's Goomba (0xB), signs (0x1D to 0x22) and Piranha Plants (0x23); Yoshi's Thwomps (0xD), two Yoshis (0x72, 0x73)
+// and whirlpools (0x75); Wario's cannons (0xE, 0xF), their barrels (0x43), the players in them (0x45 to 0x4A), the
+// target (0x4B) and the Fly Guy (0x10); Luigi's pipes (0x16) and doors (0x33, 0x77); Mario's lift (0x12); Eternal
+// Star's keepers (0x79).
+static const u8 mp1_moving[] = { 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x10, 0x12, 0x16, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22,
+                                 0x23, 0x29, 0x33, 0x39, 0x3A, 0x3B, 0x43, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B,
+                                 0x6A, 0x72, 0x73, 0x75, 0x77, 0x79 };
 
 static s32 guest_moving(s32 index) {
     u32 i;
@@ -6610,6 +6616,9 @@ static const s8 peach_plant_lean[PEACH_SPOTS] = { 15, 6, 10, 15, 10, 13, -10, -1
 static const u8 peach_plant_model[8] = { 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x21, 0x1F };
 
 static Object* peach_flower[PEACH_SPOTS];
+// The frame each spot's flower starts its rocking at, MP1's (its table at 0x800F7AE4, which func_800F6FBC gives its
+// 80025CA8, MP3's func_8001C6A8_main), so the plants of a board don't rock in step.
+static const u8 peach_flower_start[PEACH_SPOTS] = { 0, 60, 100, 20, 40, 10, 50, 110, 30, 50, 20, 70, 90, 10 };
 static Object* peach_plant[PEACH_SPOTS];
 static Object* peach_goomba;
 
@@ -6650,6 +6659,7 @@ static void peach_spot_show(s32 spot) {
     chr = GwPlayer[owner].chr & 7;
     if (peach_flower[spot] == NULL && (o = dk_model(0x23, 0.8f)) != NULL) {
         HuVecCopy3F(&o->coords, pot);
+        func_8001C6A8_main(o->omObj1->model[0], peach_flower_start[spot]);
         peach_flower[spot] = o;
     }
     if (peach_plant[spot] == NULL

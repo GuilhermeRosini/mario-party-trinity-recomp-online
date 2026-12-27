@@ -334,8 +334,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
   `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
   MP1 does the same with its `func_8003E174` (the same routine again); `guest_moving` has it for the MP1 models in
-  `mp1_moving`, so far Yoshi's Tropical Island's two Yoshis (0x72, 0x73) and its whirlpools (0x75), and Eternal
-  Star's keepers (0x79).
+  `mp1_moving`, every one MP1's boards start it for, read from MP1's recompiled code the same way: Koopa, Toad, Bowser
+  and Boo on every board, and each board's own figures. A model missing there stands frozen (#496).
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not on Eternal Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
   the map as MP3's Boo is), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
@@ -879,7 +879,8 @@ played in MP1, as on DK's.
   pot and its coins, on the second-last only when the richest rival is 40 coins behind it or 50 ahead, on the last
   never). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
   owner, in MP1's own scene (0x4C: the plant bites, and the Star goes to the owner), or on the board without MP1. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
-  (the player plus one, 0 for none), and the plants are shown again when the board is set up. Each plant's sign stands
+  (the player plus one, 0 for none), and the plants are shown again when the board is set up. Each plant rocks in its
+  own motion from the frame MP1's table gives its spot (`peach_flower_start`), so they don't rock in step. Each plant's sign stands
   as MP1's does, towards the camera (not the ? space: it can be seen from its front only), leaned back 30 degrees and to
   its side by MP1's table (`peach_plant_lean`), and has
   its owner's face, MP1's own sign models (0x1D-0x22); Waluigi's and Daisy's, which MP1 hasn't, are made from Mario's with

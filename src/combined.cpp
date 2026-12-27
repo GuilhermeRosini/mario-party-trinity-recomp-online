@@ -166,6 +166,7 @@ void combined_boards_map_roms();
 const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
+const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
 
@@ -5685,6 +5686,8 @@ namespace {
         // there and its title of the practice page, from MP2's ROM, whose number a guest asks for with FROM_MP2 over it.
         constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
         constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B001A, 0x0B001A }, { 0x0B0022, 0x0B0023 } };
+        // MP2's Battle space's pictures, the board's and the map view's (mp1-patches/battle_spaces.c), asked for the same way.
+        constexpr guest_dirs::FileRange BATTLE_FILES[] = { { 0x0A0035, 0x0A0035 }, { 0x0A0053, 0x0A0053 } };
         constexpr uint32_t FROM_MP2 = 0x02000000;
         guest_dirs::PanelFiles panel_files;
 
@@ -5698,6 +5701,7 @@ namespace {
             const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2);
             if (!mp2.empty()) {
                 guest_dirs::take_panel_files(mp2, PRACTICE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
+                guest_dirs::take_panel_files(mp2, BATTLE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
             }
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
@@ -7247,7 +7251,7 @@ namespace {
     };
     Minigame minigame;
     // The minigame the roulette landed on, until MP3 leaves for it: its game (0 MP3, 2 MP2, 1 MP1, as Minigame's) and
-    // that game's ID.
+    // that game's ID. The game alone says whether a guest's was landed on: MP1's ID 0 is a minigame, Memory Match.
     int landed_game = 0;
     int landed = 0;
     // An MP1 Item minigame's coins, until MP3's board, back, pays them (combined_item_coins): whose, and how many (a
@@ -8347,7 +8351,7 @@ extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
         snprintf(entry, sizeof entry, "%sMP%d 0x%02X", i == 0 ? "" : ", ", game, id);
         entries += entry;
     }
-    if (landed != 0) {
+    if (landed_game != 0) {
         fprintf(stderr, "[combined] %.3f s: the roulette landed on MP%d's minigame 0x%02X (of %s)\n", seconds(),
             landed_game, landed, entries.c_str());
     } else {
@@ -9737,26 +9741,26 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     // A guest's when the roulette landed on one of a guest's, MP3's first of the kind standing in for it as the
     // minigame_index.
     int id = landed;
-    const int game = landed_game;
+    int game = landed_game;
     landed = 0;
     landed_game = 0;
-    const bool to_mp1 = game == 1;
     if (asked) {
 #if COMBINED_WITH_MP1
-        const Kind guest_kind = to_mp1 ? mp1::kind(id) : game == 2 ? mp2::kind_of(id) : Kind::None;
+        const Kind guest_kind = game == 1 ? mp1::kind(id) : game == 2 ? mp2::kind_of(id) : Kind::None;
 #else
         const Kind guest_kind = game == 2 ? mp2::kind_of(id) : Kind::None;
 #endif
         fprintf(stderr, "[combined] %.3f s: the survey asks for MP%d's minigame 0x%02X in MP3's 0x%02X's place%s\n",
             seconds(), game, id, index, guest_kind == kind && kind != Kind::None ? "" : ": not of its kind, MP3's plays");
         if (guest_kind != kind) {
-            id = 0;
+            game = 0;
         }
     }
+    const bool to_mp1 = game == 1;
     // MP2's ones for a test (COMBINED_MP2_MINIGAME), in turn, each for one of MP2's of its kind it landed on.
     static const std::vector<int> mp2_test = env_ids("COMBINED_MP2_MINIGAME");
     static size_t mp2_test_next = 0;
-    for (size_t tried = 0; id != 0 && !to_mp1 && tried < mp2_test.size(); tried++) {
+    for (size_t tried = 0; game == 2 && tried < mp2_test.size(); tried++) {
         const int test = mp2_test[mp2_test_next++ % mp2_test.size()];
         if (mp2::kind_of(test) == kind) {
             id = test;
@@ -9767,7 +9771,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     // MP1's for a test (COMBINED_MP1_MINIGAME), in turn, the next listed of the kind for one of MP1's it landed on.
     static const std::vector<int> mp1_test = env_ids("COMBINED_MP1_MINIGAME");
     static size_t mp1_test_next = 0;
-    for (size_t tried = 0; id != 0 && to_mp1 && tried < mp1_test.size(); tried++) {
+    for (size_t tried = 0; to_mp1 && tried < mp1_test.size(); tried++) {
         const int test = mp1_test[mp1_test_next++ % mp1_test.size()];
         if (mp1::kind(test) == kind) {
             id = test;
@@ -9776,9 +9780,9 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
 #endif
     const Guest state = to_mp1 ? mp1_state : mp2_state;
-    if (kind == Kind::None || id == 0 || state != Guest::Parked) {
+    if (kind == Kind::None || game == 0 || state != Guest::Parked) {
         fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d%s: MP3's own, %s\n", seconds(), index, type,
-            id != 0 ? ", a guest's landed on but its teams or the guest not there" : "", memory().c_str());
+            game != 0 ? ", a guest's landed on but its teams or the guest not there" : "", memory().c_str());
         mp3_minigame_played(rdram, from, (int32_t)*overlay);
         return;
     }
@@ -9900,6 +9904,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 // MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook; or one of MP1's (scene.game 1, mp1_goto_hook). It leaves what the scene moved in changes,
 // s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its own rules. False if MP2 is
 // not there to play it, and nothing changed.
+static int16_t scene_battles[4] = { -1, -1, -1, -1 }; // the battle spaces of the party whose scene MP1 plays
 static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
     const bool mp1 = scene.game == 1;
@@ -9923,7 +9928,9 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 #if COMBINED_WITH_MP1
     mp3_music::wanted = mp1 && scene.id != mp1::BOARD_INTRO;
 #endif
+    if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
+    std::fill_n(scene_battles, 4, (int16_t)-1);
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
@@ -10059,6 +10066,14 @@ extern "C" void combined_panel_item(uint8_t* rdram, recomp_context* ctx) {
 }
 
 #if COMBINED_WITH_MP1
+// mp1-patches/battle_spaces.c's: combined_battle_space(n), the n-th battle space of the party whose scene this is; -1
+// past its last, and outside one.
+extern "C" void combined_battle_space(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int n = (int32_t)ctx->r4;
+    ctx->r2 = (gpr)(int32_t)(n >= 0 && n < 4 ? scene_battles[n] : -1);
+}
+
 // combined_item_used(character, item): MP1's scene used that player's item; the ones after it move up. MP3's player loses
 // it as the scene ends (play_guest_scene).
 extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {

@@ -13840,9 +13840,16 @@ void guest_wipe_end(void) {
 static s32 scene_map_up = 0;
 static s32 scene_map_closed = 0;
 
+// MB1_MapScroll's steps, which is in Chilly Waters' overlay: the Event Block's Boo may be on any board of MP3's.
 void scene_map(void) {
     scene_map_up = 1;
-    MB1_MapScroll();
+    mbCameraBtnF = 1;
+    mbItemBtnF = 0;
+    omPrcSetStatBit(HuPrcCurrentGet(), 0x80);
+    MBMapScrollExec(GwPlayer[GwSystem.current_player_index].pad);
+    omPrcResetStatBit(HuPrcCurrentGet(), 0x80);
+    mbCameraBtnF = 0;
+    mbItemBtnF = 1;
     scene_map_up = 0;
 }
 

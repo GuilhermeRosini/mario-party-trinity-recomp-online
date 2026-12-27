@@ -2071,12 +2071,12 @@ extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
 // lib/mario-party-engine's Character Models option (MP3's own models swap by it): whether it is High Detail.
 namespace mp_character_models { bool high(); }
 
-// The costume the players wear on a guest board, one of MP2's five in its own order (0 Western Land's cowboy, 1 Pirate
-// Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's explorer), -1 for their usual
-// clothes. The one place that says so: the board, its game's scenes and the minigames all ask here. MP2 dresses its
+// The costume the players wear on a guest board (own_board_costume has MP3's), one of MP2's five in its own order (0
+// Western Land's cowboy, 1 Pirate Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's
+// explorer), -1 for their usual clothes. The board, its game's scenes and the minigames all ask here. MP2 dresses its
 // players so on its own five (Bowser Land has none); MP1 has no costumes, and six of its boards have the one that fits
-// them (docs/decisions.md, 79), unless Costumes on Boards is Off. They are MP2's files, so without its ROM there
-// are none.
+// them (docs/decisions.md, 79), unless Costumes on Boards is Off. They are MP2's files, so without its ROM there are
+// none.
 static int board_costume(const BoardEntry& board) {
     static constexpr struct { const char* board; int costume; } worn[] = {
         { "mp2-western-land", 0 }, { "mp2-pirate-land", 1 }, { "mp2-horror-land", 2 }, { "mp2-space-land", 3 },
@@ -2103,17 +2103,29 @@ static int bought_costume() {
     return combined_boards_costumes() ? combined_bank::worn() : -1;
 }
 
-// The costume of the board MP3 plays now (party_board), one of its own only a bought one; -1 none, as in Duel and
-// Story Mode, whose boards are MP3's too.
+// The costume of one of MP3's own boards, by its current_board_index, in board_costume's numbers: the one of MP2's five
+// that fits it, as on MP1's boards and by the same setting (docs/decisions.md, 84).
+static int own_board_costume(int board) {
+    static constexpr int worn[] = { -1, 1, 0, 4, 2, -1 }; // Chilly Waters, Deep Bloober Sea, Spiny Desert, Woody Woods,
+                                                          // Creepy Cavern, Waluigi's Island
+    if (board < 0 || board >= (int)std::size(worn) || !combined_boards_costumes() || !combined_board_costumes_on()) {
+        return -1;
+    }
+    return worn[board];
+}
+
+// The costume of the board MP3 plays now, a guest's (party_board) or one of its own; -1 none, as in Duel and Story
+// Mode, whose boards are MP3's too.
 int combined_boards_costume(uint8_t* rdram) {
     constexpr gpr PLAY_MODE = (gpr)(int32_t)0x800CD058; // GwSystem's, bit 1 Duel mode, bit 2 Story Mode
     if ((MEM_B(0, PLAY_MODE) & 6) != 0) return -1;
     const int bought = bought_costume();
+    if (bought >= 0) return bought;
     const int id = party_board(rdram);
-    return bought >= 0 || id == 0 ? bought : board_costume(boards[id - 1]);
+    return id == 0 ? own_board_costume(MEM_B(1, PLAY_MODE)) : board_costume(boards[id - 1]); // current_board_index
 }
 
-// Whether that is a bought one, which MP2's and MP3's own scenes have no other way to know of.
+// Whether that is a bought one, which MP2's own scenes have no other way to know of.
 bool combined_boards_costume_bought(uint8_t* rdram) {
     return bought_costume() >= 0 && combined_boards_costume(rdram) >= 0;
 }

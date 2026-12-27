@@ -644,6 +644,13 @@ minigame left the player, which the board, back, pays where it gives an Item min
   him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players. Costumes on Boards on
   the Graphics tab (On from the start; an online match's players share the host's) Off, `board_costume` has none for
   MP1's boards, so the players keep their usual clothes there, in the scenes and the minigames too.
+- **MP2's costumes on MP3's own boards** (`docs/decisions.md`, 84). MP3 has no costumes either, so four of its boards
+  have the one that fits them: Deep Bloober Sea the pirate's, Spiny Desert the cowboy's, Woody Woods the explorer's and
+  Creepy Cavern the wizard's. On Chilly Waters and Waluigi's Island the players keep their usual clothes. `own_board_costume` in
+  src/boards.cpp says which, by MP3's `current_board_index`, and Costumes on Boards Off has none there as on MP1's. These
+  boards make their pieces from the characters' own files, so `dress_mp3` changes the file table on the board and in its
+  scenes (`of_mp3_scene`): its opening, Last 5 Turns and the party's end. The minigames go by Costumes in Minigames.
+  Story and Duel Mode, whose boards are MP3's too, keep the usual clothes.
 - **Waluigi's and Daisy's board costumes.** MP2 made none for them, so `src/costumes.cpp` makes them on the player's PC
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
@@ -660,7 +667,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
 - **The costumes in the party's minigames** (issue 483). MP2 dresses its players for the board alone, and so do we
   unless Costumes in Minigames on the Graphics tab is On (Off from the start; an online match's players share the
-  host's). On, a party on one of those five boards, or of MP1's six, keeps its costume in every minigame and scene it goes to, whichever
+  host's). On, a party on one of those five boards, or of MP1's and MP3's with a costume, keeps its costume in every minigame and scene it goes to, whichever
   game's (`party_costumes` in src/combined.cpp): while the scene runs, the entries of the character's own models in its
   dir's file table are the costume's, the high and medium ones the high costume, the low one the low. MP2's dirs are
   changed in its ROM as a stand-in's files are (`dress_mp2`). MP3's have a file table of their own a costume, at the end

@@ -2263,14 +2263,14 @@ namespace {
     }
 
     // The characters' costumes of five of MP2's boards (Western, Pirate, Horror, Space and Mystery Land, 0 to 4 here, in
-    // MP2's own order), worn by a party on one of those boards, or on one of the six of MP1's that have one of them too
-    // (src/boards.cpp, board_costume): on MP1's boards in MP1's own scenes always, as MP2's own scenes have them on its
-    // boards, and in every minigame and MP3's scenes with Costumes in Minigames On (docs/boards.md, Board costumes). A
-    // costume is a low and a high model in the character's MP2 dir, 0xD4 to
-    // 0xDD, with the skeleton, the object names and the faces' texture names of the character's own models there and in
-    // MP3, so any scene that plays motions on the one plays them on the other. While such a party's scene runs, the
-    // character's models are the costume's in the dir's file table: the high and medium ones the high costume (the
-    // medium's face textures have the high one's names), the low one the low costume.
+    // MP2's own order), worn by a party on one of those boards, or on one of MP1's or MP3's that have one of them too
+    // (src/boards.cpp, board_costume and own_board_costume): on MP1's and MP3's boards in their own scenes always, as
+    // MP2's own scenes have them on its boards, and in every minigame with Costumes in Minigames On (docs/boards.md,
+    // Board costumes). A costume is a low and a high model in the character's MP2 dir, 0xD4 to 0xDD, with the skeleton,
+    // the object names and the faces' texture names of the character's own models there and in MP3, so any scene that
+    // plays motions on the one plays them on the other. While such a party's scene runs, the character's models are the
+    // costume's in the dir's file table: the high and medium ones the high costume (the medium's face textures have the
+    // high one's names), the low one the low costume.
     namespace party_costumes {
         constexpr int COSTUMES = 5, CHARACTERS = 8;
         constexpr int FIRST = 0xD4; // MP2's file of costume 0's low model; its high one next, then costume 1's
@@ -2306,12 +2306,11 @@ namespace {
         int of_mp2_scene(uint8_t* rdram) {
             return bought(rdram) ? of_board(rdram) : of_party(rdram);
         }
-        // And in MP3's scene `to`: a bought one on the board and in its scenes, MP3's own boards' pieces too, whose
-        // models are these files; the minigames, their explanation and results by the setting. The party's end is the
-        // board's.
+        // And in MP3's scene `to`: on the board and in its scenes, the party's end among them, whatever the setting (the
+        // pieces of MP3's own boards are made from these files); the minigames, their explanation and results by it.
         int of_mp3_scene(uint8_t* rdram, int32_t to) {
             const bool game = (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
-            return to == mp3::PARTY_END || (!game && bought(rdram)) ? of_board(rdram) : of_party(rdram);
+            return game ? of_party(rdram) : of_board(rdram);
         }
 
         // MP2's file system at `fs` in `rom` with Wario's Mystery Land high model again at the ROM's end, his head named
@@ -9811,8 +9810,6 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
-    // MP3's own party end (where nobody has a Star and the party no Bonus, on MP1's boards) is the board's, as the
-    // guest's end is; its other scenes are the minigames' and go by the setting, but for a bought costume.
     party_costumes::dress_mp3(rdram, room_game != 0 || !party_costumes::in_party(rdram, (int32_t)*overlay) ? -1
         : party_costumes::of_mp3_scene(rdram, (int32_t)*overlay));
     if (room_game != 0) {

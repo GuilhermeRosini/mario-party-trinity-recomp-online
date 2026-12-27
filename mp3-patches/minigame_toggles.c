@@ -819,7 +819,7 @@ static void pictures_behind(s32 behind) {
     for (i = 0; slot != NULL && i < count; i++, slot += 0x24) {
         if (*(u16*)slot & 1) { // in use
             s16 group = *(s16*)(slot + 4);
-            u8* sprite = *(u8**)((*(u8***)0x800CDD70)[group] + 0x10);
+            u8* sprite = *(u8**)(((u8**)0x800CDD70)[group] + 0x10);
             s32 priority = *(u16*)(sprite + 0x14);
 
             if (behind && priority < LIST_TEXT_PRIORITY) {

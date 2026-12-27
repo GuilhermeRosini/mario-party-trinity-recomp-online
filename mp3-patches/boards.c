@@ -2842,13 +2842,32 @@ static void GuestBoo(void) {
 
 // MP1's Boo, at an MP1 board's Boo place, as a player passes: MP1's own Boo scene (its overlay 0x65, which its boards'
 // Boo events go to), played in MP1 (mp3-patches/chance_time.c): Boo's own offer, to steal coins from a rival or, for 50
-// coins, a Star, MP1's way. Traced (46: the space, the player, what the scene returned, 0 if MP1 was not there and
-// nothing happened).
+// coins, a Star, MP1's way. Its See Map, on his offer or on whom to steal from, shows MP3's map and he asks again from
+// the same window, as MP1's boards do. combined_mp1_play_passes's value, 0 if it was not played (no MP1).
+#define MP1_BOO_MAP 0x1000 // combined_mp1_scene's: he was asked for the map, the low byte the window
+s32 combined_mp1_play_passes(s32 overlay, s32 player, s32 passes);
+void scene_map(void);
 
+static s32 mp1_boo_scene(s32 player) {
+    s32 again = 0;
+    s32 played;
+
+    while (1) {
+        played = combined_mp1_play_passes(MP1_SCENE_BOO, player, again);
+        if (!(played & MP1_BOO_MAP)) {
+            return played;
+        }
+        again = played & 0xFF;
+        scene_map();
+    }
+}
+
+// That scene as a player passes. Traced (46: the space, the player, what the scene returned, 0 if MP1 was not there and
+// nothing happened).
 static void GuestMp1Boo(void) {
     s32 p = GwSystem.current_player_index;
 
-    combined_board_trace(46, MBMasuCurGet(), p, combined_mp1_play(MP1_SCENE_BOO, p));
+    combined_board_trace(46, MBMasuCurGet(), p, mp1_boo_scene(p));
 }
 
 // The Boo Bell on an MP1 board with a Boo (MBItemHookSet's item 0, guest_object_setup): MP1's own Boo scene, as at its
@@ -2856,7 +2875,7 @@ static void GuestMp1Boo(void) {
 static void GuestMp1BooBell(void) {
     s32 p = GwSystem.current_player_index;
 
-    combined_board_trace(49, MBMasuCurGet(), p, combined_mp1_play(MP1_SCENE_BOO, p));
+    combined_board_trace(49, MBMasuCurGet(), p, mp1_boo_scene(p));
 }
 
 // MP1's Bowser's visits, as a player passes his place (DK's, its space 130; Peach's, 85 on the lottery's detour; Yoshi's,
@@ -5009,7 +5028,7 @@ void mp1_event_block_land(s16 space) {
     mp1_say(-1, MP1_EVENT_FOUND);
     sign_shown(-1, NULL);
 
-    if (combined_mp1_play(what == 0 ? MP1_SCENE_KOOPA : what == 1 ? MP1_SCENE_BOO : MP1_SCENE_BOWSER, cur)) {
+    if (what == 1 ? mp1_boo_scene(cur) : combined_mp1_play(what == 0 ? MP1_SCENE_KOOPA : MP1_SCENE_BOWSER, cur)) {
         what = -1; // played in MP1
     }
     switch (what) {
@@ -13863,18 +13882,26 @@ void guest_wipe_end(void) {
     bl_wipe_pic = -1;
 }
 
-// The map asked for from a guest's scene (MP1's star keeper and planting). MP3's map view ends with its blinds, opens on
-// the board and is done (WipeCreateOut and WipeCreateIn(0, 4) in func_8010024C_shared_board); MP1 leaves its map for the
-// scene in one wipe, its type 6 over 8 frames. So while it is up for a scene, those blinds are that wipe and the screen
-// stays closed for the scene, which takes that as its own closing (scene_map_closed_take).
-#define SCENE_MAP_WIPE (43 + 6)
+// The map asked for from a guest's scene (MP1's star keeper, planting and Boo, his on the Event Block on any board).
+// MP3's map view ends with its blinds, opens on the board and is done (WipeCreateOut and WipeCreateIn(0, 4) in
+// func_8010024C_shared_board); MP1 leaves its map for the scene in one wipe, its type 6 over 8 frames. So while it is up
+// for a scene, those blinds are that wipe and the screen stays closed for the scene, which takes that as its own closing
+// (scene_map_closed_take).
+#define SCENE_MAP_WIPE (MP1_WIPE_PIC | (43 + 6)) // MP1's on any board
 #define SCENE_MAP_FRAMES 8
 static s32 scene_map_up = 0;
 static s32 scene_map_closed = 0;
 
+// MB1_MapScroll's steps, which is in Chilly Waters' overlay: the Event Block's Boo may be on any board of MP3's.
 void scene_map(void) {
     scene_map_up = 1;
-    MB1_MapScroll();
+    mbCameraBtnF = 1;
+    mbItemBtnF = 0;
+    omPrcSetStatBit(HuPrcCurrentGet(), 0x80);
+    MBMapScrollExec(GwPlayer[GwSystem.current_player_index].pad);
+    omPrcResetStatBit(HuPrcCurrentGet(), 0x80);
+    mbCameraBtnF = 0;
+    mbItemBtnF = 1;
     scene_map_up = 0;
 }
 

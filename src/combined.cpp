@@ -66,6 +66,9 @@
 //   COMBINED_MP2_ROM        MP2's ROM, over the one the launcher stored (src/roms.h)
 //   COMBINED_BABY_BOWSER    for a test, Baby Bowser on the board played, for the Bowser Bomb: his space's index, or
 //                           playerN for the space before player N's (1 to 4)
+//   COMBINED_BOMB_WALK      for a test, the Bowser Bomb's Bowser at every round's end with no Bomb held, walking that
+//                           many steps (each traced with COMBINED_BOARD_TRACE)
+//   COMBINED_MP2_ITEM       for a test, MP2's item (0 to 9; 3 the Bowser Bomb) its Item minigames pay, whatever is won
 //   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to a guest's minigame, a digit each, MP3's
 //                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
 //                           random)
@@ -7709,9 +7712,8 @@ namespace {
     // MP2's Item minigames' prizes: five of its items, one of four sets its explanation (overlay 0x5F, func_8010881C)
     // draws at random (the party's flag 0x17 clear, as here) into the list the minigame pays from. The sets are in the
     // overlay's data (u16[4][5] at 0x80113B50, ROM 0x3BCCF0), which MP2 loads from the ROM, so before an Item minigame
-    // the items the board can't use (mp3-patches/items.c) are changed there: the Bowser Bomb as MP2's own explanation
-    // changes it when a Bomb is out (its party's path, func_8004E94C), a Mushroom in set 1 and a Bowser Suit in the
-    // others; any other the first of MP2_SPARES not in its set yet.
+    // the items the board can't use (mp3-patches/items.c) are changed there, each to the first of MP2_SPARES not in its
+    // set yet. The Bowser Bomb is one every board can.
     constexpr uint32_t ITEM_SETS = 0x3BCCF0;
     constexpr uint16_t MP2_SETS[4][5] = { { 4, 6, 7, 8, 9 }, { 2, 3, 4, 5, 7 }, { 0, 1, 2, 3, 6 }, { 0, 1, 2, 5, 6 } };
     constexpr uint16_t MP2_SPARES[] = { 5, 4, 7, 8, 6, 0, 2 }; // Warp, Glove, Boo Bell, Suit, Golden, Mushroom, Plunder
@@ -7732,6 +7734,15 @@ namespace {
                 }
             }
         }
+        const char* test = std::getenv("COMBINED_MP2_ITEM");
+        const int paid = test != nullptr && *test != '\0' ? std::atoi(test) : -1;
+        for (int i = 0; paid >= 0 && paid < (int)Item::Count && i < 4 * 5; i++) {
+            write(ITEM_SETS + 2 * i, (uint8_t)0);
+            write(ITEM_SETS + 2 * i + 1, (uint8_t)paid);
+        }
+        if (paid >= 0) {
+            return;
+        }
         for (int set = 0; set < 4; set++) {
             uint16_t items[5];
             std::copy(std::begin(MP2_SETS[set]), std::end(MP2_SETS[set]), items);
@@ -7740,15 +7751,10 @@ namespace {
                     continue;
                 }
                 uint16_t instead = (uint16_t)Item::Mushroom;
-                if (items[i] == (uint16_t)Item::BowserBomb) {
-                    instead = (uint16_t)(set == 1 ? Item::Mushroom : Item::BowserSuit);
-                }
-                else {
-                    for (const uint16_t spare : MP2_SPARES) {
-                        if (!out(spare) && std::find(std::begin(items), std::end(items), spare) == std::end(items)) {
-                            instead = spare;
-                            break;
-                        }
+                for (const uint16_t spare : MP2_SPARES) {
+                    if (!out(spare) && std::find(std::begin(items), std::end(items), spare) == std::end(items)) {
+                        instead = spare;
+                        break;
                     }
                 }
                 fprintf(stderr, "[combined] MP2's Item minigame prizes, set %d: item %d, which this board can't use, is %d\n",
@@ -8418,6 +8424,16 @@ extern "C" void combined_baby_bowser_test(uint8_t* rdram, recomp_context* ctx) {
         return at >= 0 ? at : -1;
     }();
     ctx->r2 = (gpr)(int64_t)space;
+}
+
+// combined_bomb_walk_test(): COMBINED_BOMB_WALK's steps, 0 without it.
+extern "C" void combined_bomb_walk_test(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    static const int32_t steps = [] {
+        const char* value = std::getenv("COMBINED_BOMB_WALK");
+        return value != nullptr ? std::clamp(std::atoi(value), 0, 1000) : 0;
+    }();
+    ctx->r2 = (gpr)(int64_t)steps;
 }
 
 // The guests' minigame records (mp1::RECORDS, mp2::RECORDS): each guest's are its own, its minigames comparing against

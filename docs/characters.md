@@ -753,6 +753,19 @@ A frame-dump plan to an MP2 duel: the room's (docs/menus.md, Testing) with `COMB
 open the Duel shelf, R to MP2's page, d for each book along, A, A (View Rules), then until MP2's omovl (0x800FA63C)
 is the duel's overlay (0x3F Quick Draw Corks, 0x42 Saber Swipes), Enter, and A every 2 s through its text.
 
+### Lights Out's light on Waluigi
+
+In Lights Out (overlay 0x15) the dark leaves a round light at each player who carries a bulb: `func_8010B648` projects
+the point 75 over their feet, the same for every character, and the light is 64 of the screen's 240 lines across, about
+56 of them clear. The game's own cuts the top of a tall bearer's bulb: Luigi's shows from about 60 to 80% of its glass
+when he holds it over his head. Waluigi is a fifth taller, so his was over the light, the near side of the room worst:
+glass from 24 to 50 lines above the light's middle, which reaches 28 (#575). `mp2-patches/lights_out.c` puts his light
+140 over his feet instead, after the game has placed all four; the others' stay the game's. At that height the light
+does not reach his feet near the camera, as he and the bulb together are taller than it is.
+
+A test is the survey with MP2's minigame 0x16 in a 1 vs 3 one's place (event `0x4D500216`), and
+`COMBINED_CHARACTERS=0613` for Waluigi beside Luigi with bulbs.
+
 ### MP1's motions on MP3's models: the joints are numbered the other way round
 
 A motion (MTNX: u16 track count at +8, frame count at +0xA, key frames at the offset at +0x10, key values at +0x14,

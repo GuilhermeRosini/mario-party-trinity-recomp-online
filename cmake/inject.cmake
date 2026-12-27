@@ -84,7 +84,7 @@ set(room_pictures [=[{
 set(minigame_costumes [=[{
     "id": "minigame_costumes",
     "label": "Costumes in Minigames",
-    "help": "What the players wear in the minigames of a party on one of Mario Party 2's boards with costumes: Western, Pirate, Horror, Space and Mystery Land. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
+    "help": "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's and six of Mario Party 1's. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [

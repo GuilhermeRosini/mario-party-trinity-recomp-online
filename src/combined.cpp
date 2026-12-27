@@ -9617,8 +9617,8 @@ void combined_boot_guests(uint8_t* rdram) {
         return;
     }
     guests_booted = true;
-    fresh_start::take(); // for starts_over
     combined_boards_map_roms(); // src/boards.cpp: the guests' ROMs in MP3's cartridge space, before MP2's boot
+    fresh_start::take(); // for starts_over; after the mapping, which a program does once
     if (env_or("COMBINED_MP2", 1) != 0) {
         boot_mp2(rdram);
     }

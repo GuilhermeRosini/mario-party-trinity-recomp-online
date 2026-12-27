@@ -725,6 +725,12 @@ extern u8 D_80101754_shared_board[];
 extern u8 D_8010175C_shared_board[];
 void func_800F248C_shared_board_001060AC(void);
 
+// Player chr's costume on the board, 0 for none. On MP3's own boards that only says there is one: the characters' own
+// files are its models there (src/combined.cpp's dress_mp3).
+static s32 player_costume(u8 chr) {
+    return combined_board_costume(guest_board() != NULL ? guest_read : 0, chr);
+}
+
 RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
     GW_PLAYER* player = MBPlayerGet(playerNo);
     Process* proc;
@@ -737,7 +743,7 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
 
     switch (arg2) {
         case 0:
-            costume = guest_board() != NULL ? combined_board_costume(guest_read, chr) : 0;
+            costume = guest_board() != NULL ? player_costume(chr) : 0;
             if (costume != 0) {
                 row = &D_80100850_shared_board[D_80101754_shared_board[chr]];
                 player->player_obj = MBModelFileCreate(GUEST_DATA | COSTUME_DATA | costume, row->shadow, row->scale,
@@ -756,6 +762,70 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
     proc = omAddPrcObj(func_800F248C_shared_board_001060AC, 0x5000, 0, 0);
     player->unk_20 = proc;
     proc->user_data = player;
+}
+
+// The players in View Map and the shows that look at the board from as far (MP3's shared board, 113750.c;
+// func_80100130 puts the pieces back). MP3 swaps each piece for a flat picture of the character (D_80101EF0, and
+// D_80101F10 in the Bowser Suit), in their usual clothes, so a costume came off there (issue #570). With one on the
+// board, the four stand there as their pieces' own models instead, at the scale the pictures were taken at; a player in
+// the Bowser Suit, which hides the costume, keeps its picture.
+extern Object* D_801056D8_shared_board[];
+extern s32 D_80101EF0_shared_board[];
+extern s32 D_80101F10_shared_board[];
+extern f32 D_80101E90_shared_board[];
+extern Object* D_801011FC_shared_board;
+
+RECOMP_PATCH void func_800FFF44_shared_board(void) {
+    GW_PLAYER* player;
+    Object* piece;
+    s32 dressed = FALSE;
+    s32 costume;
+    s32 file;
+    s32 i;
+    u8 chr;
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        dressed |= player_costume(MBPlayerGet(i)->chr) != 0;
+    }
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        chr = MBPlayerGet(i)->chr;
+        if (GwPlayer[i].itemTurn != 0) {
+            file = D_80101F10_shared_board[chr];
+        } else if (!dressed) {
+            file = D_80101EF0_shared_board[chr];
+        } else {
+            costume = guest_board() != NULL ? player_costume(chr) : 0;
+            file = costume != 0 ? GUEST_DATA | COSTUME_DATA | costume
+                                : D_80100850_shared_board[D_80101754_shared_board[chr]].data;
+        }
+        piece = MBModelFileCreate(file, 9, 1.0f, D_80101E90_shared_board[chr], NULL);
+        D_801056D8_shared_board[i] = piece;
+
+        Hu3DModelScaleSet(piece->omObj1->model[0], 0.0f, 0.0f, 0.0f);
+        Hu3DModelScaleSet(piece->omObj2->model[0], 0.0f, 0.0f, 0.0f);
+    }
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        player = MBPlayerGet(i);
+        piece = player->player_obj;
+        player->player_obj = D_801056D8_shared_board[i];
+        D_801056D8_shared_board[i] = piece;
+    }
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        MBPlayerPosFixSet(i, 1);
+    }
+
+    HuPrcVSleep();
+
+    if (D_801011FC_shared_board != NULL) {
+        MBModelDispOff(D_801011FC_shared_board);
+    }
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        MBModelDispOff(D_801056D8_shared_board[i]);
+    }
 }
 
 // MP2's space types are MP3's, but for a few MP3 hasn't or has as others: Toad's and Baby Bowser's places, MP2's

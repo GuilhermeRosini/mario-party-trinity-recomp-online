@@ -184,7 +184,7 @@ typedef struct GuestBoard {
     /* 0x678 */ Vec addedShopAt[2];    // and where it stands, in the units of the board's file
     /* 0x690 */ s16 battleSpaces[4];   // an MP1 board's Mini-Game and Mushroom spaces that are battle spaces while the
                                        // party's Battle Spaces option is on (MP1_BATTLE_SPACES), -1 none
-    /* 0x698 */ u32 battlePicFs;       // MP2's file system, for the picture of them: MP1 has none
+    /* 0x698 */ u32 battlePicFs;       // MP2's file system, for the picture of them (MP1 has none), 0 without MP2
 } GuestBoard; // size 0x69C
 
 #define GAME_MP2 1
@@ -969,9 +969,10 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     if (guest_pics_set != set || guest_pics_fs != g->fs) {
         guest_pics_free();
         for (i = 0; i < GUEST_PICS; i++) {
-            if (guest_pic_files[game][set][i] != 0) {
-                guest_pics[i] = guest_file(game == 1 && i == MP1_BATTLE ? g->battlePicFs : g->fs, GUEST_PIC_DIR,
-                    guest_pic_files[game][set][i]);
+            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->battlePicFs : 0;
+
+            if (guest_pic_files[game][set][i] != 0 && fs != 0) {
+                guest_pics[i] = guest_file(fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);
             }
         }
         guest_pics_set = set;

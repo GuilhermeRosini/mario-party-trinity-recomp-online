@@ -2536,8 +2536,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         }
         h(0x670, (int16_t)n);
     }
-    for (int i = 0; i < 4; i++) h(0x690 + i * 2, battles_of(b.name)[i]);
-    MEM_W(0x698, out) = guests[G_MP2].base + guests[G_MP2].mainfs;
+    const bool mp2_pictures = !guests[G_MP2].rom.empty(); // a battle space's picture is MP2's
+    for (int i = 0; i < 4; i++) h(0x690 + i * 2, battles_of(mp2_pictures ? b.name : "")[i]);
+    MEM_W(0x698, out) = mp2_pictures ? guests[G_MP2].base + guests[G_MP2].mainfs : 0;
     h(0x46, (int16_t)events.size());
     int counts[9]{};
     for (size_t i = 0; i < events.size(); i++) {

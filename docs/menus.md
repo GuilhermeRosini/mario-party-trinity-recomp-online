@@ -90,7 +90,7 @@ has come up in a party.
   under the glove does. That window is the online match's now: offline the glove stops on a grey book, which is for sale
   (The coin bank, below). Text written for MP3 uses its own
   codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.
-- **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", at most 99999) beside
+- **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", then "stars 12", each at most 99999) beside
   `played_minigames.txt`, for every save file. A party puts in its four players' coins and 50 for each of their Stars as
   boardresult closes it (`party_over`, `mp3-patches/boards.c`: MP3's boards and the guests', not Story Mode or a duel),
   through `combined_bank_deposit(coins, stars)` (0x8F000FCC). Once the Results' ranking is in, a window over it tells the
@@ -102,7 +102,8 @@ has come up in a party.
   what was done in the game and are not for sale. In an online match the natives answer -1 and 0: nothing is sold, and
   the Results leave out what the bank holds, which differs per PC where the game's memory must not. Rewind and Load State
   put the bank and `played_minigames.txt` back together (`KeptRecords`, `src/rewind_state.h`): a party taken back pays in
-  once, and a book bought is grey again as its coins return.
+  once, and a book bought is grey again as its coins return. The Stars are only a count of all that came in
+  (`combined_bank_stars()`, 0x8F000FD8): each has already paid its 50 coins, and buying takes none.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
@@ -150,7 +151,9 @@ has come up in a party.
   (`party_over` in `mp3-patches/boards.c`, `combined_board_count(guest, chr)`, 0x8F000FB4). Before, a guest board's
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
-  own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`).
+  own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`). After MP3's page the green one has
+  the coin bank's (`PAGE_BANK`, `bank_page`): its coins, the Stars that came in and what they are for, its tab a mark of
+  our own (`bank_mark`, `src/logos.cpp`). An online match has no such page, since the bank is each PC's own.
 - **The castle's Sound Room.** Toad's Music Box and the Parrot Box, in the same castle, have pages for each game too,
   MP3's shown first and as they were (what they hide until it is won still hidden): L and R turn the games, with the
   logo tabs over the list, and left and right the shown game's pages. `mp3-patches/music_room.c` replaces
@@ -263,7 +266,7 @@ or Start closes the list.
 
 How it is made: the option's screen is MP3's `func_801138F8_msetup`, which other options share, so
 `func_80113E88_msetup` runs a copy of it with the buttons for a party and MP3's own for a duel. The buttons, the ON and
-OFF marks, the arrows and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FD8, `src/logos.cpp`), the
+OFF marks, the arrows and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FDC, `src/logos.cpp`), the
 box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it can be any size. ALL and EASY are 16-colour
 pictures of one palette, so ALL turns grey by the palette while its side shows. `combined_minigame_choices(choices, put)`
 is 0x8F000FD4. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board

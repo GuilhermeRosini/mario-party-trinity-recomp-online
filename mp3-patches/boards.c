@@ -166,8 +166,8 @@ typedef struct GuestBoard {
                                // 0x0800 the first player a Bowser Bomb (mp3-patches/bowser_bomb.c's item 20)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
     /* 0x64C */ s16 game;      // its game: GAME_MP2 or GAME_MP1
-    /* 0x64E */ s16 options;   // an MP1 board's party options (MP1_EVENT_BLOCK and the rest, below), a test's Event
-                               // Block and dice blocks (MP1_TEST_*), and a test's Bonus (TEST_BONUS, any guest board)
+    /* 0x64E */ s16 options;   // a test's bits only (TEST_BONUS, TEST_TOADS, TEST_BABY, TEST_NIGHT): the party's MP1
+                               // options are asked for apart (mp1_options, below), as MP3's own boards have them too
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
     /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none

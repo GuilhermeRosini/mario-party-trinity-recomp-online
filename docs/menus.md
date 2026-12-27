@@ -87,8 +87,22 @@ has come up in a party.
   picked in the room (from mgenter) opens nothing.
   A book not open yet, a guest's or MP3's own, is grey and its window says so ("??? Not played yet..."): MP3's own text
   for a locked book, message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. A page turned
-  under the glove does. Text written for MP3 uses its own
+  under the glove does. That window is the online match's now: offline the glove stops on a grey book, which is for sale
+  (The coin bank, below). Text written for MP3 uses its own
   codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.
+- **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", at most 99999) beside
+  `played_minigames.txt`, for every save file. A party puts in its four players' coins and 50 for each of their Stars as
+  boardresult closes it (`party_over`, `mp3-patches/boards.c`: MP3's boards and the guests', not Story Mode or a duel),
+  through `combined_bank_deposit(coins, stars)` (0x8F000FCC). Once the Results' ranking is in, a window over it tells the
+  party's sum and the bank's until a player's A (`mp3-patches/results.c`). In the room a grey book for sale has the minigame's
+  name, the price (`BOOK_PRICE`, 100) and what the bank holds (`combined_bank_coins()`, 0x8F000FC8), and A asks before it
+  buys (`combined_bank_buy(game, id, price)`, 0x8F000FD0), which puts it in `played_minigames.txt` as one that came up.
+  MP3's list has 0xFF for a locked book, not which minigame it is, so `mp3_index_make` walks MP3's table in the order its
+  builder does; where its count or an open book doesn't match, none of MP3's is sold. The special shelf's three open by
+  what was done in the game and are not for sale. In an online match the natives answer -1 and 0: nothing is sold, and
+  the Results leave out what the bank holds, which differs per PC where the game's memory must not. Rewind and Load State
+  put the bank and `played_minigames.txt` back together (`KeptRecords`, `src/rewind_state.h`): a party taken back pays in
+  once, and a book bought is grey again as its coins return.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
@@ -202,7 +216,8 @@ to. Leaving board select, a board picked or B, turns it back to MP3's: the setup
 ## Party setup: a board's own game's options
 
 On an MP1 board the party has MP1's options (decision 37): the Event Block and the Speed and Slow blocks, the Warp,
-Plus and Minus blocks, all on by default (MP1's No Koopa and No Boo are left out). MP1 switches them in its village's
+Plus and Minus blocks, all on by default (MP1's No Koopa and No Boo are left out), and Item Shop, off by default, which
+puts MP3's item shops on the board (decision 25; docs/boards.md's "An MP1 board's item shops"). MP1 switches them in its village's
 item room; here they stay rows in MP3's choice window, so the setup reads as MP3's. They are kept in the party's
 `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `GuestBoard`'s `options`, which `src/boards.cpp`'s `mp1_options`
 fills) and played as docs/boards.md's "MP1's party options" says.
@@ -213,7 +228,7 @@ marks each of MP1's and MP2's as in the easier set or not, and draws again when 
 They are rows on the party's setup, after Bonus, only where the board picked is an MP1 board. MP3 asks its rules one
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask
-them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the six,
+them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the seven,
 each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
 to Bonus. On MP2's and MP3's boards there are no rows: Bonus goes straight to "Are these settings OK?". The rows keep
 their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, and the

@@ -5680,10 +5680,10 @@ namespace {
 
         // MP3's status panels' pictures for MP1's scenes, with the spray's cloud and can and the Boo who brings the can.
         constexpr guest_dirs::FileRange SPRAY_FILES[] = { { 0x1301B9, 0x1301BA }, { 0x21002C, 0x21002C } };
-        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R", from MP2's
-        // ROM, whose number a guest asks for with FROM_MP2 over it.
+        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R" and "QUIT R"
+        // there and its title of the practice page, from MP2's ROM, whose number a guest asks for with FROM_MP2 over it.
         constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
-        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B0022, 0x0B0022 } };
+        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B001A, 0x0B001A }, { 0x0B0022, 0x0B0023 } };
         constexpr uint32_t FROM_MP2 = 0x02000000;
         guest_dirs::PanelFiles panel_files;
 
@@ -9395,6 +9395,19 @@ namespace {
         return played;
     }
 
+    // The whole list's file again, after a rewind took a minigame off it.
+    void save_played() {
+        std::ofstream out(played_path(), std::ios::trunc);
+        char line[16];
+        for (const auto& [game, id] : own_played()) {
+            std::snprintf(line, sizeof(line), "MP%d 0x%02X\n", game, id);
+            out << line;
+        }
+        out.close();
+        fprintf(stderr, "[combined] the Mini-Game Room's list put back with a rewind, %zu minigames%s\n",
+            own_played().size(), out ? "" : ", but its file could not be written");
+    }
+
     // A minigame that came up in a party, online too: in this player's own list from now on.
     void minigame_found(int game, int id) {
         if (!own_played().emplace(game, id).second) {
@@ -9527,6 +9540,12 @@ namespace {
         fprintf(stderr, "[combined] %.3f s: MP3 back to %s, 0x%02X (event %d, stat 0x%X)\n", seconds(),
             room_game != 0 ? "\"Want to play again?\"" : "the room", (int)*overlay, (int)*event, (int)*stat);
     }
+}
+
+// src/bank.cpp's: a minigame bought with the coin bank's coins, open as one that came up in a party is. MP3's own are
+// put in its save's bits by the patch that sells them, and by mp3_unlocks from the list.
+void combined_room_open(int game, int id) {
+    minigame_played(game, id);
 }
 
 // combined_room_unlocked(game, id): a guest's minigame (2 MP2, 1 MP1, by its ID) open in the room (1: it has come up
@@ -10180,13 +10199,16 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // What rewind puts back with the games (rewind_keep.h in MP3's engine): which game plays what for whom, what of a guest
-// is changed for its stand-ins, and the records its minigames made. The sound queued across a switch goes on as it is
-// (sound_join), as does what is only for the log.
+// is changed for its stand-ins, the records its minigames made and the minigames open in the room. The sound
+// queued across a switch goes on as it is (sound_join), as does what is only for the log.
 namespace {
     mp_rewind::Keep keep(mp2_state, mp2_boot_sound_set, mp2_playing, minigame, landed_game, landed, item_coins_player,
         item_coins, room_game, room_id, stand_in, mp2_names, rom_kept, ram_kept, guest_voices::pointed,
         guest_dirs::dressed, records::before, records::put);
     KeptRecords records_kept(records::kept, records::save);
+    // The room's open minigames, as MP3's own are in its save, and as the coins that bought some are (src/bank.cpp).
+    KeptRecords own_played_kept(own_played, save_played);
+    KeptRecords<std::set<MinigameKey>> played_kept(played_minigames, [] {});
 #if COMBINED_WITH_MP1
     mp_rewind::Keep mp1_keep(mp1_state, mp1_boot_sound_set, mp1_guest_dirs::dressed, mp1_guest_dirs::faces,
         mp1_guest_dirs::riders, mp1_guest_dirs::rom_kept, mp1_guest_dirs::icon_entry, mp1_names::ram_kept,

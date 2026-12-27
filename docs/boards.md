@@ -2,9 +2,9 @@
 
 The combined program plays MP2's and MP1's boards as MP3 boards: MP3's party, items, characters and rules, on the
 other game's map, spaces, paths, look and music, with the board's own events rebuilt as MP3 code. An MP1 board plays
-as it did in MP1, with its own events and spaces, items being the one thing added: no shop or bank is, and MP3's Boo,
-Bowser and Chance Time stay off it: its own play, in MP1. All six of MP2's boards and all eight of MP1's are done; this
-is how they are put together.
+as it did in MP1, with its own events and spaces, items being the one thing added: no bank is, nor a shop
+unless the party asks for item shops (An MP1 board's item shops, below), and MP3's Boo, Bowser and Chance Time stay off
+it: its own play, in MP1. All six of MP2's boards and all eight of MP1's are done; this is how they are put together.
 
 Nothing of a ROM is in the repo. Everything of the guest board (its map, its models, its background, its music, its
 text) is read from the guest game's ROM at run time.
@@ -401,7 +401,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   board's other events passed (a toll, an offer, a Whomp or Thwomp stepping behind the player) happen both ways, as
   MP3's own pass events do. Traced (107).
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
-  `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop, the
+  `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop of its own, the
   Skeleton Key where it has no gate a key opens, the Lamps where its Star doesn't move, and the Bowser Bomb off MP2's
   boards. At each setup the board overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the
   computer's skipped Item minigame, the hidden Item Block and the shops; an item left out takes the place of the next
@@ -413,7 +413,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   board has none of MP3's: it has MP1's Event Block (below).
 - **MP1's party options.** An MP1 board's party has MP1's options (`GuestBoard`'s `options`, kept in the party's
   `boardData` as `MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus and Minus blocks, all on until the
-  player turns one off. MP1's No Koopa and No Boo are left out (decision 37): Koopa and Boo are always there. They
+  player turns one off, and the item shops, off until the player turns them on (below). MP1's No Koopa and No Boo are left out (decision 37): Koopa and Boo are always there. They
   are rows in MP3's choice window on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
   `COMBINED_MP1_OPTIONS` sets them for a test. What they do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
@@ -435,6 +435,19 @@ minigame left the player, which the board, back, pays where it gives an Item min
     with its kind's animated faces (0xA0004 plain, then Plus, Minus, Speed and Slow), turning as MP1's do (plain, Plus
     and Minus), and the Warp's own motion. MP1's blocks are MP3's size and height there (`board_scale.c`); MP3's own
     hidden blocks on a guest board are made at the board's scale's height too (`block_create`).
+- **An MP1 board's item shops** (decision 25), while the party's Item Shop option is on (`MP1_ITEM_SHOP`, 0x40): MP3's
+  shops, two on DK's Jungle Adventure, Wario's Battle Canyon and Luigi's Engine Room and one on the others, at
+  `mp1_shops`' places (`src/boards.cpp`): each a space of the board's with no event of its own, where a player passes
+  the shop, and the place behind it where the shop stands (beside or before it the open house covers its keeper). The board's file has no space there, so `MBMasuCreate` makes
+  one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
+  its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A Koopa's house, shut, stands at
+  each at half its size (`mp1_shop_houses`, trace 121: the shops, whether each house was made), and the Board view marks it
+  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. A player passing gets the whole of
+  MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
+  as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
+  Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
+  the routine's own grows, and grows back after. A walk that ends on the shop's space gets the shop, then the space's
+  own effect. Traced 35, as an MP2 board's.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
@@ -698,14 +711,16 @@ minigame left the player, which the board, back, pays where it gives an Item min
   are MP3's here. The items stand above a box at the bottom and below one at the top, whoever's it is
   (Chance Time puts the giver's at the top and the getter's at the bottom), but below all four in Last 5 Turns, which
   stacks them at the left.
-- **Practice on MP1's rules screen** (`mp1-patches/practice.c`, decision 67). R on the rules (overlay 0x6F) calls the
-  minigame with the rules themselves under it in the overlays' history, as MP1's boards have their results there: every
-  MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The players, `GwCommon` and `GwSystem` are
-  kept as the practice starts and put back in the rules' set-up (`func_80060088`, before it reads which minigame it is
-  for), so its coins and records are gone, and the trip from MP3, still under way, sees only the real game. R in a
-  practice is read from the pads as they were read (0x800ECE08), as many minigames clear the buttons of a player who
-  waits, by the object of the messages over a minigame, which each of them has. The "PRACTICE R" button is MP2's
-  picture (`FROM_MP2` over its number, `combined_panel_file`), "QUIT R" MP3's.
+- **Practice on MP1's rules screen** (`mp1-patches/practice.c`, decisions 67 and 77). R on the rules (overlay 0x6F)
+  turns the text window to a page of practice's own, as MP2's and MP3's does, and back; its process (`func_800F7C58`)
+  is in C for it. START there calls the minigame with the rules themselves under it in the overlays' history, as MP1's
+  boards have their results there: every MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The
+  players, `GwCommon` and `GwSystem` are kept as the practice starts and put back in the rules' set-up
+  (`func_80060088`, before it reads which minigame it is for), so its coins and records are gone, and the trip from
+  MP3, still under way, sees only the real game. R in a practice is read from the pads as they were read (0x800ECE08),
+  as many minigames clear the buttons of a player who waits, by the object of the messages over a minigame, which each
+  of them has. The "PRACTICE R" button, the page's "QUIT R" and its title are MP2's pictures (`FROM_MP2` over their
+  numbers, `combined_panel_file`), "QUIT R" over a minigame MP3's.
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
@@ -869,7 +884,7 @@ MP1's own, played in MP1 (above), and so are its Koopa at the start (passing spa
 
 ### Peach's Birthday Cake
 
-Its own events, as in MP1, with MP1's text. Its star is bought from Toad passing space 80, as in MP1; it has no shop,
+Its own events, as in MP1, with MP1's text. Its star is bought from Toad passing space 80, as in MP1; it has no shop of its own,
 bank or Boo. Its Chance Time and Bowser spaces, its Koopa at the start and Bowser's visit on the detour are MP1's own,
 played in MP1, as on DK's.
 
@@ -1118,7 +1133,7 @@ The night Whomp, Mr. I and Big Boo are MP2's models at MP2's size (Big Boo the B
 ### Luigi's Engine Room
 
 Its own events, as in MP1, with MP1's text. Eleven doors, red and blue: one colour is shut and the other open, the red
-shut at the party's start (byte 16's bit 0 is the colour shut, 0 red). It has no shop or bank. Its Chance Time and
+shut at the party's start (byte 16's bit 0 is the colour shut, 0 red). It has no bank, nor a shop of its own. Its Chance Time and
 Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's visit (passing space 96, MP1's scene
 0x54) are MP1's own, played in MP1 (above).
 
@@ -1157,7 +1172,7 @@ Bowser spaces, its Boo, its Koopa at the start (passing space 94) and Bowser's v
 
 ### Bowser's Magma Mountain
 
-Its own events, as in MP1, with MP1's text. It has no shop or bank. Its Chance Time and Bowser spaces, its Boo (at
+Its own events, as in MP1, with MP1's text. It has no bank, nor a shop of its own. Its Chance Time and Bowser spaces, its Boo (at
 space 68), its Koopa at the start (passing space 72) and Bowser's visit on the Bowser Course (passing space 71, MP1's
 scene 0x5B, his Roulette of Fate) are MP1's own, played in MP1 (above).
 
@@ -1217,7 +1232,7 @@ board ends at the castle's top (space 60), its one Star's place, where Toad or B
 
 ### Eternal Star
 
-Its own events, as in MP1, with MP1's text. It has no shop or bank. Its seven Stars are each at a star space of their
+Its own events, as in MP1, with MP1's text. It has no bank, nor a shop of its own. Its seven Stars are each at a star space of their
 own (79 to 85), with its keeper beside it: Baby Bowser (MP1's model 0x79, in his own motion) at MP1's place for him
 (spaces 1 and 4 to 9), turned to the board camera and tilted back towards it as MP1 makes him (its `func_8004CDCC`,
 `guest_toad_face`), and marked on the map. Turned to face his Star's space instead, he stood side on to the camera,
@@ -1341,7 +1356,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
-| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus` and `minus`, separated by spaces (`-event` turns the Event Block off). |
+| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus` and `shop`, separated by spaces (`-event` turns the Event Block off, `shop` the item shops on). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |

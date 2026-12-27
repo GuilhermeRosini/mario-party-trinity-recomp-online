@@ -50,8 +50,8 @@ string(JSON launcher SET "${launcher}" system linux minimum [=[{
     "os": "glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later)",
     "gpu": "A Vulkan driver"
 }]=])
-# The settings, with See-Through Models and the program's own Mini-Game Room Pictures and Costumes in Minigames
-# (src/settings.cpp, the same words) after Input Lag, as on the tab (launchers show them in this order).
+# The settings, with See-Through Models and the program's own Mini-Game Room Pictures, Costumes on Boards
+# and Costumes in Minigames (src/settings.cpp, the same words) after Input Lag, as on the tab (launchers show them in this order).
 function(launcher_setting from id out)
     string(JSON last LENGTH "${from}" settings)
     math(EXPR last "${last} - 1")
@@ -81,6 +81,18 @@ set(room_pictures [=[{
     ],
     "defaults": { "room_pictures": "\"On\"" }
 }]=])
+set(board_costumes [=[{
+    "id": "board_costumes",
+    "label": "Costumes on Boards",
+    "help": "What the players wear in a party on one of Mario Party 1's boards that has a costume: DK's Jungle Adventure, Yoshi's Tropical Island, Mario's Rainbow Castle, Wario's Battle Canyon, Eternal Star and Bowser's Magma Mountain. On: a costume from Mario Party 2 that fits the board. Off: their usual clothes, as in Mario Party 1, in the minigames too. It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes always have them.",
+    "in": "graphics",
+    "group": "Graphics",
+    "choices": [
+        { "label": "On", "set": { "board_costumes": "\"On\"" } },
+        { "label": "Off", "set": { "board_costumes": "\"Off\"" } }
+    ],
+    "defaults": { "board_costumes": "\"On\"" }
+}]=])
 set(minigame_costumes [=[{
     "id": "minigame_costumes",
     "label": "Costumes in Minigames",
@@ -106,6 +118,8 @@ foreach(i RANGE ${last})
         string(JSON settings SET "${settings}" ${at} "${see_through}")
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${room_pictures}")
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${board_costumes}")
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${minigame_costumes}")
     endif()

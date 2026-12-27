@@ -1171,7 +1171,8 @@ namespace {
             for (int x = 0; x < pw; x++) {
                 const int from_x = LEFT + (col == 0 ? x : col == 1 ? 64 + x : CORNER - 1 - x);
                 const int from_y = row == 0 ? TOP + y : row == 1 ? TOP + 20 + y : BOTTOM - (CORNER - 1) + y;
-                const uint16_t c = MEM_HU((MEM_BU(from_y * w + from_x, pixels)) * 2, palette);
+                const int at = MEM_BU(from_y * w + from_x, pixels) * 2; // the palette lies at an odd address
+                const int c = MEM_BU(at, palette) << 8 | MEM_BU(at + 1, palette);
                 uint8_t* p = &image.rgba[((size_t)y * pw + x) * 4];
                 for (int i = 0; i < 3; i++) {
                     const int five = c >> (11 - i * 5) & 31;
@@ -1187,7 +1188,7 @@ namespace {
 // combined_minigames_picture(kind, dst, look, detail), a native at 0x8F000FCC (mp3-patches/minigame_toggles.c declares
 // it): one of its pictures as an MP3 sprite file, as combined_logo_tab's. kind 1 to 3 a game's button (look 1 on, 0
 // off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen), 10 to 18 the box's pieces (look
-// the caption's file, read), 20 plain white. Its size in bytes, 0 if it can't be made; dst 0: the size alone.
+// the caption's file, read), 20 one plain colour (look, as RGBA). Its size in bytes, 0 if it can't be made; dst 0: the size alone.
 extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) {
     const int kind = (int32_t)ctx->r4;
     const gpr dst = ctx->r5;
@@ -1201,7 +1202,10 @@ extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) 
     } else if (kind >= TOGGLE_BOX && kind < TOGGLE_BOX + 9) {
         image = toggle_box(rdram, ctx->r6, kind - TOGGLE_BOX);
     } else if (kind == TOGGLE_PLAIN) {
-        image = { 4, 4, std::vector<uint8_t>(4 * 4 * 4, 255) };
+        image = { 4, 4, std::vector<uint8_t>(4 * 4 * 4) };
+        for (size_t i = 0; i < image.rgba.size(); i++) {
+            image.rgba[i] = (uint8_t)(look >> (24 - i % 4 * 8));
+        }
     }
     if (image.empty()) {
         ctx->r2 = 0;

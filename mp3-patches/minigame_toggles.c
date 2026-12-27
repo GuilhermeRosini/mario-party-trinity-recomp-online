@@ -55,7 +55,6 @@ void func_8001C448_main(s16);
 void func_8001ACDC_main(s16);
 void Hu3DModelRotSet(s16, f32, f32, f32);
 void func_80055458_main(s16 group, s16 member, u16 alpha);
-void func_80055420_main(s16 group, s16 member, u8 r, u8 g, u8 b);
 void func_8010B82C_msetup(s32 message);
 void func_8010B858_msetup();
 void func_8010B998_msetup();
@@ -269,13 +268,18 @@ static void sprite_show(s16 group, s16 member, s32 shown) {
 }
 
 // Text alone, no window behind it, its middle at (x, y).
-static s16 text_make(s32 x, s32 y, s32 w, s32 h, f32 scale) {
+// In the caption's own colours: a plain window has no outline and other colours, so its palette and the outline's place
+// in it (byte 0x33) are the caption's here.
+static s16 text_make(s32 x, s32 y, s32 w, s32 h, f32 scale, s32 priority) {
     s16 window = func_80061188_main(-1, x - w / 2, y - h / 2, w, h, 0);
 
     if (window != -1) {
         func_8005BEE0_main(window, 0);
         func_8005BB18_main(window, scale, scale);
-        func_8005BE30_main(window, 0x2328);
+        func_8005BE30_main(window, priority);
+        bcopy(&D_800CC69C_main[D_8011A890_msetup], &D_800CC69C_main[window], 0x20);
+        ((u8*)&D_800CC69C_main[window])[0x33] = 7;
+        func_8005C060_main(window, 7, 0x40, 0x40, 0x40); // and takes the others along
     }
     return window;
 }
@@ -295,6 +299,7 @@ static void text_set(s16 window, s32 message) {
 #define BUTTONS_STEP 31
 #define BUTTON_Y 72 // the star's, and the arrows'
 #define BUTTON_PRIORITY 0x2800
+#define BUTTON_TEXT_PRIORITY 0x2328
 #define ON_STAR -1
 
 static s16 button_group;
@@ -382,7 +387,7 @@ static void buttons_show(s32 easy) {
         button_draw(i, ON_STAR);
     }
     if (easy) {
-        button_text = text_make(BUTTON_X, BUTTON_Y, 0x60, 0x24, 0.8f);
+        button_text = text_make(BUTTON_X, BUTTON_Y, 0x60, 0x24, 0.8f, BUTTON_TEXT_PRIORITY);
         text_set(button_text, (s32)(u32) "\x0B" "Enable\x5F" "Disable\n  Mini\x3DGames");
     }
 }
@@ -490,9 +495,11 @@ static s32 games_all_on(void) {
 #define REPEAT_AFTER 18
 #define REPEAT_EVERY 3
 #define MENU_DETAIL 3
-#define BOX_PRIORITY 0x2800
-#define BAR_PRIORITY 0x2780
-#define PILL_PRIORITY 0x2000
+// Over all of the screen: the board's picture is at 0x190 to 0x1F4, the players' signs at 0x258.
+#define BOX_PRIORITY 0x140
+#define BAR_PRIORITY 0x130
+#define PILL_PRIORITY 0x120
+#define LIST_TEXT_PRIORITY 0x110
 
 typedef struct Row {
     u8 game;
@@ -513,7 +520,13 @@ enum { // the group's sprites
 static Row rows[ROWS_MAX];
 static s32 row_count;
 static s16 menu_group;
-static s16 menu_anims[9 + 1 + 4 + GAMES]; // the box's pieces, white, the pills, the logos
+enum { // their pictures
+    ANIM_BAR = 9, // after the box's pieces; the track's and the thumb's next
+    ANIM_PILLS = 12,
+    ANIM_LOGOS = 16,
+    ANIM_END = ANIM_LOGOS + GAMES
+};
+static s16 menu_anims[ANIM_END];
 static s16 menu_title;
 static s16 menu_names[ROWS];
 
@@ -633,17 +646,17 @@ static void rows_marks(s32 top, s32 at) {
         s32 pill = top + i < row_count ? row_on(&rows[top + i]) + (top + i == at ? 2 : 0) : -1;
 
         for (j = 0; j < 4; j++) {
-            if (menu_anims[10 + j] != -1) {
+            if (menu_anims[ANIM_PILLS + j] != -1) {
                 sprite_show(menu_group, AT_PILLS + i * 4 + j, j == pill);
             }
         }
         for (j = 0; j < GAMES; j++) {
-            if (menu_anims[14 + j] != -1) {
+            if (menu_anims[ANIM_LOGOS + j] != -1) {
                 sprite_show(menu_group, AT_LOGOS + i * GAMES + j, top + i < row_count && rows[top + i].game == j + 1);
             }
         }
     }
-    if (menu_anims[9] != -1) {
+    if (menu_anims[ANIM_BAR + 2] != -1) { // the last made: all three are
         s32 long_y = SCROLL_H * ROWS / row_count;
 
         func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + SCROLL_X) / 2 - 3, row_y(at - top));
@@ -685,12 +698,14 @@ static void menu_make(void) {
     if (caption != NULL) {
         HuMemMemoryFreePerm(caption);
     }
-    menu_anims[9] = picture_make(20, 0, 1);
+    menu_anims[ANIM_BAR] = picture_make(20, 0xF0D0B0FF, 1);
+    menu_anims[ANIM_BAR + 1] = picture_make(20, 0xE0CCBCFF, 1);
+    menu_anims[ANIM_BAR + 2] = picture_make(20, 0xE08848FF, 1);
     for (i = 0; i < 4; i++) {
-        menu_anims[10 + i] = picture_make(5, i, MENU_DETAIL);
+        menu_anims[ANIM_PILLS + i] = picture_make(5, i, MENU_DETAIL);
     }
     for (i = 0; i < GAMES; i++) {
-        menu_anims[14 + i] = game_here(i + 1) ? logo_make(i + 1, 36, 13, MENU_DETAIL) : -1;
+        menu_anims[ANIM_LOGOS + i] = game_here(i + 1) ? logo_make(i + 1, 36, 13, MENU_DETAIL) : -1;
     }
 
     menu_group = HuSprGrpCreate(AT_END, 0);
@@ -700,30 +715,26 @@ static void menu_make(void) {
             func_80055458_main(menu_group, AT_BOX + i, BOX_ALPHA);
         }
     }
-    if (menu_anims[9] != -1) {
-        sprite_set(menu_group, AT_BAR, menu_anims[9], BAR_PRIORITY, 0, 0, (SCROLL_X - TEXT_LEFT - 6) / 4.0f, 17 / 4.0f);
-        func_80055420_main(menu_group, AT_BAR, 0xFF, 0xE0, 0x70);
-        func_80055458_main(menu_group, AT_BAR, 0xB0);
-        sprite_set(menu_group, AT_TRACK, menu_anims[9], BAR_PRIORITY, SCROLL_X, SCROLL_Y + SCROLL_H / 2, 0.75f,
+    if (menu_anims[ANIM_BAR + 2] != -1) {
+        sprite_set(menu_group, AT_BAR, menu_anims[ANIM_BAR], BAR_PRIORITY, 0, 0, (SCROLL_X - TEXT_LEFT - 6) / 4.0f, 17 / 4.0f);
+        sprite_set(menu_group, AT_TRACK, menu_anims[ANIM_BAR + 1], BAR_PRIORITY, SCROLL_X, SCROLL_Y + SCROLL_H / 2, 0.75f,
                    SCROLL_H / 4.0f);
-        func_80055420_main(menu_group, AT_TRACK, 0xD8, 0xC8, 0xB8);
-        sprite_set(menu_group, AT_THUMB, menu_anims[9], PILL_PRIORITY, SCROLL_X, SCROLL_Y, 1.0f, 1.0f);
-        func_80055420_main(menu_group, AT_THUMB, 0xE0, 0x80, 0x40);
+        sprite_set(menu_group, AT_THUMB, menu_anims[ANIM_BAR + 2], PILL_PRIORITY, SCROLL_X, SCROLL_Y, 1.0f, 1.0f);
         for (i = AT_BAR; i <= AT_THUMB; i++) {
             sprite_show(menu_group, i, FALSE);
         }
     }
     for (i = 0; i < ROWS; i++) {
         for (j = 0; j < 4; j++) {
-            if (menu_anims[10 + j] != -1) {
-                sprite_set(menu_group, AT_PILLS + i * 4 + j, menu_anims[10 + j], PILL_PRIORITY, PILL_X, row_y(i),
+            if (menu_anims[ANIM_PILLS + j] != -1) {
+                sprite_set(menu_group, AT_PILLS + i * 4 + j, menu_anims[ANIM_PILLS + j], PILL_PRIORITY, PILL_X, row_y(i),
                            1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
                 sprite_show(menu_group, AT_PILLS + i * 4 + j, FALSE);
             }
         }
         for (j = 0; j < GAMES; j++) {
-            if (menu_anims[14 + j] != -1) {
-                sprite_set(menu_group, AT_LOGOS + i * GAMES + j, menu_anims[14 + j], PILL_PRIORITY, LIST_LOGO_X, row_y(i),
+            if (menu_anims[ANIM_LOGOS + j] != -1) {
+                sprite_set(menu_group, AT_LOGOS + i * GAMES + j, menu_anims[ANIM_LOGOS + j], PILL_PRIORITY, LIST_LOGO_X, row_y(i),
                            1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
                 sprite_show(menu_group, AT_LOGOS + i * GAMES + j, FALSE);
             }
@@ -735,7 +746,8 @@ static void menu_marks_hide(void) {
     s32 i;
 
     for (i = AT_BAR; i < AT_END; i++) {
-        s32 anim = i <= AT_THUMB ? 9 : i < AT_LOGOS ? 10 + (i - AT_PILLS) % 4 : 14 + (i - AT_LOGOS) % GAMES;
+        s32 anim = i <= AT_THUMB ? ANIM_BAR + 2 : i < AT_LOGOS ? ANIM_PILLS + (i - AT_PILLS) % 4
+                                                                : ANIM_LOGOS + (i - AT_LOGOS) % GAMES;
 
         if (menu_anims[anim] != -1) {
             sprite_show(menu_group, i, FALSE);
@@ -767,10 +779,10 @@ static void menu_run(void) {
         box_place(i);
         HuPrcVSleep();
     }
-    menu_title = text_make(BOX_X + BOX_W / 2, 43, BOX_W - 24, 0x14, 1.0f);
-    text_set(menu_title, (s32)(u32) "\x0B\x04\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
+    menu_title = text_make(BOX_X + BOX_W / 2, 43, BOX_W - 24, 0x14, 1.0f, LIST_TEXT_PRIORITY);
+    text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
     for (i = 0; i < ROWS; i++) {
-        menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f);
+        menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
     }
     rows_names(top);
     rows_marks(top, at);

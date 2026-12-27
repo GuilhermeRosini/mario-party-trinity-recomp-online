@@ -661,7 +661,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   board or none.
 - **A costume from the coin bank** (issue 484, `docs/menus.md`). The one worn goes over the board's own on every board of
   all three games, for all four players, until it is taken off (`combined_boards_costume` in src/boards.cpp;
-  `combined_bank::worn` is the bank's). The guests' boards make their pieces from it as from their own. MP3's boards make
+  `combined_bank::worn` is the bank's), on MP1's also with Costumes on Boards Off. The guests' boards make their pieces from it as from their own. MP3's boards make
   theirs from the characters' own files, so there `dress_mp3` changes the file table on the board as it does in a
   minigame (`of_mp3_scene`), but not in Story or Duel Mode. MP2's own scenes ask for the costume of the board they are
   on, so `dress_mp2` puts the worn one in the place of the other four. The minigames, their explanation and results go by

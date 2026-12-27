@@ -12,3 +12,8 @@ void combined_turn_hue(uint8_t* colour, const HueTurn& hue, float grey = 0.2f);
 // Empty if one of them is not as expected.
 std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_model, const std::vector<uint8_t>& costume,
     int guest, int board);
+
+// MP2's model `costume` (decoded) of one of its six on MP1's model `mp1_model` of the same character (decoded): MP1's
+// skeleton, its joints' order, names and turns at rest, so its motions and what names a part play as on its own, with
+// the costume's meshes, joints' places and textures. The two games' models have one tree. Empty if these haven't.
+std::vector<uint8_t> combined_mp1_costume(const std::vector<uint8_t>& mp1_model, const std::vector<uint8_t>& costume);

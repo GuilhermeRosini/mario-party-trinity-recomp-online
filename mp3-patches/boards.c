@@ -2506,6 +2506,7 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 #define SHOP_HOUSE_SHUT 1       // the house's motions: 0 opens it, 4 shuts it
 #define SHOP_HOUSE_SIZE 0.5f
 #define SHOP_GROW_SOUND 0x114
+#define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
 static Object* shop_house[2];
 static Object* shop_house_leaving; // the one to give way at the next SHOP_GROW_SOUND
 
@@ -2533,6 +2534,7 @@ static void mp1_shop_houses(GuestBoard* g) {
         MBMotionSet(house, -1, SHOP_HOUSE_SHUT);
         func_800D9A40_shared_board(house);
         shop_house[i] = house;
+        func_800D771C_shared_board(MAP_MARK_TOAD, house, 0, 0); // on the Board view, whose picture has no shop
     }
     combined_board_trace(121, g->shops, shop_house[0] != NULL, shop_house[1] != NULL);
 }

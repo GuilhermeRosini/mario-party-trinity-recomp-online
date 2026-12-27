@@ -16,8 +16,8 @@
 // has one, but for those that came up before the program took them and MP2's Driver's Ed, open from the start; there the
 // words have the whole window until it is played (again).
 //
-// Mini-Game Room Pictures (src/settings.cpp) set to Off, none is taken, the renderer copies nothing, no file is written
-// and no book shows one. Those already kept stay, for when it is On again.
+// Mini-Game Room Pictures (src/settings.cpp) set to Show Only or Off, none is taken, the renderer copies nothing and no
+// file is written, so those already kept stay as they are. Show Only shows them still, Off none.
 //
 // The room is part of an online match, the same on every PC, and the pictures are each player's own: in a match none is
 // shown. None is taken in one either: what the renderer copies is each PC's own drawing, and the guests' framebuffers
@@ -71,10 +71,10 @@ namespace {
         std::vector<Picture> taken;
     } play;
 
-    // Whether the minigame's pictures are being taken, with the mutex held. Mini-Game Room Pictures set to Off as it is
-    // played drops what was taken of it, and set back to On it waits for the next minigame.
+    // Whether the minigame's pictures are being taken, with the mutex held. Mini-Game Room Pictures set to Off or
+    // Show Only as it is played drops what was taken of it, and set back to On it waits for the next minigame.
     bool taking() {
-        if (play.on && !combined_room_pictures_on()) {
+        if (play.on && !combined_room_pictures_taken()) {
             play = {};
             recompui::renderer::set_render_to_ram(false);
         }
@@ -247,7 +247,7 @@ namespace {
 void combined_room_books::begin(int game, int id, bool duel) {
     std::lock_guard lock{ mutex };
     play = {};
-    play.on = combined_room_pictures_on() && !combined_room_online();
+    play.on = combined_room_pictures_taken() && !combined_room_online();
     play.game = game;
     play.id = id;
     play.duel = duel;
@@ -327,7 +327,7 @@ void combined_room_books::end() {
 extern "C" void combined_room_picture(uint8_t* rdram, recomp_context* ctx) {
     const gpr dst = ctx->r6;
     std::lock_guard lock{ mutex };
-    const bool shown = combined_room_pictures_on() && !combined_room_online();
+    const bool shown = combined_room_pictures_shown() && !combined_room_online();
     const Picture* p = !shown ? nullptr : &picture((int32_t)ctx->r4, (int32_t)ctx->r5);
     ctx->r2 = p != nullptr && !p->empty() ? 1 : 0;
     if (ctx->r2 == 0 || (uint32_t)dst == 0) return;

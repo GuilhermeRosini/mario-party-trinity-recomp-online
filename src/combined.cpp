@@ -68,6 +68,7 @@
 //                           playerN for the space before player N's (1 to 4)
 //   COMBINED_BOMB_WALK      for a test, the Bowser Bomb's Bowser at every round's end with no Bomb held, walking that
 //                           many steps (each traced with COMBINED_BOARD_TRACE)
+//   COMBINED_MP2_ITEM       for a test, MP2's item (0 to 9; 3 the Bowser Bomb) its Item minigames pay, whatever is won
 //   COMBINED_CHARACTERS     the first players' characters as MP3's are handed to a guest's minigame, a digit each, MP3's
 //                           numbers (67: Waluigi and Daisy), for a test of MP3's own two in one (MP3's party picks at
 //                           random)
@@ -7724,6 +7725,15 @@ namespace {
                     return;
                 }
             }
+        }
+        const char* test = std::getenv("COMBINED_MP2_ITEM");
+        const int paid = test != nullptr && *test != '\0' ? std::atoi(test) : -1;
+        for (int i = 0; paid >= 0 && paid < (int)Item::Count && i < 4 * 5; i++) {
+            write(ITEM_SETS + 2 * i, (uint8_t)0);
+            write(ITEM_SETS + 2 * i + 1, (uint8_t)paid);
+        }
+        if (paid >= 0) {
+            return;
         }
         for (int set = 0; set < 4; set++) {
             uint16_t items[5];

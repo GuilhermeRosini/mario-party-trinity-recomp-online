@@ -5681,10 +5681,10 @@ namespace {
 
         // MP3's status panels' pictures for MP1's scenes, with the spray's cloud and can and the Boo who brings the can.
         constexpr guest_dirs::FileRange SPRAY_FILES[] = { { 0x1301B9, 0x1301BA }, { 0x21002C, 0x21002C } };
-        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R", from MP2's
-        // ROM, whose number a guest asks for with FROM_MP2 over it.
+        // For Practice on MP1's rules screen (mp1-patches/practice.c): MP3's "QUIT R", and MP2's "PRACTICE R" and "QUIT R"
+        // there and its title of the practice page, from MP2's ROM, whose number a guest asks for with FROM_MP2 over it.
         constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
-        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B0022, 0x0B0022 } };
+        constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B001A, 0x0B001A }, { 0x0B0022, 0x0B0023 } };
         // MP2's Battle space's pictures, the board's and the map view's (mp1-patches/battle_spaces.c), asked for the same way.
         constexpr guest_dirs::FileRange BATTLE_FILES[] = { { 0x0A0035, 0x0A0035 }, { 0x0A0053, 0x0A0053 } };
         constexpr uint32_t FROM_MP2 = 0x02000000;

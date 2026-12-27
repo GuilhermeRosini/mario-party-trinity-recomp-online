@@ -1,0 +1,1 @@
+- **Bowser Land's item shop names its price.** Baby Bowser said "You really need this Skeleton Key !", with a gap where Mario Party 2 has the price. Now the line reads "Skeleton Key", the coin and "x 12", as on the N64. Reported by Kevan33 ([#519](https://github.com/n64hub/mario-party-trinity-recomp/issues/519)).

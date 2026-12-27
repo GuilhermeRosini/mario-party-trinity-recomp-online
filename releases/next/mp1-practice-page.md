@@ -1,0 +1,1 @@
+- **Practice in Mario Party 1's minigames starts as in Mario Party 2 and 3.** R on the rules started it at once. Now R opens a Practice page first, where START begins the practice and R goes back to the rules. Asked for by Kevan33 ([#504](https://github.com/n64hub/mario-party-trinity-recomp/issues/504)).

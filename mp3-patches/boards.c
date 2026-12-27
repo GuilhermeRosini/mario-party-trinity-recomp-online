@@ -857,10 +857,11 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 static const u8 guest_pic_files[2][2][GUEST_PICS] = {
     { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E },
       { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0 } },
-    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44, 0x35 },
-      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B, 0x53 } },
+    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44, 0x35, 0x37 },
+      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B, 0x53, 0x37 } },
 };
-#define MP1_BATTLE 10 // no kind of MP1's: the MP2 picture its row ends with
+#define MP1_BATTLE 10 // no kind of MP1's: MP2's picture of it
+#define MP1_SHOP 11   // nor this, no space's type at all: MP2's Item space, whose chest marks a shop's space (guest_shop_marks_draw)
 #define GUEST_PIC_DIR 0x0A
 static u8* guest_pics[GUEST_PICS];
 static s16 guest_pics_set = -1; // the set guest_pics holds, -1 none
@@ -928,6 +929,7 @@ static void guest_masu_quad(Gfx** gfx, Mtx* view, SpaceData* space, f32 size, Vt
 }
 
 static void guest_pads_draw(Gfx** gfx, Mtx* view, f32 size);
+static void guest_shop_marks_draw(GuestBoard* g, Gfx** gfx, Mtx* view, f32 size);
 static s32 baby_bowser_place(void);
 
 // Baby Bowser's Star space: MP2 sets its type 15 there (its star setup 80102B54), the black star, as it sets the
@@ -960,6 +962,38 @@ static SpaceData* guest_masu(s16 masu) {
     return MBMasuGet(masu);
 }
 
+// ---- An MP1 board's item shops, marked on the spaces they are passed at (#543): the white chest of MP2's Item space, cut
+// out of its green, over the space's own picture, as MP1's own marks are white on a disc. The space stays what it is (a
+// blue one, red while Bowser's Magma Mountain has them so), its colour showing around the chest. Both sets have the 32x32
+// one, as of the map view's 8x8 one no chest is left to see.
+#define SHOP_MARK_SIZE 0.75f // of the space's
+#define SHOP_MARK_WHITE 0x50 // the green's red and blue are under it, the chest's edge's over it
+
+// MP2's picture turned into its chest alone: white, as solid as the pixel is white.
+static void shop_mark_cut(u8* pixel) {
+    s32 i;
+
+    for (i = 0; i < 32 * 32; i++, pixel += 4) {
+        u8 white = pixel[0] < pixel[2] ? pixel[0] : pixel[2];
+
+        pixel[0] = pixel[1] = pixel[2] = 0xFF;
+        pixel[3] = pixel[3] != 0 && white >= SHOP_MARK_WHITE ? white : 0;
+    }
+}
+
+static void guest_shop_marks_draw(GuestBoard* g, Gfx** gfx, Mtx* view, f32 size) {
+    s32 i;
+
+    if (g->game != GAME_MP1 || g->shops <= 0 || guest_pics[MP1_SHOP] == NULL) {
+        return;
+    }
+    gDPLoadTextureBlock((*gfx)++, guest_pics[MP1_SHOP] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
+        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    for (i = 0; i < g->shops; i++) {
+        guest_masu_quad(gfx, view, guest_masu(g->addedShopSpace[i]), size * SHOP_MARK_SIZE, MASU_VERTS_BOARD, NULL);
+    }
+}
+
 // MBMasuDraw's place on a guest board (its arguments, its fog, its camera and its arrows' turns).
 static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     GuestBoard* g = guest_board();
@@ -985,11 +1019,20 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     if (guest_pics_set != set || guest_pics_fs != g->fs) {
         guest_pics_free();
         for (i = 0; i < GUEST_PICS; i++) {
-            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->mp2Fs : 0;
+            u32 fs = g->fs;
+
+            if (game == 1 && i == MP1_BATTLE) {
+                fs = MP1_OPTIONS & MP1_BATTLE_SPACES ? g->mp2Fs : 0;
+            } else if (game == 1 && i == MP1_SHOP) {
+                fs = g->shops > 0 ? g->mp2Fs : 0;
+            }
 
             if (guest_pic_files[game][set][i] != 0 && fs != 0) {
                 guest_pics[i] = guest_file(fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);
             }
+        }
+        if (game == 1 && guest_pics[MP1_SHOP] != NULL) {
+            shop_mark_cut(guest_pics[MP1_SHOP] + 0x10);
         }
         guest_pics_set = set;
         guest_pics_fs = g->fs;
@@ -1026,6 +1069,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
         }
     }
     guest_pads_draw(gfx, view, size);
+    guest_shop_marks_draw(g, gfx, view, size);
     // MP3's own, as MBMasuDraw draws them, for a type the guest has no picture for.
     for (i = 0; i < 16; i++) {
         if (D_80105220_shared_board[i] == NULL) {

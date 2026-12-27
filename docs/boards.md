@@ -470,7 +470,10 @@ minigame left the player, which the board, back, pays where it gives an Item min
   one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
   its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A Koopa's house, shut, stands at
   each at half its size (`mp1_shop_houses`, trace 121: the shops, whether each house was made), and the Board view marks it
-  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. A player passing gets the whole of
+  with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. The
+  space it is passed at has the white chest of MP2's Item space over its own picture (`guest_shop_marks_draw`), at three
+  quarters of its size, so it still shows the blue space it is, and in the map view too. The chest is cut out of its green
+  as the picture is read from MP2's ROM (`shop_mark_cut`), so without that ROM there is none. A player passing gets the whole of
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
@@ -657,7 +660,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
   their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
-  sides runs up the hat), Peach's pinks to yellow and orange. Neither game draws a face from its back, so what the
+  sides runs up the hat), Peach's pinks to yellow and orange. The
+  wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
+  texture is the hat's own, `WIZARD_HAT`) and his shoes violet (#549). Neither game draws a face from its back, so what the
   other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
   and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
   body is wider at the shoulders, to meet his arms. The
@@ -780,9 +785,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   turns the text window to a page of practice's own, as MP2's and MP3's does, and back; its process (`func_800F7C58`)
   is in C for it. START there calls the minigame with the rules themselves under it in the overlays' history, as MP1's
   boards have their results there: every MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The
-  players, `GwCommon` and `GwSystem` are kept as the practice starts and put back in the rules' set-up
-  (`func_80060088`, before it reads which minigame it is for), so its coins and records are gone, and the trip from
-  MP3, still under way, sees only the real game. R in a practice is read from the pads as they were read (0x800ECE08),
+  players, `GwCommon` and `GwSystem` are kept in the rules' set-up (`func_80060088`, before it reads which minigame it
+  is for) and put back there after a practice, so its coins and records are gone, and the trip from MP3, still under
+  way, sees only the real game. They are kept from before the rules set the players up, not as the practice starts:
+  Deep Sea Divers' (overlay 0x30) turn the teams, 0 and 1, into places, 0 to 3 (0x800FA0E4), and done twice left one
+  player with place 4, out of the minigame, and player 1 in it twice (#542). R in a practice is read from the pads as they were read (0x800ECE08),
   as many minigames clear the buttons of a player who waits, by the object of the messages over a minigame, which each
   of them has. The "PRACTICE R" button, the page's "QUIT R" and its title are MP2's pictures (`FROM_MP2` over their
   numbers, `combined_panel_file`), "QUIT R" over a minigame MP3's.

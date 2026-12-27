@@ -1,0 +1,1 @@
+- **Item shops' spaces are marked on Mario Party 1's boards.** With Item Shop on at the party's setup, the space where you pass a shop has a white chest on its blue, on the board and in the map view, so you can see which space it is from afar. It is still a blue space. Asked for by Kevan33 ([#543](https://github.com/n64hub/mario-party-trinity-recomp/issues/543)).

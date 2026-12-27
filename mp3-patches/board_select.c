@@ -37,6 +37,7 @@ void func_8010DDD8_msetup(void*);
 omObjData* func_8010DE38_msetup(s32, s32, s32);
 void func_8010E4BC_msetup(Array2D*, s32, s32);
 void func_8010E4D8_msetup(Array2D*, s32);
+extern f32 D_80119B0C_msetup[]; // the full sizes of the stars at the top right, by place
 void func_8010E8C8_msetup(Array2D*, s32, s32, f32, f32, f32, f32, s32);
 void func_8010F320_msetup(s32, s32, s16, s16);
 extern s32 D_80119420_msetup;
@@ -426,6 +427,9 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     func_8010E8C8_msetup(&sp20, 2, 7, 360.0f, 400.0f, 1.0f, 0.1f, 1);
 
     if (curBoardIndex >= 0) {
+        // The picked board's picture without the yellow star MP3 puts behind it, which stuck out below it: the star's
+        // full size, 0 is drawn as nothing. The turn count's own star (the next one) stays.
+        D_80119B0C_msetup[0] = 0.0f;
         func_8010F320_msetup(D_80119420_msetup, 0, sp20[0][12], -1);
         func_8010F320_msetup(D_80119420_msetup, 2, backgroundEspriteSlot, var_s6);
         func_8001ACDC_main(sp20[1][12]);

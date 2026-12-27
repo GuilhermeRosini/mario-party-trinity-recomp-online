@@ -579,7 +579,7 @@ static s32 normal_draws_all(void) {
 #define LIST_TEXT_PRIORITY 0x110
 // The switch at the box's top right, over the title's arrow: its text and, under it, its pill.
 #define NORMAL_TEXT_W 112 // at full size, the text wraps past it
-#define NORMAL_TEXT_X 257 // ends where its pill does
+#define NORMAL_TEXT_X 251 // past the games' logos, and ends where its pill does
 #define NORMAL_TEXT_Y 31
 #define NORMAL_PILL_Y 44
 #define ON_NORMAL -1 // the row chosen, above the page's first
@@ -947,6 +947,9 @@ static void menu_run(void) {
         menu_title = text_make(PAGE_X, TITLE_Y, TITLE_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
         text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
         menu_normal = text_make(NORMAL_TEXT_X, NORMAL_TEXT_Y, NORMAL_TEXT_W, 0x14, 0.6f, LIST_TEXT_PRIORITY);
+        if (menu_normal != -1) {
+            func_8005BA90_main(menu_normal, NORMAL_TEXT_X, NORMAL_TEXT_Y); // a new window is kept left of 296
+        }
         text_set(menu_normal, (s32)(u32) "\x0B" "Apply to Normal Play");
         for (i = 0; i < ROWS; i++) {
             menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);

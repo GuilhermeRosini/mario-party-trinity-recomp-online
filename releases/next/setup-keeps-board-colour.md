@@ -1,0 +1,1 @@
+- **The setup keeps your board's colour.** Pick a Mario Party 1 or 2 board, and the orange or green star tunnel stays for the rest of the party's setup instead of turning blue again.

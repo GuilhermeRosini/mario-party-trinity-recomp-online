@@ -4791,7 +4791,7 @@ static s32 wl_direction_block(s32 p) {
 // The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
 // at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM.
 s32 combined_mp1_blocks(s32 what);
-__asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FD4\n");
+__asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
 #define MP1_FS ((u32)combined_mp1_blocks(1))
 
 static s32 mp1_options(void) {

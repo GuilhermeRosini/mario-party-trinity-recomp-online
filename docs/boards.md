@@ -85,7 +85,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F7C | `combined_results_picture(frame, dst)`: the thumbnail of the guest board played on the end-of-game Results (`mp3-patches/results.c`), its board select picture in the frame of MP3's thumbnail at frame, as an MP3 sprite file. |
 | 0x8F000FBC | `combined_board_name_picture(guest, dst)`: a guest board's name as file select's and the Party Mode hub's panels show a suspended party's (`mp3-patches/file_select.c`, `mp3-patches/hub_saved_games.c`, `docs/menus.md`), as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it; with 0x20000 MP1's, on any board. |
-| 0x8F000FD4 | `combined_mp1_blocks(what)`: what MP1's blocks need on any board (MP1's party options, below): 0 the party's options and a test's bits, 1 where MP1's file system is mapped, 0 without its ROM. |
+| 0x8F000FE8 | `combined_mp1_blocks(what)`: what MP1's blocks need on any board (MP1's party options, below): 0 the party's options and a test's bits, 1 where MP1's file system is mapped, 0 without its ROM. |
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, or MP1's FX ID fx with 0x10000 set (0x10000 alone: 0 if MP1's are merged), -1 if it isn't merged. |
 | 0x8F000F74 | `combined_boards_map()`: the guest ROMs mapped and their songs and effects merged, from MP3's boot as it sets up its sound driver (`func_80000EA8_main`), before the driver reads them. |
 

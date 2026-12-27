@@ -53,6 +53,16 @@ value between tracks; a motion that would is left. Daisy's root is 1, as Peach's
 "Waluigi's root scale 1.201: N motions with their root's position so" says it ran (209 in MP2, 158 in MP1). Bobsled
 Run's own motions (dir 0x30, below) are not scaled.
 
+Some of Luigi's motions leave part of the pose to the model: a joint with no track stands as the model rests, and MP3's
+Waluigi (8 0xA0) rests in a crouch with bent elbows where Luigi (3 0xD1; MP1's 2 0x9E) stands straight. Of the motions
+of the whole body, those that turn the root, MP2's 0x59 and 0xCF leave the knees, feet and the root's height, 0x20,
+0x25, 0x29, 0x2A, 0x45 and 0xB9 the height, 0x20 and 0x5D an arm; MP1's 0x07, 0x1A, 0x1B, 0x21, 0x36 and 0x37 a hand
+and 0x49 the height. `guest_dirs::pose_motions` writes those in from Luigi's model (`posed_motion`) before the root is
+scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with the rest of their pose written in" (9
+in MP2, 7 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every character) are of the arms
+and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
+in play in Rakin' 'em In, whose own two motions have the same gap (#497).
+
 ## What breaks at character 6 or 7
 
 Everything indexed by character has six rows; a seventh reads the next table or code:

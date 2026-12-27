@@ -1342,6 +1342,10 @@ namespace {
         }
     }
 
+    namespace guest_files {
+        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size);
+    }
+
     // Daisy and Waluigi in MP2's minigames (docs/characters.md). MP2 reads all of a character's things (models,
     // motions, pictures) as `dir << 16 | file`, the dir from its character table's row, and its DataRead finds a dir
     // through DataDirTbl, a table in RAM of each dir's offset from the file system's start. So each of the two has a dir
@@ -1701,6 +1705,54 @@ namespace {
             rom.resize((rom.size() + 15) & ~(size_t)15);
             fprintf(stderr, "[combined] %s: %s's root scale %.3f: %d motions with their root's position so\n", game, name,
                 k, done);
+            return done;
+        }
+
+        // Some of Luigi's motions of the whole body (those that turn the root) leave a joint, or his height, to his model
+        // at rest: MP2's 0x59 and 0xCF his knees, feet and height, six more his height, 0x20 and 0x5D his elbows; MP1's
+        // six an elbow, 0x49 his height. MP3's Waluigi rests in a crouch, his elbows bent, so there his legs folded or
+        // his arm did. Each of the first `files` of the dir
+        // copied at `at` (its end the ROM's) that does gets it written in from `source`, the model it was made for
+        // (decoded, without its size), and is appended, uncompressed. One that does not turn the root is played over
+        // another (every character's 0x13, 0x19, 0x37, 0x6A, 0x97 in MP2) and stays. Only for a `model` (as root_scale's)
+        // whose root is scaled, Waluigi's: Daisy's rests as Peach's. Before the root's position is scaled. How many.
+        int pose_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const std::vector<uint8_t>& model,
+            const std::vector<uint8_t>& source, const char* game, const char* name) {
+            const size_t end = rom.size();
+            const uint32_t count = be32(rom, at);
+            if (std::fabs(root_scale(model) - 1) < 1e-4f || at + 4 + 4 * (size_t)count > end) {
+                return 0;
+            }
+            int done = 0;
+            for (uint32_t f = 0; f < std::min(files, count); f++) {
+                const size_t start = at + be32(rom, at + 4 + 4 * f);
+                if (start + 8 + 0x18 > end) {
+                    continue;
+                }
+                // Its end is not needed to decode it: its size is.
+                const size_t stop = std::min(end, start + 8 + 2 * (size_t)be32(rom, start) + 16);
+                const std::vector<uint8_t> file = uncompressed(std::vector<uint8_t>(rom.begin() + start, rom.begin() + stop));
+                if (file.size() < 8 + 0x18 || be32(file, 8) != 0x4D544E58) { // "MTNX"
+                    continue;
+                }
+                const std::vector<uint8_t> motion(file.begin() + 8, file.end());
+                bool whole = false; // it turns the root
+                for (uint32_t t = 0, tracks = rom_u16(motion, 8); t < tracks && 0x1C + 4 * (size_t)t <= motion.size(); t++) {
+                    const size_t track = be32(motion, 0x18 + 4 * t);
+                    whole = whole || (track + 16 <= motion.size() && motion[track + 9] == 0 && motion[track] == 0x4C);
+                }
+                const std::vector<uint8_t> posed = whole ? guest_files::posed_motion(motion, source, false)
+                    : std::vector<uint8_t>{};
+                if (posed.empty()) {
+                    continue;
+                }
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                put_be32(rom, at + 4 + 4 * f, (uint32_t)(rom.size() - at));
+                rom.insert(rom.end(), posed.begin(), posed.end());
+                done++;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] %s: %s: %d motions with the rest of their pose written in\n", game, name, done);
             return done;
         }
 
@@ -2092,7 +2144,9 @@ namespace {
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 if (what & 2) { // its motions, 0-0xD0, on their model
-                    scale_root_motions(rom, at, 0xD1, uncompressed(g.bytes[0]), "MP2", g.name);
+                    const std::vector<uint8_t> model = uncompressed(g.bytes[0]);
+                    pose_motions(rom, at, 0xD1, model, mp2_file(rom, g.source_dir, 0xD1), "MP2", g.name);
+                    scale_root_motions(rom, at, 0xD1, model, "MP2", g.name);
                 }
                 std::vector<std::vector<uint8_t>> decoded(g.files.size());
                 std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models;
@@ -4590,30 +4644,31 @@ namespace {
         }
 
         // A motion (an MTNX, decoded) with what it leaves to the model at rest written in from `model` (a FORM, decoded:
-        // the character's it was made for): a track for each angle of a joint it does not turn, and for the root's
-        // (joint 0's) position and scale where it has none. So a model of the same joints that rests otherwise takes the
-        // whole pose; its limbs stay their own length. A track's keys are Hermite, at the first and the last frame, as
-        // the game's own are (every motion of more than a frame has two or more a track); its byte in the table at
-        // +0xC is 13, as every track's in the ROM. As a file of no compression; empty if either is not as expected.
-        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model) {
-            constexpr uint16_t POSITION = 0x1745, ROTATION = 0x4C45, SCALE = 0x1B45, HERMITE = 0x2300; // X; then Y, Z
+        // the character's it was made for): a track for each angle it does not turn of a joint that rests turned, and
+        // for the root's (joint 0's) position and, for `size`, its scale where it has none. So a model of the same
+        // joints that rests otherwise takes the whole pose; its limbs stay their own length. A track's keys are Hermite,
+        // at the first and the last frame, as the games' own are (every motion of more than a frame has two or more a
+        // track); its byte in the table at +0xC is 13, as every track's in MP2. As a file of no compression; empty if
+        // there is nothing to write in, or if either is not as expected.
+        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model, bool size) {
+            constexpr uint16_t POSITION = 0x1745, ROTATION = 0x4C45, SCALE = 0x1B45, HERMITE = 0x23CD; // X; then Y, Z
             Car form{ form_chunks(model) };
             const Chunk* obj = form.chunk("OBJ1");
             if (!obj || motion.size() < 0x18 || rom_u32(motion, 0) != 0x4D544E58) { // "MTNX"
                 return {};
             }
-            const size_t size = motion.size(), tracks = rom_u16(motion, 8);
+            const size_t length = motion.size(), tracks = rom_u16(motion, 8);
             const uint16_t frames = rom_u16(motion, 0xA);
             const size_t bytes = rom_u32(motion, 0xC), times = rom_u32(motion, 0x10), values = rom_u32(motion, 0x14);
-            if (frames < 2 || 0x18 + 4 * tracks > size || bytes + tracks > times || times > values || values > size) {
+            if (frames < 2 || 0x18 + 4 * tracks > length || bytes + tracks > times || times > values || values > length) {
                 return {};
             }
             std::vector<uint8_t> old_tracks;
             std::set<std::pair<uint16_t, uint8_t>> has; // kind, joint
-            size_t values_end = size;
+            size_t values_end = length;
             for (size_t t = 0; t < tracks; t++) {
                 const size_t track = rom_u32(motion, 0x18 + 4 * t);
-                if (track < values || track + 16 > size || motion[track + 8] != 0x80) {
+                if (track < values || track + 16 > length || motion[track + 8] != 0x80) {
                     return {};
                 }
                 values_end = std::min(values_end, track);
@@ -4632,8 +4687,13 @@ namespace {
                 if (o.kind != 0x3D) {
                     continue;
                 }
+                const bool turned = rom_u32(obj->data, o.transform + 12) << 1 != 0 // not 0 or -0
+                    || rom_u32(obj->data, o.transform + 16) << 1 != 0 || rom_u32(obj->data, o.transform + 20) << 1 != 0;
                 for (const auto& [kind, at] : { std::pair(POSITION, 0), std::pair(ROTATION, 12), std::pair(SCALE, 24) }) {
-                    for (int axis = 0; axis < 3 && (joint == 0 || kind == ROTATION); axis++) {
+                    if (kind == ROTATION ? !turned : joint != 0 || (kind == SCALE && !size)) {
+                        continue;
+                    }
+                    for (int axis = 0; axis < 3; axis++) {
                         if (has.count({ (uint16_t)(kind + axis), joint })) {
                             continue;
                         }
@@ -4654,6 +4714,9 @@ namespace {
                     }
                 }
                 joint++;
+            }
+            if (added.empty()) {
+                return {};
             }
             const size_t count = tracks + added.size() / 16;
             auto aligned = [](size_t n) { return (n + 3) & ~(size_t)3; };
@@ -4733,7 +4796,7 @@ namespace {
                     }
                     else if (ours && from.from == From::Posed) {
                         entry = put(posed_motion(mp2_file(rom, s.dir, s.files[from.character]),
-                            mp2_file(rom, guest_dirs::MP2_SLOT_DIRS[from.character], 0xD1)));
+                            mp2_file(rom, guest_dirs::MP2_SLOT_DIRS[from.character], 0xD1), true));
                     }
                     bool all = true;
                     for (int c = 0; c < mp2::CHARACTERS; c++) {
@@ -5915,6 +5978,11 @@ namespace {
                 rom.resize(tables + SLOTS * ((4 + 4 * DIR_FILES + 15) & ~15u));
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
+                // On MP1's own joints: before they are MP3's.
+                std::vector<uint8_t> posed_as = guest_dirs::uncompressed(
+                    guest_dirs::file_bytes(rom, MP1_FS, g.source_dir, HIGH));
+                posed_as.erase(posed_as.begin(), posed_as.begin() + std::min<size_t>(8, posed_as.size()));
+                guest_dirs::pose_motions(rom, at, HIGH, g.high_bytes, posed_as, "MP1", g.name);
                 const int motions = remap_motions(rom, at, g.joints);
                 guest_dirs::scale_root_motions(rom, at, DIR_FILES, g.high_bytes, "MP1", g.name);
                 const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models = { { HIGH, &g.high_bytes },

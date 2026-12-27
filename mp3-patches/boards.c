@@ -16227,7 +16227,7 @@ RECOMP_PATCH void MB1_Create(void) {
 typedef struct {
     s16 board;             // guest_read
     u32 data;              // his model's data
-    u32 motion;            // his motion at each place (MP2's MotionSet(guide, 0, 2))
+    u32 motion;            // his motion as he starts and at each place (MP2's MotionSet(guide, 0, 2))
     f32 angle;             // MP2's 0x800CC6C4
     u32 face[2];           // his faces, the first as the show starts, the second for the third page (0: none)
     f32 speed;             // his motion's speed for the third page (MP2's 0x801119AC by board)
@@ -16382,6 +16382,17 @@ static void mp2_star_say(UnkMBGuideData* guide, const Mp2Guide* m, s32 page) {
     func_80060EA8_main(guide->amount, 1);
 }
 
+// The guide's motion as he shows a place (MP2's MotionSet(guide, 0, 2)), his own if it couldn't be read. Pirate and Horror
+// Land's Toad is turned 30 degrees for it: it is made turned the other way, so in his own motion he stands side on.
+static void mp2_guide_talk(UnkMBGuideData* guide, s16 motion) {
+    if (motion >= 0) {
+        func_8001F304_main(guide->obj->omObj1->model[0], motion);
+        func_8001C814_main(guide->obj->omObj1->model[0], -1, 2);
+    } else {
+        MBMotionSet(guide->obj, -1, 2);
+    }
+}
+
 // The camera to place `at` (an index in the Stars' tables), and the guide's motion as it gets there (his own after).
 static void mp2_star_look(UnkMBGuideData* guide, s32 at, s16 motion) {
     MBCameraPos3DSet(&MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
@@ -16391,12 +16402,7 @@ static void mp2_star_look(UnkMBGuideData* guide, s32 at, s16 motion) {
         HuPrcVSleep();
     }
     HuPrcSleep(5);
-    if (motion >= 0) {
-        func_8001F304_main(guide->obj->omObj1->model[0], motion);
-        func_8001C814_main(guide->obj->omObj1->model[0], -1, 2);
-    } else {
-        MBMotionSet(guide->obj, -1, 2);
-    }
+    mp2_guide_talk(guide, motion);
 }
 
 // The Star's Toad appearing at its place (MB1Ev_StarGuideIn, as MP3's show starts it), and the show's wait for him.
@@ -16431,6 +16437,7 @@ static void mp2_star_show(UnkMBGuideData* guide, const Mp2Guide* m) {
     mp2_guide_motion = motion;
     combined_board_trace(104, mes, star, fake >= 0 ? fake * 2 + fake_first : baby);
 
+    mp2_guide_talk(guide, motion); // from page 1 on, as MP2's hop in (its boards' func_80102F4C) ends
     mp2_star_say(guide, m, 0);
     model = guide->obj->omObj1->model[0];
     func_8001FDE8_main(model);

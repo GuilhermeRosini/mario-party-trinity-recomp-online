@@ -1,0 +1,1 @@
+- **Toad faces you as he says where the Star is on Mario Party 2's boards.** On Pirate Land and Horror Land he stood turned to the side for his first line. Reported by EmotionalDaisy ([#573](https://github.com/n64hub/mario-party-trinity-recomp/issues/573)).

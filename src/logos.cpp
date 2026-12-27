@@ -43,6 +43,9 @@
 extern "C" void mp2_func_80096C10_97810(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096708_97308(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80096188_96D88(uint8_t* rdram, recomp_context* ctx);
+extern "C" void hvqMpsInit1(uint8_t* rdram, recomp_context* ctx); // MP3's own three
+extern "C" void hvqMpsDecodeStart1(uint8_t* rdram, recomp_context* ctx);
+extern "C" void hvqMpsDecode1(uint8_t* rdram, recomp_context* ctx);
 bool combined_with_mp2_tables(const std::function<void()>& f); // src/combined.cpp's
 const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 
@@ -129,19 +132,30 @@ namespace {
         return out;
     }
 
-    // MP2's title picture, 320x240 RGBA5551, by its own decoder, or empty.
-    constexpr int TITLE_W = 320, TITLE_H = 240;
-    std::vector<uint16_t> mp2_title_picture(const Reader& read) {
-        // MP2's backgrounds: u32 count, u32 offsets from the start. One: u32 parts, u32 offsets from its start, the
+    // One of MP2's or MP3's backgrounds of a picture's size, 320x240 RGBA5551, by its game's own decoder, or empty.
+    struct Pictures {
+        const char* name;
+        uint32_t backgrounds; // where its ROM has them
+        uint32_t main_size;   // its main code and data's (its .entry and .main sections, ROM 0x1000 at 0x80000400)
+        void (*tables)(uint8_t*, recomp_context*);
+        void (*start)(uint8_t*, recomp_context*);
+        void (*tile)(uint8_t*, recomp_context*);
+    };
+    constexpr Pictures MP2_PICTURES{ "MP2", 0x1164160, 0x60 + 0xD4790, mp2_func_80096C10_97810, mp2_func_80096708_97308,
+        mp2_func_80096188_96D88 };
+    constexpr Pictures MP3_PICTURES{ "MP3", 0x128CC60, 0x60 + 0xA8690, hvqMpsInit1, hvqMpsDecodeStart1, hvqMpsDecode1 };
+    constexpr int PICTURE_W = 320, PICTURE_H = 240;
+    std::vector<uint16_t> background_picture(const Reader& read, const Pictures& game, uint32_t index) {
+        // The backgrounds: u32 count, u32 offsets from the start. One: u32 parts, u32 offsets from its start, the
         // last its end; its first part u32 tile width, height, columns, rows; its second the decoder's "HVQ-MPS 1.1"
         // start; then each tile in rows from the bottom up, "HVQS" and its data.
-        constexpr uint32_t BACKGROUNDS = 0x1164160, TITLE = 0x3E;
+        const uint32_t BACKGROUNDS = game.backgrounds;
         const uint32_t count = be32(read(BACKGROUNDS, 4), 0);
-        if (count <= TITLE + 1 || count > 0x1000) {
+        if (count <= index + 1 || count > 0x1000) {
             return {};
         }
         const std::vector<uint8_t> table = read(BACKGROUNDS + 4, 4 * count);
-        const uint32_t start = be32(table, 4 * TITLE), end = be32(table, 4 * (TITLE + 1));
+        const uint32_t start = be32(table, 4 * index), end = be32(table, 4 * (index + 1));
         if (end <= start || end - start > 0x100000) {
             return {};
         }
@@ -153,15 +167,14 @@ namespace {
         const uint32_t head = be32(map, 4);
         const int tile_w = (int)be32(map, head), tile_h = (int)be32(map, head + 4);
         const int columns = (int)be32(map, head + 8), rows = (int)be32(map, head + 12);
-        if (tile_w != 64 || tile_h != 48 || columns * tile_w != TITLE_W || rows * tile_h != TITLE_H ||
+        if (tile_w != 64 || tile_h != 48 || columns * tile_w != PICTURE_W || rows * tile_h != PICTURE_H ||
             parts < 2 + (uint32_t)(columns * rows)) {
             return {};
         }
 
-        // The decoder's memory: MP2's main (its .entry and .main sections, ROM 0x1000 at 0x80000400) and its zeroed
-        // data past them, then the picture, a tile's output and the decoder's work at addresses of their own, below a
+        // The decoder's memory: its game's main and its zeroed data past it, then the picture, a tile's output and the decoder's work at addresses of their own, below a
         // stack. As the runtime's rdram: each word's bytes swapped.
-        constexpr uint32_t BASE = 0x80000000, MAIN = 0x80000400, MAIN_ROM = 0x1000, MAIN_SIZE = 0x60 + 0xD4790;
+        constexpr uint32_t BASE = 0x80000000, MAIN = 0x80000400, MAIN_ROM = 0x1000;
         constexpr uint32_t PICTURE = 0x80400000, TILE = 0x80500000, WORK = 0x80600000, STACK = 0x807FFF00;
         std::vector<uint8_t> memory(0x800000);
         auto put = [&](uint32_t to, const std::vector<uint8_t>& bytes) {
@@ -169,8 +182,8 @@ namespace {
                 memory[(to - BASE + i) ^ 3] = bytes[i];
             }
         };
-        const std::vector<uint8_t> main = read(MAIN_ROM, MAIN_SIZE);
-        if (main.size() != MAIN_SIZE) {
+        const std::vector<uint8_t> main = read(MAIN_ROM, game.main_size);
+        if (main.size() != game.main_size) {
             return {};
         }
         put(MAIN, main);
@@ -195,29 +208,37 @@ namespace {
             }
         }
         // A tile's decoding calls on through function pointers it set (0x800945F0, 0x80094058), which the runtime
-        // finds in the running game's tables: MP2's, for the while.
-        std::vector<uint16_t> picture((size_t)TITLE_W * TITLE_H);
-        const bool ran = combined_with_mp2_tables([&] {
-            call(mp2_func_80096C10_97810, 0xFF, 0, 0, 0); // its colour tables, as MP2 makes them first (opaque)
-            call(mp2_func_80096708_97308, PICTURE + mps, 0, 0, 0);
+        // finds in the running game's tables: MP2's, for the while, if it is MP2's (MP3 runs as this is called).
+        std::vector<uint16_t> picture((size_t)PICTURE_W * PICTURE_H);
+        const auto decode = [&] {
+            call(game.tables, 0xFF, 0, 0, 0); // its colour tables, as the game makes them first (opaque)
+            call(game.start, PICTURE + mps, 0, 0, 0);
             for (int t = 0; t < columns * rows; t++) {
                 const uint32_t at = be32(map, 4 + 4 * (2 + t));
-                call(mp2_func_80096188_96D88, PICTURE + at + 4, TILE, tile_w, WORK);
+                call(game.tile, PICTURE + at + 4, TILE, tile_w, WORK);
                 // Its rows from the bottom up.
                 const int x0 = (t % columns) * tile_w, y0 = (rows - 1 - t / columns) * tile_h;
                 for (int y = 0; y < tile_h; y++) {
                     for (int x = 0; x < tile_w; x++) {
                         const size_t from = (TILE - BASE + 2 * (y * tile_w + x)) ^ 2;
-                        picture[(size_t)(y0 + y) * TITLE_W + x0 + x] = (uint16_t)(memory[from] | memory[from + 1] << 8);
+                        picture[(size_t)(y0 + y) * PICTURE_W + x0 + x] = (uint16_t)(memory[from] | memory[from + 1] << 8);
                     }
                 }
             }
-        });
-        if (!ran) {
-            std::fprintf(stderr, "[logos] MP2's title picture: MP2 is not there to decode it\n");
+        };
+        if (&game == &MP3_PICTURES) {
+            decode();
+        } else if (!combined_with_mp2_tables(decode)) {
+            std::fprintf(stderr, "[logos] %s's picture %u: %s is not there to decode it\n", game.name, index, game.name);
             return {};
         }
         return picture;
+    }
+
+    // MP2's title picture.
+    constexpr int TITLE_W = PICTURE_W, TITLE_H = PICTURE_H;
+    std::vector<uint16_t> mp2_title_picture(const Reader& read) {
+        return background_picture(read, MP2_PICTURES, 0x3E);
     }
 
     void dump(const Image& image, const char* name);
@@ -1280,4 +1301,11 @@ extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) 
     for (uint32_t i = 0; (uint32_t)dst != 0 && i < size; i++) {
         MEM_B(i, dst) = (int8_t)file[i];
     }
+}
+
+// For src/combined.cpp's scene_backdrop: MP2's or MP3's (game) background `index`, 320x240 RGBA5551 in rows from the top;
+// empty if it is of another size or can't be read. On MP3's game thread, while MP3 runs.
+std::vector<uint16_t> combined_background_picture(combined_roms::Game game, uint32_t index) {
+    return game == combined_roms::MP2 ? background_picture(guest_rom(game), MP2_PICTURES, index) :
+        background_picture(running_rom(), MP3_PICTURES, index);
 }

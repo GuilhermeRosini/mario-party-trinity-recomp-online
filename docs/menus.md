@@ -220,7 +220,9 @@ model, MP3's file 0x14/4, a 64x64 4-bit texture with 16 colours (its FORM's PAL1
 reads its palette; the first call after finds the loader's RGBA16 copy of it in RDRAM by its colours, and each page
 turned writes it with the blues and purples (hue 200 to 300, not grey) turned to the game's hue, their saturation
 and value kept. A copy is written only while it still holds what was written last, so a screen gone is never written
-to. Leaving board select, a board picked or B, turns it back to MP3's: the setup's other steps are MP3's own.
+to. A board picked keeps its game's colour through the setup's steps after it (decision 85); the steps before
+board select have MP3's, so B out of it turns it back, and so does the setup's first step (`func_801077E0_msetup`), where
+"Reselect the settings?" starts over.
 
 ## Party setup: MP1's options and the Bowser Bomb
 
@@ -233,7 +235,7 @@ village's item room; here they stay rows in MP3's choice window, so the setup re
 party's `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `src/boards.cpp`'s `mp1_options`) and played as
 docs/boards.md's "MP1's party options" says.
 
-One more is the same on every board, last in the list: Bowser Bomb, on by default (decision 85). Off, the party's
+One more is the same on every board, last in the list: Bowser Bomb, on by default (decision 87). Off, the party's
 Item minigames and Bowser Land's Item Shop hand out no Bomb (docs/boards.md's "The Bowser Bomb off").
 
 MP3's Mini-Game option (all of them, or its easier set, flag 0x20) holds for the guests' minigames too: `mp3-patches/roulette.c`

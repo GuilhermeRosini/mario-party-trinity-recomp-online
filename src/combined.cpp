@@ -221,6 +221,7 @@ namespace {
         constexpr int GAME_PRIZE = 0x28, COIN_PRIZE = 0x2A; // s16: the Minigame Star's coins, the Coin Star's most held
         constexpr int HAPPENING_PRIZE = 0x2C;            // s8: the Happening Star's count of ? spaces landed on
         constexpr gpr PLAY_MODE = addr(0x800CD058);      // GwSystem's, bit 1: Duel mode (its own duels, 0x73)
+        constexpr gpr BOARD_INDEX = addr(0x800CD059);    // s8, GwSystem's current_board_index: 0 Chilly Waters to 5 Waluigi's Island
         constexpr gpr CURRENT_PLAYER = addr(0x800CD067); // s8, GwSystem's: whose turn it is
         constexpr gpr MINIGAME_INDEX = addr(0x800CD068); // GwSystem's, the minigame's overlay (1 to 0x46)
         constexpr gpr HIDE_EXPLANATIONS = addr(0x800CD06B); // s8, GwSystem's show_minigame_explanations: 1 hides them
@@ -10331,6 +10332,53 @@ extern "C" void combined_battle_space(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = (gpr)(int32_t)(n >= 0 && n < 4 ? scene_battles[n] : -1);
 }
 
+// The picture behind the Event Block's scenes on MP2's and MP3's boards, where MP1 has none (combined_mp1_scene): one of
+// the board's own game's, 320x240 RGBA5551, which mp1-patches/backdrop.c puts in place of MP1's, tile by tile. MP1's have
+// one camera, and these are drawn from as good as the same one: 20 degrees across, 6 down. Empty for MP1's own.
+constexpr int BACKDROP_W = 320, BACKDROP_H = 240;
+static std::vector<uint16_t> scene_backdrop;
+std::vector<uint16_t> combined_background_picture(combined_roms::Game game, uint32_t index); // src/logos.cpp's
+
+static void load_scene_backdrop(uint8_t* rdram) {
+    static const uint8_t mp2_pictures[] = { 4, 12, 18, 26, 32, 39 }; // by board, MP2's numbers (combined_boards_mp2_board)
+    static const uint8_t mp3_pictures[] = { 4, 7, 10, 13, 16, 19 };  // and MP3's
+    const int mp2_board = combined_boards_mp2_board(rdram);
+    const int mp3_board = (int)MEM_B(0, mp3::BOARD_INDEX);
+    const char* test = std::getenv("COMBINED_BACKDROPS"); // a test's: others of that game's, one after another ("4,7,10")
+    int picture = mp2_board >= 0 ? mp2_pictures[mp2_board] : mp3_board >= 0 && mp3_board < 6 ? mp3_pictures[mp3_board] : -1;
+    if (test != nullptr) {
+        static const char* next = nullptr;
+        next = next == nullptr || *next == 0 ? test : next;
+        char* end = nullptr;
+        picture = (int)std::strtol(next, &end, 10);
+        next = *end != 0 ? end + 1 : ""; // past the comma, or whatever parts them
+    }
+    if (picture >= 0) {
+        scene_backdrop = combined_background_picture(mp2_board >= 0 ? combined_roms::MP2 : combined_roms::MP3, picture);
+    }
+    fprintf(stderr, "[combined] %.3f s: the scene's picture: %s\n", seconds(), scene_backdrop.empty() ? "MP1's own" :
+        ((mp2_board >= 0 ? "MP2's " : "MP3's ") + std::to_string(picture)).c_str());
+}
+
+// combined_backdrop_tile(tile, out): the pixels of that tile of it at out, MP1's 64x48 ones from 1, in rows from the
+// bottom up; 0, and nothing there, if the scene's picture is MP1's own.
+extern "C" void combined_backdrop_tile(uint8_t* rdram, recomp_context* ctx) {
+    constexpr int W = 64, H = 48, COLUMNS = BACKDROP_W / W, ROWS = BACKDROP_H / H;
+    const int tile = (int)(int32_t)ctx->r4 - 1;
+    const gpr out = ctx->r5;
+    ctx->r2 = 0;
+    if (scene_backdrop.empty() || tile < 0 || tile >= COLUMNS * ROWS) {
+        return;
+    }
+    const uint16_t* from = &scene_backdrop[(size_t)(ROWS - 1 - tile / COLUMNS) * H * BACKDROP_W + (tile % COLUMNS) * W];
+    for (int y = 0; y < H; y++) {
+        for (int x = 0; x < W; x++) {
+            MEM_H(2 * (y * W + x), out) = (int16_t)from[y * BACKDROP_W + x];
+        }
+    }
+    ctx->r2 = 1;
+}
+
 // combined_item_used(character, item): MP1's scene used that player's item; the ones after it move up. MP3's player loses
 // it as the scene ends (play_guest_scene).
 extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
@@ -10383,9 +10431,10 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     const int32_t overlay = (int32_t)ctx->r4;
     int board = combined_boards_mp1_board(rdram);
     // The Event Block's three, which are no board's own, are played from MP2's and MP3's boards too, where the party has
-    // the block: as on MP1's first board, DK's Jungle Adventure.
+    // the block: as on MP1's first board, DK's Jungle Adventure, but for the picture behind them (scene_backdrop).
     if (board < 0 && (overlay == mp1::KOOPA || overlay == mp1::BOO || overlay == mp1::BOWSER)) {
         board = 0;
+        load_scene_backdrop(rdram);
     }
     const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
@@ -10414,6 +10463,7 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     if (play_guest_scene(rdram, scene, (gpr)(int32_t)ctx->r6, name)) {
         ctx->r2 = (gpr)(0x100 | minigame.outcome);
     }
+    scene_backdrop.clear();
 #else
     (void)rdram;
 #endif

@@ -439,7 +439,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   The rows keep the last party's until the program closes, MP1 boards' apart from the others'; an online match starts
   from the first ones on every PC (`combined_boards_match_starts`), so the players' boards are the same.
 - **The Bowser Bomb off.** The setup's last row, on every board of the three games, turns the Bomb off for the party
-  (decision 85), on until the player turns it off. Off, nothing hands one out: `combined_boards_item_mask` has it among
+  (decision 87), on until the player turns it off. Off, nothing hands one out: `combined_boards_item_mask` has it among
   the items MP2's Item minigames leave out, on MP3's own boards too, and Bowser Land's Item Shop rolls again. The party
   keeps it as `NO_BOMB` in byte 17 (State a board keeps, below). The Appearing Act's Bowser is that space's own, not a
   Bomb, and walks either way. Story Mode and the Duel maps have no such row, and neither has a party without MP2's ROM,
@@ -764,6 +764,14 @@ minigame left the player, which the board, back, pays where it gives an Item min
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
+- **The picture behind the Event Block's scenes on MP2's and MP3's boards** (`scene_backdrop` in `src/combined.cpp`,
+  `mp1-patches/backdrop.c`; #547). MP1 has a picture for each of its own boards only, so those scenes play as on DK's
+  Jungle Adventure (where their characters stand is by board too), but each 64x48 tile MP1's `func_8004A394` would
+  decompress takes the pixels of a picture of the board's own game's instead, the one behind its results (MP2's
+  backgrounds 4, 12, 18, 26, 32 and 39; MP3's 4, 7, 10, 13, 16 and 19), decoded by that game's own decoder as the
+  scene starts (`combined_background_picture`, `src/logos.cpp`), so Background Colors' Full Color finds its samples
+  too. They fit as they are: MP1's pictures have one camera (20 degrees, from 46 up and 500 away) and these are drawn
+  from as good as the same angle (20 degrees, 82 up and 820 away).
 - **MP3's status boxes in MP1's own scenes** (`mp1-patches/panels.c`, decision 60). MP1's scenes make the boxes
   themselves (`func_800543D8`, and the three that move, colour and number them), so those are patched to draw MP3's:
   its torn ticket, faces, digits and rank pictures, in the colour of the space the player last landed on, and the
@@ -1439,6 +1447,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
 | `COMBINED_MP1_OPTIONS=<names>` | The party's MP1 options, on any board, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus` and, on an MP1 board, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `shop` the item shops on, `battle` the battle spaces). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
+| `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
 | `COMBINED_MP1_BLOCK=plus` | Every turn's plain roll that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |

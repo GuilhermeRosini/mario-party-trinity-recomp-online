@@ -2404,10 +2404,24 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 // The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): MP1's six blocks on
 // and the item shops and battle spaces, which MP1 hadn't, off (0x40, 0x80) until they are changed, and kept for the
 // next party.
-static int mp1_chosen = 0x3F;
+constexpr int MP1_OPTIONS_FIRST = 0x3F;
+static int mp1_chosen = MP1_OPTIONS_FIRST;
 constexpr int MP1_OPTION_BITS = 0xFF;
 
 static mp_rewind::Keep keep(chosen, mp1_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
+
+// An online match starts (src/combined.cpp's combined_use_own_files, on every PC before its first frame): the board and
+// the options are as in a program just started. A match can start in one that has played a party already, and what that
+// party left differs from PC to PC: the rows would show, and a press on one turn, another option on each, and the
+// players' boards would not be the same. Within the match everyone's presses set them alike.
+void combined_boards_match_starts() {
+    if (!forced) chosen = 0;
+    if (mp1_chosen != MP1_OPTIONS_FIRST) {
+        fprintf(stderr, "[combined] boards: a match starts: MP1's options 0x%X back to 0x%X\n", mp1_chosen,
+            MP1_OPTIONS_FIRST);
+    }
+    mp1_chosen = MP1_OPTIONS_FIRST;
+}
 
 // combined_mp1_options(set): the MP1 party options party setup shows, set to set first where set is 0 or more; -1,
 // and nothing set, where the board picked is not an MP1 board.

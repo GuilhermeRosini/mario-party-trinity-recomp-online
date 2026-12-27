@@ -48,8 +48,8 @@ void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 void* HuMemMemoryAllocPerm(u32 size);
 void HuPrcVSleep(void);
-void func_80054218_main(Gfx** list, s32 matrices, s32 camera); // draws the sprites
-extern s16 D_800D0468_main; // the model that draws them
+void func_80054658_main(Gfx** list, s32 matrices, s32 camera); // draws the sprites without 0x4000
+extern s16 D_800D10F2_main; // the model that draws them
 s16 func_80055810_main(void*);
 void func_80032FC0_main(s16 anim, s32 arg1, s32 arg2);
 void func_80033430_main(s16);
@@ -670,11 +670,11 @@ static void box_place(s32 step) {
     }
 }
 
-// The game's sprites (the model whose list they are) drawn with no in-between frames.
+// The sprites without 0x4000 (the box and all on it), drawn with no in-between frames.
 static void sprites_unsmoothed(Gfx** list, s32 matrices, s32 camera) {
     gEXEnable((*list)++);
     gEXMatrixGroupNoInterpolate((*list)++, G_EX_PUSH, G_MTX_MODELVIEW, G_EX_EDIT_NONE);
-    func_80054218_main(list, matrices, camera);
+    func_80054658_main(list, matrices, camera);
     gEXPopMatrixGroup((*list)++, G_MTX_MODELVIEW);
 }
 
@@ -684,14 +684,14 @@ static void sprites_unsmoothed(Gfx** list, s32 matrices, s32 camera) {
 static void box_move(s32 from, s32 to) {
     s32 step;
 
-    HmfModelData[D_800D0468_main].unk70 = sprites_unsmoothed;
+    HmfModelData[D_800D10F2_main].unk70 = sprites_unsmoothed;
     for (step = from; step != to; step += from < to ? 1 : -1) {
         box_place(step);
         HuPrcVSleep();
     }
     box_place(to);
     HuPrcVSleep();
-    HmfModelData[D_800D0468_main].unk70 = func_80054218_main;
+    HmfModelData[D_800D10F2_main].unk70 = func_80054658_main;
 }
 
 static void caption_show(s32 shown) {

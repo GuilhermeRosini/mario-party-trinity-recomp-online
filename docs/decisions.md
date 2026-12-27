@@ -112,7 +112,7 @@ group.
 51. At a party's end on a guest board, MP3's Results screen shows that board's own picture at its top left, where MP3 put its own board's (Chilly Waters' for every guest board): the guest's board-select thumbnail, in a frame in its game's colour (MP1's orange, MP2's green), drawn by `combined_results_picture`. MP3's boards keep MP3's own.
 
 80. MP1's Event, Speed, Slow, Warp, Plus and Minus Blocks can be had on MP2's and MP3's boards too (#503): the same rows at the party's setup (37), all off until they are turned on, since the boards' own games haven't them, and kept apart from the choice for MP1's boards, which stays all on. The item shops' and battle spaces' rows (25, 37) stay MP1's boards' alone, as the others have their own. There they do what they do on an MP1 board, at the same chances, the Event Block beside the board's own hidden blocks (36), its three MP1's own scenes. A plain die stays the board's own. (`docs/boards.md`, MP1's party options)
-81. A board picked at board select keeps its game's backdrop colour (45) for the rest of the party's setup (#541): orange for MP1's, green for MP2's, MP3's own blue for its boards. B back out of board select returns to MP3's.
+81. A board picked at board select keeps its game's backdrop colour (45) for the rest of the party's setup (#541): orange for MP1's, green for MP2's, MP3's own blue for its boards. B back out of board select returns to MP3's, and so does starting the setup over at its end ("Reselect the settings?").
 
 ## Open questions
 

@@ -220,8 +220,9 @@ model, MP3's file 0x14/4, a 64x64 4-bit texture with 16 colours (its FORM's PAL1
 reads its palette; the first call after finds the loader's RGBA16 copy of it in RDRAM by its colours, and each page
 turned writes it with the blues and purples (hue 200 to 300, not grey) turned to the game's hue, their saturation
 and value kept. A copy is written only while it still holds what was written last, so a screen gone is never written
-to. A board picked keeps its game's colour through the setup's steps after it (decision 81); B turns it back to MP3's, as
-the steps before board select have it.
+to. A board picked keeps its game's colour through the setup's steps after it (decision 81); the steps before
+board select have MP3's, so B out of it turns it back, and so does the setup's first step (`func_801077E0_msetup`), where
+"Reselect the settings?" starts over.
 
 ## Party setup: MP1's options
 

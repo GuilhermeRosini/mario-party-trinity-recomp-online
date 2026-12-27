@@ -45,6 +45,8 @@ extern s32 D_80119E94_msetup[];
 extern s32 D_80119EAC_msetup[];
 extern s32 D_80119EC4_msetup[];
 extern s32 D_80119EE0_msetup[];
+extern s16 D_8011A882_msetup; // the setup's mode: its step sets it and waits for 0
+extern s16 D_8011A886_msetup; // the mode's answer: negative B
 extern s16 D_8011A938_msetup;
 extern s16 D_8011A948_msetup;
 extern u8 D_8011AA45_msetup;
@@ -163,6 +165,17 @@ static s16 picture_make(s32 game, s32 slot, s32* mainFSArray, s32 mp3_slot, s32*
     sprite = func_80055810_main(data);
     DataCloseTemp(data);
     return sprite;
+}
+
+// The party's setup's first step (its mode 1), as MP3's, in MP3's colour: "Reselect the settings?" comes back here from
+// the end, where the tunnel still has the picked board's. The next step's index, negative on B.
+RECOMP_PATCH s16 func_801077E0_msetup(s16 step) {
+    combined_menu_colour(GAME_MP3, NULL);
+    D_8011A882_msetup = 1;
+    do {
+        HuPrcVSleep();
+    } while (D_8011A882_msetup != 0);
+    return D_8011A886_msetup >= 0 ? step + 1 : step - 1;
 }
 
 RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {

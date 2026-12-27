@@ -220,6 +220,7 @@ static void windows_end(s16* windows, s32 count) {
 #define MSG_HIDDEN 0x4500  // a minigame not come up yet: its name and record as question marks
 #define TAB 12             // a window's tab stops (0x0E), each this far
 #define VALUE_END 194      // where MP3's times end
+#define VALUE_W 56         // room for the bank's largest number, 99999
 
 // MP3's records in its sheet's order, the tables func_80107F50_option has: each one's number in the save, its minigame
 // (counted from 1, 0 and -1 the two flags below), and its line, 0x4501 on.
@@ -323,32 +324,30 @@ static s32 text_width(const char* text) {
     return width;
 }
 
-// A line's name and, over the tab stops, its value, ending where MP3's times do.
-static void line_write(char* at, const char* name, const char* value) {
-    s32 tabs = (VALUE_END - text_width(value)) / TAB - text_width(name) / TAB;
-
-    while (*name != 0) {
-        *at++ = *name++;
-    }
-    do {
-        *at++ = 0x0E;
-    } while (--tabs > 0);
-    while (*value != 0) {
-        *at++ = *value++;
-    }
-    *at = 0;
-}
-
-// A guest's line: its minigame's name and its record.
+// A guest's line: its minigame's name and, over the tab stops, its record, ending where MP3's times do.
 static void guest_line_set(s16 window, s32 game, s32 id, char* text) {
     char record[32];
+    const char* from = guest_name(game, id);
+    char* at = text;
+    s32 tabs;
 
     func_8005FFA8_main(window);
     if (combined_room_unlocked(game, id) <= 0 || !combined_room_record(game, id, record)) {
         func_8005B43C_main(window, MSG_HIDDEN, -1, -1);
         return;
     }
-    line_write(text, guest_name(game, id), record);
+    tabs = (VALUE_END - text_width(record)) / TAB - text_width(from) / TAB;
+    while (*from != 0) {
+        *at++ = *from++;
+    }
+    do {
+        *at++ = 0x0E;
+    } while (--tabs > 0);
+    from = record;
+    while (*from != 0) {
+        *at++ = *from++;
+    }
+    *at = 0;
     func_8005B43C_main(window, (s32)(u32)text, -1, -1);
 }
 
@@ -485,38 +484,46 @@ static s32 board_read(s32 game, s32 board, u8* counts) {
     return (s32)(u32)board_name;
 }
 
-// The coin bank's page: its lines, made and shown one by one as a board's are. The last is MP3's "Back" in its place.
+// The coin bank's page: its lines, made and shown one by one as a board's are, MP3's "Back" last in its own place. Its
+// two numbers have windows of their own, as the tab stops are too far apart to end both at one place.
 #define BANK_LINES 7
+#define BANK_WINDOWS (BANK_LINES + 2)
 static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
     static const s16 tops[BANK_LINES - 1] = { 0, 20, 34, 60, 74, 88 };
     static const char* const words[BANK_LINES - 1] = {
-        "\x0B\x05" "Coin Bank\x08", NULL, NULL,
+        "\x0B\x05" "Coin Bank\x08", "\x0B" "Coins in the bank", "\x0B" "Stars brought home",
         "\x0B" "Every party\\s coins go in here\x82", "\x0B" "with 50 more for each Star\x85",
         "\x0B" "Spend them in the Mini=Game Room\x85",
     };
-    char value[16];
+    const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };
+    s32 count = 0;
     s32 i, top;
 
-    sprintf(value, "%d", (int)combined_bank_coins());
-    line_write(line_text[1], "\x0B" "Coins in the bank", value);
-    sprintf(value, "%d", (int)combined_bank_stars());
-    line_write(line_text[2], "\x0B" "Stars brought home", value);
     for (i = 0; i < BANK_LINES; i++) {
         top = i < BANK_LINES - 1 ? tops[i] : (s32)BOARD_LAYOUT[BOARD_LINES - 1][1];
-        windows[i] = func_80061188_main(-1, x + TEXT_X, y + TEXT_Y + top, TEXT_W, TEXT_H, 0);
-        func_8005BEE0_main(windows[i], 0);
-        func_8005B43C_main(windows[i], i == BANK_LINES - 1 ? MSG_BACK
-                                       : (s32)(u32)(words[i] != NULL ? words[i] : line_text[i]), -1, -1);
-        func_8005FFA8_main(windows[i]);
+        windows[count] = func_80061188_main(-1, x + TEXT_X, y + TEXT_Y + top, TEXT_W, TEXT_H, 0);
+        func_8005BEE0_main(windows[count], 0);
+        func_8005B43C_main(windows[count], i < BANK_LINES - 1 ? (s32)(u32)words[i] : MSG_BACK, -1, -1);
+        func_8005FFA8_main(windows[count++]);
+        if (i == 1 || i == 2) {
+            char* text = line_text[i];
+
+            sprintf(text, "\x0B%d", (int)values[i - 1]);
+            windows[count] = func_80061188_main(-1, x + TEXT_X + VALUE_END - text_width(text + 1), y + TEXT_Y + top,
+                VALUE_W, TEXT_H, 0);
+            func_8005BEE0_main(windows[count], 0);
+            func_8005B43C_main(windows[count], (s32)(u32)text, -1, -1);
+            func_8005FFA8_main(windows[count++]);
+        }
         flash_at(flash, x, y + TEXT_Y + top + 9);
     }
     func_8005FE90_main(flash);
-    return BANK_LINES;
+    return count;
 }
 
 RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     static const s32 messages[BOARD_LINES] = { MSG_TITLE, 0, MSG_PLAYED, MSG_WON, MSG_TURN, MSG_BACK };
-    s16 windows[BANK_LINES]; // the page with the most
+    s16 windows[BANK_WINDOWS]; // the page with the most
     s16 faces[CHARACTERS];
     s16 digits[CHARACTERS][2];
     s8 at_board[GAME_MP3 + 1];

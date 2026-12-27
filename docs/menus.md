@@ -174,6 +174,10 @@ has come up in a party.
   player's ROM, spaced as MP3's are (its own six names come out of it pixel for pixel; the J, in none of them, is the U
   without its left stroke). MP1's names but Eternal Star's are wider than the panel and take two lines, the turns
   moved down 3. A party saved before the byte was kept still says Chilly Waters. A suspended duel is MP3's own.
+- **The hub's two saved games.** With a party and a duel both suspended, the Party Mode hub's cannon asks which to go
+  on with and shows each in a panel, the party's with its board's name chosen the same way. All of it is
+  `func_8010CC38_modesel`: `mp3-patches/hub_saved_games.c` unpacks the party before the panels are made (making them
+  leaves the duel in GwSystem) and puts a guest board's name in the panel, by file select's own functions.
 - **Testing.** A frame-dump plan: OR in MP3's unlocks (`0x800CC0DC 0x0000FFFF`, `0x800CC0E0 0xFFFFFFFF`,
   `0x800CC0E4 0xFFFFFF00`), into the room from the hub (w, A, a, A), then wait for omovl 0x69 and press A about 15
   times at 1.2-1.5 s: Toad's welcome, "Free-Play Information", the shelves (glove on the Duel shelf), the shelf's

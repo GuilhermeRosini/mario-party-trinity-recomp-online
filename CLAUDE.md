@@ -22,17 +22,18 @@ program built from the three games' own recomps (README).
 
 Every release is a GitHub release, not a prerelease, and there is no web page to publish.
 
-- A change the program runs (its code, a patch, a pin) adds what the player gets to `releases/next.md`, a line under
-  the others (the first change after a release makes the file). A change it doesn't run (docs, a tool) adds none and
-  releases nothing.
+- A change the program runs (its code, a patch, a pin) adds what the player gets as a file of its own,
+  `releases/next/<short name of the change>.md`, holding its line of the notes (`- **What changed.** ...`), so two
+  changes never write to the same file. A change it doesn't run (docs, a tool) adds none and releases nothing.
 - While other work on the game is under way, a change lands and cuts no release: one release carries them all, cut
   when that work is done. A change landing alone is released by its own work, its PR being the release.
 - A release first moves `lib/mario-party-recomp`, `lib/mario-party-2-recomp` and `lib/mario-party-3-recomp` to each
   game's newest release (its latest `v<version>` tag), so the fixes the three games shipped since come with it, each
-  one's line in `releases/next.md` saying what the player gets from it. Whoever cuts the release does it, a batch's
+  with a file in `releases/next/` saying what the player gets from it. Whoever cuts the release does it, a batch's
   release as much as one change's.
-- A release bumps `COMBINED_VERSION` in `cmake/inject.cmake` and moves `releases/next.md` to `releases/v<version>.md`:
-  what the player gets, in the last release's shape. From that commit on main, with the three ROMs in place:
+- A release bumps `COMBINED_VERSION` in `cmake/inject.cmake` and moves the lines in `releases/next/` to
+  `releases/v<version>.md` (`tools/release.sh notes`), which then takes the last release's shape around them. From
+  that commit on main, with the three ROMs in place:
   `tools/release.sh windows` and `tools/release.sh linux` (each in its build image), a frame dump of the Linux build
   looked at, `tools/release.sh boot windows` (the zip booted as a player starts it, playing its play plan; the
   script's header), then `tools/release.sh publish`, which makes the release `v<version>` with both archives, and

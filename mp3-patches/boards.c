@@ -626,6 +626,39 @@ static s32 guest_moving(s32 index) {
     return 0;
 }
 
+// MP1's motions, every track of them played: MP3 (8002DFF8, as MP2) passes over a track whose half-word at 4, the file's
+// own, is negative, and MP1 (its 800350AC) never looks at it. Two of MP1's models have it so, in all their tracks: Peach's
+// Piranha Plant (0xA00A6), which stood frozen, and the Warp Block (0xA0001), which kept one size, their motions running
+// all the while (#496).
+typedef struct MotionTrack {
+    /* 0x00 */ char unk00[4];
+    /* 0x04 */ s16 off;
+} MotionTrack;
+
+typedef struct Motion {
+    /* 0x00 */ u8 trackCount;
+    /* 0x01 */ char unk01[7];
+    /* 0x08 */ MotionTrack** tracks;
+    /* 0x0C */ char unk0C[0xC];
+} Motion; // MP3's D_800CCF58_main_Struct, 0x18
+extern D_800CCF58_main_Struct* D_800CCF58_main;
+
+static void mp1_motion_whole(s16 model) {
+    u8 motion = HmfModelData[model].unk02;
+    Motion* m;
+    s32 i;
+
+    if (motion == 0xFF) { // the model has none
+        return;
+    }
+    m = &((Motion*)D_800CCF58_main)[motion];
+    for (i = 0; i < m->trackCount; i++) {
+        if (m->tracks[i]->off < 0) {
+            m->tracks[i]->off = 0;
+        }
+    }
+}
+
 // The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow; its own motion
 // playing if its game plays it (guest_moving). guest_model_as: the model of data number `data` (the guest's), made as
 // index's is (its scale, its motion); 0 index's own.
@@ -635,6 +668,9 @@ static Object* guest_model_as(s32 index, u32 data) {
 
     dmaRead(guest.models + index * 16, (u8*)e, 16);
     o = MBModelFileCreate(GUEST_DATA | (data != 0 ? data : e[0]), -1, *(f32*)&e[2], 0.0f, NULL);
+    if (o != NULL && guest.game == GAME_MP1) {
+        mp1_motion_whole(o->omObj1->model[0]);
+    }
     if (o != NULL && guest_moving(index)) {
         MBModelTempAllocFree(o);
     }
@@ -4974,6 +5010,7 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
         return 0;
     }
     entry->unk_16 = Hu3DModelCreate(data, 0x6A9);
+    mp1_motion_whole(entry->unk_16);
     func_8001C8A8_main(entry->unk_16, 1);
     Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
     func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);
@@ -6736,6 +6773,9 @@ static const s8 peach_plant_lean[PEACH_SPOTS] = { 15, 6, 10, 15, 10, 13, -10, -1
 static const u8 peach_plant_model[8] = { 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x21, 0x1F };
 
 static Object* peach_flower[PEACH_SPOTS];
+// The frame each spot's flower starts its rocking at, MP1's (its table at 0x800F7AE4, which func_800F6FBC gives its
+// 80025CA8, MP3's func_8001C6A8_main), so the plants of a board don't rock in step.
+static const u8 peach_flower_start[PEACH_SPOTS] = { 0, 60, 100, 20, 40, 10, 50, 110, 30, 50, 20, 70, 90, 10 };
 static Object* peach_plant[PEACH_SPOTS];
 static Object* peach_goomba;
 
@@ -6776,6 +6816,7 @@ static void peach_spot_show(s32 spot) {
     chr = GwPlayer[owner].chr & 7;
     if (peach_flower[spot] == NULL && (o = dk_model(0x23, 0.8f)) != NULL) {
         HuVecCopy3F(&o->coords, pot);
+        func_8001C6A8_main(o->omObj1->model[0], peach_flower_start[spot]);
         peach_flower[spot] = o;
     }
     if (peach_plant[spot] == NULL

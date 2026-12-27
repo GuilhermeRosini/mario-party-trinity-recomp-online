@@ -502,6 +502,9 @@ namespace {
             { 'I', 0.3f, { { { 0.08f, 0.0f }, { 0.08f, 1.0f } } } },
             { 'L', 0.56f, { { { 0.04f, 0.0f }, { 0.04f, 1.0f }, { 0.52f, 1.0f } } } },
             { 'N', 0.62f, { { { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.56f, 1.0f }, { 0.56f, 0.0f } } } },
+            { 'O', 0.7f, { { { 0.18f, 0.0f }, { 0.44f, 0.0f }, { 0.6f, 0.16f }, { 0.6f, 0.84f }, { 0.44f, 1.0f },
+                             { 0.18f, 1.0f }, { 0.02f, 0.84f }, { 0.02f, 0.16f }, { 0.18f, 0.0f } } } },
+            { 'F', 0.54f, { { { 0.54f, 0.0f }, { 0.04f, 0.0f }, { 0.04f, 1.0f } }, { { 0.04f, 0.48f }, { 0.46f, 0.48f } } } },
             { 'Y', 0.64f, { { { 0.0f, 0.0f }, { 0.3f, 0.5f }, { 0.6f, 0.0f } }, { { 0.3f, 0.5f }, { 0.3f, 1.0f } } } },
         };
         for (const Glyph& g : glyphs) {
@@ -1149,6 +1152,132 @@ extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     for (uint32_t i = 0; i < size; i++) {
+        MEM_B(i, dst) = (int8_t)file[i];
+    }
+}
+
+// Party setup's choice of minigames (mp3-patches/minigame_toggles.c): the games' buttons, the list's own, its ON and OFF
+// and its box, which is Tumble's caption box made any size.
+namespace {
+    enum { TOGGLE_BUTTON = 4, TOGGLE_PILL = 5, TOGGLE_ARROW = 6, TOGGLE_BOX = 10, TOGGLE_PLAIN = 20 };
+
+    Image toggle_button(int game, bool on, int detail) {
+        static const uint8_t lit[4] = { 255, 250, 232, 255 }, yellow[4] = { 255, 206, 40, 255 };
+        static const uint8_t grey[4] = { 122, 122, 128, 255 }, light[4] = { 196, 196, 200, 255 };
+        if (game == TOGGLE_BUTTON) {
+            return tab_box(80, 32, 7, 2, lit, yellow, detail);
+        }
+        const Image& whole = logo(game);
+        if (whole.empty()) {
+            return {};
+        }
+        Image image = tab_box(72, 27, 7, 2, on ? lit : grey, on ? yellow : light, detail);
+        const Image mark = fit(whole, 60 * detail, 20 * detail);
+        over(image, mark, (image.w - mark.w) / 2, (image.h - mark.h) / 2, on ? 1.0f : 0.8f);
+        return image;
+    }
+
+    Image toggle_pill(bool on, bool selected, int detail) {
+        static const uint8_t green[4] = { 74, 190, 74, 255 }, dark[4] = { 24, 112, 40, 255 };
+        static const uint8_t grey[4] = { 140, 140, 146, 255 }, dim[4] = { 92, 92, 98, 255 };
+        static const uint8_t white[4] = { 255, 255, 255, 255 }, pale[4] = { 222, 222, 226, 255 };
+        const float d = (float)detail, h = selected ? 16.0f : 12.0f;
+        Image image = tab_box(selected ? 36.0f : 28.0f, h, h / 3, selected ? 2.0f : 1.0f, on ? green : grey,
+                              on || selected ? dark : dim, detail);
+        const char* text = on ? "ON" : "OFF";
+        const float height = (selected ? 7.5f : 6.0f) * d, gap = 1.2f * d;
+        paint_strokes(image, text_strokes(text, (image.w - text_width(text, height, gap)) / 2 + 0.2f * d,
+                                          (image.h - height) / 2, height, gap),
+                      (selected ? 0.8f : 0.65f) * d, on ? white : pale);
+        return image;
+    }
+
+    // The list's arrow to the game before or the next: a triangle, orange with a yellow middle.
+    Image toggle_arrow(bool right, int detail) {
+        static const uint8_t rim[4] = { 206, 92, 20, 255 }, orange[4] = { 255, 150, 32, 255 };
+        static const uint8_t yellow[4] = { 255, 222, 74, 255 };
+        const float d = (float)detail, middle = 8 * d, slope = 0.85f; // half its height over its length
+        Image image{ 12 * detail, 16 * detail, std::vector<uint8_t>((size_t)12 * detail * 16 * detail * 4) };
+        const auto triangle = [&](float inset) {
+            return [=](float x, float y) {
+                const float along = right ? x : 12 * d - x, across = std::abs(y - middle);
+                const float side = (across - (10.5f * d - along) * slope) / std::sqrt(1 + slope * slope);
+                return std::max(1.5f * d - along, side) + inset * d;
+            };
+        };
+        paint(image, triangle(0), rim);
+        paint(image, triangle(1), orange);
+        paint(image, triangle(2.2f), yellow);
+        return image;
+    }
+
+    // One of the nine pieces the box is laid out from, 0 to 8 by rows: corners of 16x16, the sides' 4 pixels of their
+    // length and 4x4 of its middle, from the caption's own picture (MP3's file 0x87: one image, 8 bits a pixel, its body
+    // 1 to 214 across and 1 to 45 down with the tail at its right, so the right side is the left mirrored).
+    Image toggle_box(uint8_t* rdram, gpr file, int piece) {
+        constexpr int LEFT = 1, TOP = 1, BOTTOM = 45, CORNER = 16, SIDE = 4;
+        const int w = MEM_HU(0x14, file), h = MEM_HU(0x16, file);
+        const gpr pixels = file + MEM_W(8, file), palette = file + MEM_W(0xC, file);
+        if (w < 64 || w > 1024 || h <= BOTTOM || h > 256) {
+            return {};
+        }
+        const int col = piece % 3, row = piece / 3;
+        const int pw = col == 1 ? SIDE : CORNER, ph = row == 1 ? SIDE : CORNER;
+        Image image{ pw, ph, std::vector<uint8_t>((size_t)pw * ph * 4) };
+        for (int y = 0; y < ph; y++) {
+            for (int x = 0; x < pw; x++) {
+                const int from_x = LEFT + (col == 0 ? x : col == 1 ? 64 + x : CORNER - 1 - x);
+                const int from_y = row == 0 ? TOP + y : row == 1 ? TOP + 20 + y : BOTTOM - (CORNER - 1) + y;
+                const int at = MEM_BU(from_y * w + from_x, pixels) * 2; // the palette lies at an odd address
+                const int c = MEM_BU(at, palette) << 8 | MEM_BU(at + 1, palette);
+                uint8_t* p = &image.rgba[((size_t)y * pw + x) * 4];
+                for (int i = 0; i < 3; i++) {
+                    const int five = c >> (11 - i * 5) & 31;
+                    p[i] = (uint8_t)(five << 3 | five >> 2);
+                }
+                p[3] = c & 1 ? 255 : 0;
+            }
+        }
+        return image;
+    }
+}
+
+// combined_minigames_picture(kind, dst, look, detail), a native at 0x8F000FDC (mp3-patches/minigame_toggles.c declares
+// it): one of its pictures as an MP3 sprite file, as combined_logo_tab's. kind 1 to 3 a game's button (look 1 on, 0
+// off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen), 6 the list's arrows (look 0 left, 1
+// right), 10 to 18 the box's pieces (look the caption's file, read), 20 one plain colour (look, as RGBA). Its size in
+// bytes, 0 if it can't be made; dst 0: the size alone.
+extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) {
+    const int kind = (int32_t)ctx->r4;
+    const gpr dst = ctx->r5;
+    const uint32_t look = (uint32_t)ctx->r6;
+    const int detail = std::clamp((int)(int32_t)ctx->r7, 1, 4);
+    Image image;
+    if (kind >= 1 && kind <= TOGGLE_BUTTON) {
+        image = toggle_button(kind, look & 1, detail);
+    } else if (kind == TOGGLE_PILL) {
+        image = toggle_pill(look & 1, look & 2, detail);
+    } else if (kind == TOGGLE_ARROW) {
+        image = toggle_arrow(look & 1, detail);
+    } else if (kind >= TOGGLE_BOX && kind < TOGGLE_BOX + 9) {
+        image = toggle_box(rdram, ctx->r6, kind - TOGGLE_BOX);
+    } else if (kind == TOGGLE_PLAIN) {
+        image = { 4, 4, std::vector<uint8_t>(4 * 4 * 4) };
+        for (size_t i = 0; i < image.rgba.size(); i++) {
+            image.rgba[i] = (uint8_t)(look >> (24 - i % 4 * 8));
+        }
+    }
+    if (image.empty()) {
+        ctx->r2 = 0;
+        return;
+    }
+    if (kind < TOGGLE_BOX) {
+        dump(image, ("toggle" + std::to_string(kind) + "_" + std::to_string(look)).c_str());
+    }
+    const std::vector<uint8_t> file = mainfs::sprite_file(image.w, image.h, image.rgba);
+    const uint32_t size = (uint32_t)file.size();
+    ctx->r2 = (gpr)(int32_t)size;
+    for (uint32_t i = 0; (uint32_t)dst != 0 && i < size; i++) {
         MEM_B(i, dst) = (int8_t)file[i];
     }
 }

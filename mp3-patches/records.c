@@ -536,7 +536,7 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
         { 62, "\x0B" "with 50 more for each Star\x85" },
         { 76, "\x0B" "Spend them in the Mini=Game Room\x85" },
         { 93, "\x0B!\x85\x85\x85" "Costumes" }, // 0x21, the A button
-        { 107, "\x0B\x27\x85\x85\x85" "Yoshi\\s Colours" }, // 0x27, Z
+        { 107, "\x0B\x27\x85\x85\x85" "Yoshi\\s Colors" }, // 0x27, Z
     };
     const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };
     s32 count = 0;
@@ -647,14 +647,14 @@ static s32 shop_ask(s16 list, s32 colours, s32 item, s32 price, s32 coins, s32 l
 // From `page`, a first one, until B there.
 static void shop_page(s32 page, s16 x, s16 y) {
     static const char* const titles[] = { "\x0B\x05" "Costumes\x08", "\x0B\x05" "Board Outfits\x08",
-        "\x0B\x05" "Yoshi\\s Colours\x08", "\x0B\x05" "Yoshi\\s Colours\x08" };
+        "\x0B\x05" "Yoshi\\s Colors\x08", "\x0B\x05" "Yoshi\\s Colors\x08" };
     static const char* const rows[] = {
         "\x0B" ROW("Cowboy") "\x0A" ROW("Pirate") "\x0A" ROW("Wizard") "\x0A" ROW("Space") "\x0A" ROW("Explorer") "\x0A"
             ROW("Board Outfits\x85\x85\x85"),
         "\x0B" ROW("Birthday Cake") "\x0A" ROW("Battle Canyon") "\x0A" ROW("Bowser Land") "\x0A" ROW("Chilly Waters") "\x0A"
             ROW("Creepy Cavern"),
         "\x0B" ROW("Red") "\x0A" ROW("Light Blue") "\x0A" ROW("Pink") "\x0A" ROW("Blue") "\x0A" ROW("Yellow") "\x0A"
-            ROW("More Colours\x85\x85\x85"),
+            ROW("More Colors\x85\x85\x85"),
         "\x0B" ROW("Brown") "\x0A" ROW("Orange") "\x0A" ROW("Purple") "\x0A" ROW("Black") "\x0A" ROW("White"),
     };
     const s32 colours = page >= SHOP_YOSHI;

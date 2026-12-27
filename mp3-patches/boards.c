@@ -3416,11 +3416,11 @@ static void guest_blocks_set(GuestBoard* g) {
     }
 }
 
-// The items (a bit for each) the board played can't use (mp3-patches/items.c): MP3's own boards all but the Bomb; a
+// The items (a bit for each) the board played can't use (mp3-patches/items.c): MP3's own boards all of them; a
 // guest board the Koopa Kard without a bank, the Cellular Shopper without a shop, the Skeleton Key without a gate a key
-// opens, the Lamps where its Star doesn't move, and the Bomb off MP2's boards.
+// opens, and the Lamps where its Star doesn't move. MP2's Bowser Bomb (20, mp3-patches/bowser_bomb.c) goes off on every
+// board, so none leaves it out; what hands it out is MP2's alone (its Item minigames, Bowser Land's shop).
 #define ITEM_BIT(i) (1u << (i))
-#define BOMB_ITEM 20 // mp3-patches/bowser_bomb.c's
 
 void combined_items_setup(void); // mp3-patches/items.c's
 
@@ -3430,7 +3430,7 @@ u32 combined_item_mask(void) {
     s32 i;
 
     if (g == NULL) {
-        return ITEM_BIT(BOMB_ITEM);
+        return 0;
     }
     if (g->banks == 0) {
         mask |= ITEM_BIT(ITEM_KOOPA_KARD);
@@ -3445,9 +3445,6 @@ u32 combined_item_mask(void) {
     }
     if (g->stars <= 1) {
         mask |= ITEM_BIT(ITEM_LUCKY_LAMP) | ITEM_BIT(ITEM_MAGIC_LAMP);
-    }
-    if (g->game != GAME_MP2) {
-        mask |= ITEM_BIT(BOMB_ITEM);
     }
     return mask;
 }
@@ -7223,6 +7220,7 @@ static void peach_setup(GuestBoard* g) {
 
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame
 
+#define WBC_BOWSER_AT 94 // Bowser's own cannon's space (WbcBowser)
 static const s16 wbc_cannon_at[4] = { 101, 90, 107, 103 };        // passing it fires that cannon
 static const s16 wbc_cannon_stand[4] = { 0x50, 0x3F, 0x56, 0x52 }; // its body (model 0xF, 0xE), D_800F9884
 static const s16 wbc_load[4] = { 0x4E, 0x4F, 0x4D, 0x4C };         // where a player climbs in, D_800F987C
@@ -14570,7 +14568,7 @@ static s32 space_place(s16 space, s32* link, s32* i) {
 // MP2 keeps Baby Bowser at one of Toad's places, and moves him to Toad's last one each time a Star is bought. Here,
 // the place of the Star before this one in the party's order of Stars (at the party's first Star, its last), passing
 // any that is this Star's own: its Star space, the path beside his place that Bowser walks from. -1 off an MP2 board
-// (MP1's and MP3's boards: Bowser's Chance Time instead).
+// (MP1's and MP3's boards: combined_bowser_start).
 s16 combined_baby_bowser_space(void) {
     s32 at = baby_bowser_place();
 
@@ -15024,6 +15022,208 @@ static s32 guest_barred_way(s32 link) {
             return 0;
     }
     return 0;
+}
+
+// ---- The Bowser Bomb's Bowser (mp3-patches/bowser_bomb.c) on MP1's and MP3's boards, which have no Baby Bowser: he comes
+// out at one of the board's own Bowser spaces and walks from there. MP2's boards' events know him (the fifth player);
+// these boards' don't, so where a space's own event sends a player on, he is given his way here, with no word, toll,
+// choice or picture of the event's, and nothing on the board changed by him.
+
+// The space he comes out at: one of the board's Bowser spaces at random, one with nobody on it if there is one. A board
+// without any: the first space of its first path. -1 with no path at all.
+s16 combined_bowser_start(void) {
+    s16 found[2][16];
+    s32 count[2] = { 0, 0 };
+    s32 link;
+    s32 at;
+    s32 used;
+    s32 p;
+    s16 space;
+
+    for (space = 0; space < gTotalSpaces; space++) {
+        if (MBMasuGet(space)->space_type != SPACE_BOWSER || !space_place(space, &link, &at)) {
+            continue;
+        }
+        for (used = 0, p = 0; p < 4; p++) {
+            used |= MBMasuLinkMasuIdGet(GwPlayer[p].clink, GwPlayer[p].cidx) == space;
+        }
+        if (count[used] < 16) {
+            found[used][count[used]++] = space;
+        }
+    }
+    used = count[0] == 0;
+    if (count[used] != 0) {
+        return found[used][rand8() % count[used]];
+    }
+    return place_valid(0, 0) ? MBMasuLinkMasuIdGet(0, 0) : -1;
+}
+
+// MP3's own boards' spaces that hold a player up, and the way on from each for him (read from each board's event there):
+// the gates a Skeleton Key opens, where he turns back as a player without one; a toll and its way round (Creepy
+// Cavern's Whomps); a machine, a pipe or a jump that takes the player elsewhere (WAY_SENT); Waluigi's Island's
+// detonators, which never blow up under him, and its arrow, taken at random; and three Star spaces a path ends or begins
+// at, whose event only goes on after offering the Star. from is the space he came from, -1 any other. Two rows alike:
+// one at random.
+#define WAY_ON 1   // on to that place
+#define WAY_BACK 2 // on to it, walking back along its path
+#define WAY_KEEP 3 // on to it, walking as he was
+#define WAY_SENT 4 // put down there
+
+typedef struct {
+    u8 board; // GwSystem's current_board_index
+    u8 space;
+    s16 from;
+    s8 link;
+    s8 idx;
+    u8 how;
+} BowserWay;
+
+static const BowserWay bowser_ways[] = {
+    { 0, 94, 93, 5, 3, WAY_KEEP },   // Chilly Waters: its Star spaces
+    { 0, 77, 88, 1, 13, WAY_KEEP },
+    { 1, 125, -1, 4, 0, WAY_SENT },  // Deep Bloober Sea: the machine
+    { 1, 125, -1, 6, 0, WAY_SENT },
+    { 2, 2, 99, 9, 6, WAY_KEEP },    // Spiny Desert: its Star space
+    { 3, 112, -1, 5, 0, WAY_BACK },  // Woody Woods: its gates
+    { 3, 105, -1, 14, 1, WAY_BACK },
+    { 3, 136, -1, 3, 2, WAY_ON },
+    { 3, 107, -1, 12, 2, WAY_ON },
+    { 4, 115, -1, 7, 0, WAY_BACK },  // Creepy Cavern: its gates
+    { 4, 116, -1, 16, 7, WAY_ON },
+    { 4, 135, -1, 13, 0, WAY_BACK },
+    { 4, 136, -1, 14, 5, WAY_ON },
+    { 4, 142, 2, 4, 0, WAY_ON },     // and its Whomps
+    { 4, 142, -1, 3, 3, WAY_BACK },
+    { 4, 124, 76, 12, 0, WAY_ON },
+    { 4, 124, -1, 15, 3, WAY_BACK },
+    { 5, 131, -1, 1, 1, WAY_BACK },  // Waluigi's Island: its gates
+    { 5, 137, -1, 1, 5, WAY_ON },
+    { 5, 150, -1, 6, 14, WAY_BACK },
+    { 5, 130, -1, 6, 5, WAY_ON },
+    { 5, 132, -1, 1, 7, WAY_SENT },  // the ways back to the start
+    { 5, 134, -1, 1, 7, WAY_SENT },
+    { 5, 118, -1, 1, 7, WAY_SENT },
+    { 5, 123, 63, 19, 0, WAY_ON },   // the detonators
+    { 5, 123, 63, 20, 0, WAY_ON },
+    { 5, 123, -1, 17, 0, WAY_BACK },
+    { 5, 124, 123, 18, 0, WAY_ON },
+    { 5, 125, 123, 18, 0, WAY_ON },
+    { 5, 124, -1, 17, 1, WAY_BACK },
+    { 5, 125, -1, 17, 1, WAY_BACK },
+    { 5, 119, 1, 2, 0, WAY_ON },     // the jump: round its own path again
+    { 5, 119, -1, 2, 12, WAY_BACK },
+};
+
+static s32 bowser_way_mp3(s16 space, s16 from, s32* link, s32* idx) {
+    s32 pass;
+    s32 n;
+    s32 i;
+    s32 how = 0;
+
+    for (pass = 0; pass < 2 && how == 0; pass++) {
+        for (n = 0, i = 0; i < ARRAY_COUNT(bowser_ways); i++) {
+            const BowserWay* w = &bowser_ways[i];
+
+            if (w->board == GwSystem.current_board_index && w->space == space && w->from == (pass == 0 ? from : -1) &&
+                (++n == 1 || rand8() % n == 0)) {
+                *link = w->link;
+                *idx = w->idx;
+                how = w->how;
+            }
+        }
+    }
+    return how;
+}
+
+// Where an MP1 board's own event takes a player from this space at once: a warp's path by its layout and Bowser's back to
+// the start (Eternal Star), a cannon's plateau, on one of the spaces a shot lands on (Wario's Battle Canyon), the warp
+// pipes' path (Luigi's Engine Room), the top's way down (Mario's Rainbow Castle).
+static s32 bowser_send_mp1(s16 space, s32* link, s32* idx) {
+    s32 plateau = -1;
+    s32 n;
+    s32 i;
+
+    *idx = 0;
+    switch (guest_read) {
+        case ETERNAL_STAR:
+            if ((i = es_find(es_warp, ES_WARPS, space)) >= 0) {
+                *link = es_warp_to[i][ES_LAYOUT];
+                return 1;
+            }
+            if (space == ES_BOWSER) {
+                *link = ES_START_PATH;
+                *idx = 1;
+                return 1;
+            }
+            break;
+        case WARIO_CANYON:
+            for (i = 0; i < 4; i++) {
+                if (wbc_cannon_at[i] == space) {
+                    plateau = wbc_targets[WBC_SET][i];
+                }
+            }
+            if (space == WBC_BOWSER_AT) {
+                plateau = rand8() & 3;
+            }
+            if (plateau < 0) {
+                break;
+            }
+            *link = wbc_plateau_path[plateau];
+            for (n = 0, i = 0; i < D_80105218_shared_board[*link].chainIndicies; i++) {
+                if (wbc_landing(plateau, i) && rand8() % ++n == 0) {
+                    *idx = i;
+                }
+            }
+            return 1;
+        case LUIGI_ENGINE:
+            for (i = 0; i < LUIGI_PIPE_COUNT; i++) {
+                if (luigi_pipe_at[i] == space) {
+                    *link = LUIGI_PIPE_PATH;
+                    return 1;
+                }
+            }
+            break;
+        case MARIO_CASTLE:
+            if (space == MRC_TOP) {
+                *link = MRC_DOWN_PATH;
+                return 1;
+            }
+            break;
+    }
+    return 0;
+}
+
+// His way on from a space he walks on from, having come from another (-1 none): 0 none of its own (on along the path, or
+// at its end by the space's event), else a WAY_, to that place. On an MP1 board a fork of its own (a Whomp's, a Thwomp's,
+// a roulette's) is one of its ways at random, never one only paying or a key opens while there is another.
+s32 combined_bowser_way(s16 space, s16 from, s32* link, s32* idx) {
+    GuestPlace ways[FORK_WAYS];
+    s32 open;
+    s32 n;
+    s32 k;
+    s32 i;
+    s32 how = 0;
+
+    if (guest_board() == NULL) {
+        how = bowser_way_mp3(space, from, link, idx);
+    } else if (guest_mp1_board()) {
+        if (bowser_send_mp1(space, link, idx)) {
+            how = WAY_SENT;
+        } else if ((n = guest_fork_ways(space, ways)) > 0) {
+            for (open = 0, i = 0; i < n; i++) {
+                open += !guest_barred_way(ways[i].link);
+            }
+            k = rand8() % (open != 0 ? open : n);
+            for (i = 0; i < n; i++) {
+                if ((open == 0 || !guest_barred_way(ways[i].link)) && k-- == 0) {
+                    *link = ways[i].link;
+                    *idx = ways[i].idx;
+                    how = WAY_ON;
+                }
+            }
+        }
+    }
+    return how != 0 && place_valid(*link, *idx) ? how : 0;
 }
 
 // A path that ends with no way on: no event at its last space, no board's own fork there. The game walks such a path

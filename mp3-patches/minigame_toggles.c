@@ -1,8 +1,8 @@
 // The combined program's: which minigames a party draws from, at MP3's party setup (its msetup overlay, 0x78). Its
 // Mini-Game option is a star with ALL (Normal Play) on one side and EASY on the other; Normal Play has a button for
 // each game beside it here, which leaves that game's minigames out, and Easy Play one that opens a list of every
-// minigame to draw from, a page for each game. Up and Down go from the star to the buttons, A presses one, Left, Right or B go back to the
-// star. The list grows out of Tumble's caption and shrinks back into it.
+// minigame to draw from, a page for each game. Up and Down go from the star to the buttons, A presses one, Left, Right or
+// B go back to the star. The list grows out of Tumble's caption and shrinks back into it.
 //
 // Each choice is its own option's: a Normal party draws from the games left on, an Easy one from the list's, which is
 // the easy set until it is changed. src/minigame_toggles.cpp keeps them, and mp3-patches/roulette.c asks

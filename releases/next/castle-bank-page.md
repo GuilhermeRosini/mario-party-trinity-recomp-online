@@ -1,1 +1,0 @@
-- **The castle's green computer shows your coin bank.** In Peach's Castle, press L or R on the party results to reach the new Bank page: the coins you have saved, and how many Stars your parties have brought home. Suggested by clintosfan ([#512](https://github.com/n64hub/mario-party-trinity-recomp/issues/512)).

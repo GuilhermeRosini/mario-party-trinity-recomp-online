@@ -114,9 +114,9 @@ namespace {
     };
 
     // The pixels of `parts`, all in one palette, in the colour `turn` (of a pixel's colour, part and number) gives each,
-    // in the `colours` entries `palette` has. An entry whose pixels all turn alike turns itself; where some do and others don't (a mouth's red and a
-    // shoe's, another character's green) both need one, and if there are too few, the two colours it shows least on
-    // become one.
+    // in the `colours` entries `palette` has. An entry whose pixels all turn alike turns itself; where some do and
+    // others don't (a mouth's red and a shoe's, another character's green) both need one, and if there are too few, the
+    // two colours it shows least on become one.
     template <typename Format, typename Turn>
     bool recolour_pixels(std::span<Pixels> parts, std::span<uint8_t> palette, int colours, Turn&& turn) {
         struct Ink { Rgb colour; int from; size_t count; int into; };
@@ -426,7 +426,8 @@ namespace {
                 }
             }
             Pixels pixels[] = { { f.subspan(start, palette - start), bits } };
-            return recolour_pixels<Rgba16>(pixels, f.subspan(palette), colours, [&](const Rgb& c, size_t, size_t i) { return his[i] ? turned(c, to, SKIN, s.reds) : c;
+            return recolour_pixels<Rgba16>(pixels, f.subspan(palette), colours, [&](const Rgb& c, size_t, size_t i) {
+                return his[i] ? turned(c, to, SKIN, s.reds) : c;
             });
         }
         return false;

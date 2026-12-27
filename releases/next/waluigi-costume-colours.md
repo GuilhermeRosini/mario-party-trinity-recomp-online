@@ -1,0 +1,1 @@
+- **Waluigi's costumes no longer look like Wario's** ([#549](https://github.com/n64hub/mario-party-trinity-recomp/issues/549)): as wizards, on Creepy Cavern and Horror Land, both wore dark violet with a gold star. Waluigi's robe and hat are now near black with a violet star. His pirate hat is violet and his cowboy hat black, where both were Wario's colours. Reported by Kevan33.

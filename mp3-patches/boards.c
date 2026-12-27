@@ -620,7 +620,8 @@ static s32 guest_moving(s32 index) {
 
 // MP1's motions, every track of them played: MP3 (8002DFF8, as MP2) passes over a track whose half-word at 4, the file's
 // own, is negative, and MP1 (its 800350AC) never looks at it. Two of MP1's models have it so, in all their tracks: Peach's
-// Piranha Plant (0xA00A6) and the Warp Block (0xA0001), which stood frozen while their motions ran (#496).
+// Piranha Plant (0xA00A6), which stood frozen, and the Warp Block (0xA0001), which kept one size, their motions running
+// all the while (#496).
 typedef struct MotionTrack {
     /* 0x00 */ char unk00[4];
     /* 0x04 */ s16 off;

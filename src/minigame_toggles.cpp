@@ -20,6 +20,7 @@
 #include "librecomp/game.hpp"
 
 #include "minigame_toggles.h"
+#include "rewind_state.h"
 
 namespace {
     constexpr int GAMES = 7; // all three
@@ -29,6 +30,8 @@ namespace {
         int games = GAMES;
         bool own_easy = false; // the list was changed: easy is it
         std::array<uint8_t, EASY> easy{};
+
+        bool operator==(const Choice&) const = default;
     };
 
     bool online = false;
@@ -114,6 +117,8 @@ namespace {
             fprintf(stderr, "[combined] the choice of minigames could not be written to %s\n", path().string().c_str());
         }
     }
+
+    KeptRecords choice_kept(kept, save); // for rewind: the choice is what the setup's screen taken back shows
 }
 
 std::string combined_minigame_toggles::own_lines() {

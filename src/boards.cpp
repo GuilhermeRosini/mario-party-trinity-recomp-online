@@ -84,6 +84,7 @@ std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint
 // Its other: their costumes for MP2's five costume boards, MP2's file system at fs: each one's first of ten (a low and a
 // high model a board, in MP2's order), 0 for none.
 std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
+void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const std::array<uint32_t, 2>& made); // the same's
 
 namespace {
     // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
@@ -1908,7 +1909,10 @@ void combined_boards_map_roms() {
     merge_sfx(rom);
     mp1_backgrounds(rom);
     if (!guests[G_MP1].rom.empty()) mp1_signs = combined_mp1_board_signs(rom, guests[G_MP1].base + guests[G_MP1].mainfs);
-    if (!guests[G_MP2].rom.empty()) mp2_costumes = combined_mp2_board_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs);
+    if (!guests[G_MP2].rom.empty()) {
+        mp2_costumes = combined_mp2_board_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs);
+        combined_mp3_party_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs, mp2_costumes);
+    }
     recomp::set_rom_contents(std::move(rom));
 
     if (const char* board = std::getenv("COMBINED_BOARD")) {

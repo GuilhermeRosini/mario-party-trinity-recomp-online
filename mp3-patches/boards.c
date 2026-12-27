@@ -507,6 +507,9 @@ void combined_menu_colour(s32 game, void* form);
 // MP3's own patch of this function (its patches/backdrops.c: a minigame's ground or sky drawn out past a wide window's
 // sides as it loads), renamed for the combined build by tools/mp3_patches.sh: MP3's other files go through it.
 u16 mp3_func_8000B108_main(s32 arg0, s32 arg1);
+// mp3-patches/story.c's: the file a Story Mode scene loads for the character playing a part there, and the model made.
+s32 combined_story_file(s32 file);
+void combined_story_model(s32 asked, s32 loaded, s32 model);
 
 RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     GuestBoard* g;
@@ -517,7 +520,11 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
         return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
     }
     if (arg0 != MENU_BACKDROP) {
-        return mp3_func_8000B108_main(arg0, arg1);
+        s32 file = combined_story_file(arg0);
+
+        model = mp3_func_8000B108_main(file, arg1);
+        combined_story_model(arg0, file, model);
+        return model;
     }
     data = DataRead(arg0);
     combined_menu_colour(0, data); // its palettes read before the loader makes them its own

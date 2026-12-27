@@ -606,6 +606,19 @@ minigame left the player, which the board, back, pays where it gives an Item min
   Peach may stand beside them. The ten are in two places: in the guest's MP2 dirs at 0xD4-0xDD, for MP2's own
   scenes of these boards (docs/characters.md), and for the board view after the files of Luigi's (3) and Peach's (7)
   dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
+- **The costumes in the party's minigames** (issue 483). MP2 dresses its players for the board alone, and so do we
+  unless Costumes in Minigames on the Graphics tab is On (Off from the start; an online match's players share the
+  host's). On, a party on one of those five boards keeps its costume in every minigame and scene it goes to, whichever
+  game's (`party_costumes` in src/combined.cpp): while the scene runs, the entries of the character's own models in its
+  dir's file table are the costume's, the high and medium ones the high costume, the low one the low. MP2's dirs are
+  changed in its ROM as a stand-in's files are (`dress_mp2`). MP3's have a file table of their own a costume, at the end
+  of MP3's image of the ROMs, which its DataDirTbl points at from the board until the party is over (`dress_mp3`;
+  `in_party` reads that from the overlay history). MP1 has no costumes of the kind, so its are made as its ROM loads:
+  MP2's costume on MP1's own model (`combined_mp1_costume`: docs/characters.md, MP2's costumes on MP1's models).
+  MP2's Mystery Land Wario, high, alone names his head as no other model of his does, so a copy names it as the
+  others. A minigame that draws a character from files of its own (a car, a tank, a bowling pin, a rider) draws them as
+  ever. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14 that costume in every scene, on any
+  board or none.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

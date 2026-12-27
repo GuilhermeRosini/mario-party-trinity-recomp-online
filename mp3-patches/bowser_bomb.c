@@ -168,7 +168,11 @@ static const char bomb_baby_bowser[] = "\x0B" "What\x5Cs this\xC2 A Bowser Bomb\
 static const char bomb_bowser[] = "\x0B" "Bwahaha\xC2 Bowser is back\xC2\x0A"
                                   "Every coin I pass is mine\xC2";
 static const char bomb_bowser_gone[] = "\x0B" "Bwahaha\xC2 So long\x82 losers\xC2";
-static const char bowser_name[] = "Bowser";
+// Its inserts: 0x11 the player's name, 0x12 the coins; 0x03 0x0F to 0x16 0x19 red, 0xFF waits for a press.
+static const char bomb_takes[] = "\x0B" "Bowser took all of \x11\x5Cs\x0A"
+                                 "\x03\x0F\x12 coins\x16\x19\xC2\xFF";
+static const char bomb_takes_one[] = "\x0B" "Bowser took \x11\x5Cs\x0A"
+                                     "last \x03\x0F" "coin\x16\x19\xC2\xFF";
 
 // Where Bowser comes out: Baby Bowser's space, a test's, or on a board without him one of its Bowser spaces. -1 none.
 static s16 bowser_space(void) {
@@ -222,7 +226,8 @@ static void bowser_take(s32 p) {
         return;
     }
     sprintf(buf, "%2d", (int)n);
-    MBDlgWinInsertCreate(-1, 0x3A15, mbCharNameMesTbl[GwPlayer[p].chr], (s32)(u32)buf, (s32)(u32)bowser_name, 0, 0);
+    MBDlgWinInsertCreate(-1, (s32)(u32)(n == 1 ? bomb_takes_one : bomb_takes), mbCharNameMesTbl[GwPlayer[p].chr],
+        (s32)(u32)buf, 0, 0, 0);
     MBDlgWinClose();
     MBDlgWinKill();
     func_8004ACE0_main(0, p);

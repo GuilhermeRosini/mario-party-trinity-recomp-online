@@ -215,11 +215,13 @@ namespace {
     // The clothes' colours, by board (western, pirate, horror, space, mystery), of every texture and of the
     // model's own colours.
     using Hues = std::vector<HueTurn>;
-    // Luigi's greens are Waluigi's violet, his blue overalls near black, his skin (hue 25-29) Waluigi's.
+    // Luigi's greens are Waluigi's violet, his blue overalls near black, his skin (hue 25-29) Waluigi's. What would then
+    // be as Wario's costume has it is another colour (issue 549): the western's brown hat black, the pirate's navy one
+    // violet, and the wizard's robe and hat, violet on Wario, near black, their gold star and trim violet, as the shoes.
     const Hues WALUIGI_HUES[5] = {
-        { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f }, { 215, 265, 250, 0.55f, 0.3f } },
-        { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f }, { 236, 265, 250, 0.55f, 0.3f } },
-        { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f } },
+        { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f }, { 215, 265, 250, 0.55f, 0.3f }, { 15, 24, 250, 0.4f, 0.4f } },
+        { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f }, { 236, 265, 250, 0.55f, 0.3f }, { 225, 235, 272, 1.0f, 1.2f } },
+        { { 80, 170, 250, 0.55f, 0.35f }, { 25, 29, 27, 1.3f, 0.9f }, { 45, 65, 280, 0.65f, 1.0f }, { 240, 260, 276, 1.0f, 1.0f } },
         { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f } },
         { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f } },
     };

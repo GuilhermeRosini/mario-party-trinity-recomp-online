@@ -629,7 +629,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   party's end) are dressed for the trip whatever the setting (`play_guest_scene`), in the models made
   for MP1's minigames (below). Bowser's minigame runs in the same trip as his scene: with Costumes in Minigames Off,
   `mp1_goto_hook` takes the costumes off as the scene leaves for its explanation and puts them back on as it returns to
-  him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players.
+  him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players. Costumes on Boards on
+  the Graphics tab (On from the start; an online match's players share the host's) Off, `board_costume` has none for
+  MP1's boards, so the players keep their usual clothes there, in the scenes and the minigames too.
 - **Waluigi's and Daisy's board costumes.** MP2 made none for them, so `src/costumes.cpp` makes them on the player's PC
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
@@ -659,7 +661,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   board or none.
 - **A costume from the coin bank** (issue 484, `docs/menus.md`). The one worn goes over the board's own on every board of
   all three games, for all four players, until it is taken off (`combined_boards_costume` in src/boards.cpp;
-  `combined_bank::worn` is the bank's). The guests' boards make their pieces from it as from their own. MP3's boards make
+  `combined_bank::worn` is the bank's), on MP1's also with Costumes on Boards Off. The guests' boards make their pieces from it as from their own. MP3's boards make
   theirs from the characters' own files, so there `dress_mp3` changes the file table on the board as it does in a
   minigame (`of_mp3_scene`), but not in Story or Duel Mode. MP2's own scenes ask for the costume of the board they are
   on, so `dress_mp2` puts the worn one in the place of the other four. The minigames, their explanation and results go by

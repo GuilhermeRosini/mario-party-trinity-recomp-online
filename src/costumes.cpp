@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "costumes.h"
@@ -216,8 +217,8 @@ namespace {
     // model's own colours.
     using Hues = std::vector<HueTurn>;
     // Luigi's greens are Waluigi's violet, his blue overalls near black, his skin (hue 25-29) Waluigi's. Wario's
-    // wizard is violet too, with the same gold star and blue shoes, so there Waluigi's robe and hat are near black and
-    // his shoes violet (issue 549).
+    // wizard is violet too, with the same gold star and blue shoes, so there Waluigi's robe is near black, his shoes
+    // violet and his hat (WIZARD_HAT) a deeper violet than Wario's (issue 549).
     const Hues WALUIGI_HUES[5] = {
         { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f }, { 215, 265, 250, 0.55f, 0.3f } },
         { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f }, { 236, 265, 250, 0.55f, 0.3f } },
@@ -225,6 +226,9 @@ namespace {
         { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f } },
         { { 80, 170, 268, 1.0f, 0.9f }, { 25, 29, 27, 1.3f, 0.9f } },
     };
+    // The wizard's hat, whose texture (c001l_32_DEF, c001n_32_DEF) has the shoes too but none of the robe.
+    const HueTurn WIZARD_HAT = { 80, 170, 272, 1.0f, 0.65f };
+    constexpr std::string_view WIZARD_HAT_TEXTURE = "_32_DEF";
     // Peach's light pinks (to 327) are Daisy's yellow, her hot pinks (329) her orange, her skin (14-18) Daisy's, her
     // jewels and scarf on Western Land Daisy's turquoise.
     const Hues DAISY_HUES[5] = {
@@ -315,6 +319,7 @@ namespace {
             faces.push_back(std::move(f));
         }
     }
+    constexpr int HORROR = 2; // the wizard's
     constexpr int SPACE = 3; // Luigi's and Peach's own cap and crown there: a guest keeps theirs
 
     // The textures with the L of Luigi's hat, in texels too few to turn it there: a texture's other parts are brim and
@@ -405,6 +410,10 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
     std::map<std::pair<Model*, uint16_t>, uint16_t> texture_ids; // each model's texture's and palette's name: this one's
     const uint16_t materials = u16(body->chunk("MAT1")->data, 0), colours = u16(body->chunk("COL1")->data, 0);
     const Hues& hues = (guest == 0 ? WALUIGI_HUES : DAISY_HUES)[board];
+    Hues hat_hues = hues;
+    if (guest == 0 && board == HORROR) {
+        hat_hues.insert(hat_hues.begin(), WIZARD_HAT);
+    }
 
     // The name a texture or palette goes by here. MP2 draws one texture for all of a name among the models loaded
     // together, so the clothes' are the guest's own: "c001l11_DEF" is "W001l11_DEF".
@@ -448,8 +457,9 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
                     palettes.push_back(*palette);
                     Bytes& p = palettes.back().data;
                     set16(p, 0, palette_id);
+                    const bool hat = texture_id < from.names.size() && from.names[texture_id].ends_with(WIZARD_HAT_TEXTURE);
                     for (int c = 0; &from == &*clothes && c < u16(p, 2); c++) {
-                        for (const HueTurn& h : hues) {
+                        for (const HueTurn& h : hat ? hat_hues : hues) {
                             const std::array<uint8_t, 3> was{ p[4 + 4 * c], p[5 + 4 * c], p[6 + 4 * c] };
                             combined_turn_hue(&p[4 + 4 * c], h);
                             if (memcmp(was.data(), &p[4 + 4 * c], 3) != 0) {

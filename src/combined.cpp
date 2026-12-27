@@ -5560,7 +5560,9 @@ namespace {
 
         // MP1's face for a guest (decoded): MP3's face from its status box (`box`, decoded), a square of MP1's face's
         // size inside a frame of other colours (the colours of its top and bottom four rows), in the header and the
-        // clear corners of MP1's `face`, black where MP1's is drawn and MP3's is its rim. Empty if they are not so.
+        // clear corners of MP1's `face`, black where MP1's is drawn and MP3's is its rim. The rim is the greys joined to
+        // the box's edge, its bevel's with them, not every pixel of the frame's colours: the whites of their eyes, teeth
+        // and hat are its white too, and came out as black specks (#495). Empty if they are not so.
         std::vector<uint8_t> face_from(const std::vector<uint8_t>& face, const std::vector<uint8_t>& box) {
             const Picture a = picture(face), m = picture(box);
             const uint32_t pixels = rom_u32(face, 0x8);
@@ -5588,12 +5590,30 @@ namespace {
                 return {};
             }
             constexpr uint16_t BLACK = 0x0001;
+            std::vector<bool> rim(m.px.size());
+            std::vector<std::pair<int, int>> next{ { 0, 0 } };
+            while (!next.empty()) {
+                const auto [x, y] = next.back();
+                next.pop_back();
+                if (x < 0 || y < 0 || x >= m.w || y >= m.h || rim[y * m.w + x]) {
+                    continue;
+                }
+                const uint16_t c = m.px[y * m.w + x];
+                const int red = c >> 11, green = c >> 6 & 31, blue = c >> 1 & 31;
+                if ((c & 1) && (c == BLACK || red != green || red != blue)) { // the square's black, or the face
+                    continue;
+                }
+                rim[y * m.w + x] = true;
+                for (int i = 0; i < 9; i++) {
+                    next.emplace_back(x + i % 3 - 1, y + i / 3 - 1);
+                }
+            }
             std::vector<uint16_t> palette{ 0 }; // clear first
             std::vector<uint8_t> out(face.begin(), face.begin() + pixels);
             for (int y = 0; y < a.h; y++) {
                 for (int x = 0; x < a.w; x++) {
-                    const uint16_t c = m.px[(y0 + y) * m.w + x0 + x];
-                    const uint16_t to = (a.px[y * a.w + x] & 1) == 0 ? 0 : ours(c) ? c : BLACK;
+                    const int at_box = (y0 + y) * m.w + x0 + x;
+                    const uint16_t to = (a.px[y * a.w + x] & 1) == 0 ? 0 : rim[at_box] ? BLACK : m.px[at_box];
                     auto at = std::find(palette.begin(), palette.end(), to);
                     if (at == palette.end()) {
                         if (palette.size() == 255) { // its count of colours is a byte

@@ -2014,35 +2014,54 @@ extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
 // lib/mario-party-engine's Character Models option (MP3's own models swap by it): whether it is High Detail.
 namespace mp_character_models { bool high(); }
 
+// The costume the players wear on a guest board, one of MP2's five in its own order (0 Western Land's cowboy, 1 Pirate
+// Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's explorer), -1 for their usual
+// clothes. The one place that says so: the board, its game's scenes and the minigames all ask here. MP2 dresses its
+// players so on its own five (Bowser Land has none); MP1 has no costumes, and six of its boards have the one that fits
+// them (docs/decisions.md, 75). They are MP2's files, so without its ROM there are none.
+static int board_costume(const BoardEntry& board) {
+    static constexpr struct { const char* board; int costume; } worn[] = {
+        { "mp2-western-land", 0 }, { "mp2-pirate-land", 1 }, { "mp2-horror-land", 2 }, { "mp2-space-land", 3 },
+        { "mp2-mystery-land", 4 },
+        { "mp1-warios-battle-canyon", 0 }, { "mp1-yoshis-tropical-island", 1 }, { "mp1-marios-rainbow-castle", 2 },
+        { "mp1-eternal-star", 3 }, { "mp1-dk-jungle-adventure", 4 }, { "mp1-bowsers-magma-mountain", 4 },
+    };
+    if (guests[G_MP2].rom.empty()) return -1;
+    for (const auto& w : worn) {
+        if (std::strcmp(board.name, w.board) == 0) return w.costume;
+    }
+    return -1;
+}
+
+// The costume of the guest board MP3 plays now (party_board), as board_costume's; -1 none.
+int combined_boards_costume(uint8_t* rdram) {
+    const int id = party_board(rdram);
+    return id == 0 ? -1 : board_costume(boards[id - 1]);
+}
+
 // combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
-// board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate). On five of its boards MP2's players wear the board's
-// costume the whole party (Bowser Land has none): a low and a high model in each character's directory, files 0xD4 to
-// 0xDD, a pair a board in MP2's own order (Western, Pirate, Horror, Space, Mystery Land). MP2's six are MP3's first
+// board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate): board_costume's, a low and a high model in each
+// character's directory in MP2, files 0xD4 to 0xDD, a pair a costume. MP2's six are MP3's first
 // six; Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's
 // table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a character, dir << 16 at 4), and the model the high one where
 // Character Models is High Detail, as MP2's own swap reads it (lib/mario-party-2-recomp's
 // src/game/character_models.cpp).
 extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    static const char* const costumed[] = { "mp2-western-land", "mp2-pirate-land", "mp2-horror-land",
-                                            "mp2-space-land", "mp2-mystery-land" };
     const int id = (int)(int32_t)ctx->r4;
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
     if (!playable(id) || chr < 0 || chr >= 8) return;
-    for (uint32_t i = 0; i < sizeof(costumed) / sizeof(costumed[0]); i++) {
-        if (std::strcmp(boards[id - 1].name, costumed[i]) != 0) continue;
-        if (chr >= 6) {
-            const uint32_t first = mp2_costumes[chr - 6];
-            ctx->r2 = first == 0 ? 0 : (gpr)(int32_t)(first + i * 2 + (mp_character_models::high() ? 1 : 0));
-            return;
-        }
-        const uint32_t dir = word(guests[G_MP2], 0xCE038 + chr * 0x18 + 4) & 0xFFFF0000;
-        if (dir != 0) {
-            ctx->r2 = (gpr)(int32_t)(dir | (0xD4 + i * 2 + (mp_character_models::high() ? 1 : 0)));
-        }
+    const int costume = board_costume(boards[id - 1]);
+    if (costume < 0) return;
+    const uint32_t file = costume * 2 + (mp_character_models::high() ? 1 : 0);
+    if (chr >= 6) {
+        const uint32_t first = mp2_costumes[chr - 6];
+        ctx->r2 = first == 0 ? 0 : (gpr)(int32_t)(first + file);
         return;
     }
+    const uint32_t dir = word(guests[G_MP2], 0xCE038 + chr * 0x18 + 4) & 0xFFFF0000;
+    if (dir != 0) ctx->r2 = (gpr)(int32_t)(dir | (0xD4 + file));
 }
 
 // src/board_records.cpp's: a guest board's name in the program's files, by its number, and back.
@@ -2482,6 +2501,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0x654, out) = g.base + g.models;
     MEM_W(0x668, out) = b.game == G_MP1 ? mp1_signs[0] : 0;
     MEM_W(0x66C, out) = b.game == G_MP1 ? mp1_signs[1] : 0;
+    MEM_W(0x670, out) = guests[G_MP2].rom.empty() ? 0 : guests[G_MP2].base + guests[G_MP2].mainfs;
     fprintf(stderr, "[combined] boards: %s: %zu events (%d joins, %d forks, %d stars, %d Boos, %d banks, %d shops, %d gates, %d its own)\n",
         b.name, events.size(), counts[MERGE], counts[SPLIT], counts[STAR], counts[BOO], counts[BANK], counts[SHOP],
         counts[GATE], counts[OWN]);

@@ -350,8 +350,8 @@ glove) and Peach's for Daisy (a long, slender one), as in MP2's (mp1_names::face
 
 ### MP2's costumes on MP1's models
 
-With Costumes in Minigames On, a party on one of MP2's costume boards wears its costume in MP1's minigames too
-(docs/boards.md, The costumes in the party's minigames). MP1's and MP2's models of one character have one tree of
+A party on one of six of MP1's boards wears one of MP2's costumes in MP1's own scenes, and with Costumes in Minigames On
+a party on any board with a costume wears it in MP1's minigames too (docs/boards.md, Board costumes). MP1's and MP2's models of one character have one tree of
 joints, but MP1 lists it in another order, with other names and other turns at rest, and MP1's motions and its
 minigames go by all three. So a costume there (`combined_mp1_costume` in src/costumes.cpp) is MP1's own model, its
 joints' order, names and turns kept, with the costume's meshes, textures and joints' places; what is coloured by its

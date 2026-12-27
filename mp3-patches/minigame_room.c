@@ -9,6 +9,10 @@
 // (func_80108CF4) counts the guests' too, a shelf with only guests' books open can be picked (func_80108DDC), and
 // so can the room itself in the mode select (GWMgUnlockCheck).
 //
+// A minigame not yet open can be bought with the coin bank's coins (src/bank.cpp), MP3's own too: the glove stops on its
+// grey book, whose window has its name, the price and what the bank holds, and A asks. In an online match nothing is
+// sold, and the grey books are passed over as MP3 has them.
+//
 // func_801090C4_mgmode is lib/marioparty3's (asm/nonmatchings/overlays/mgmode/46CC10), written out in C, as MP3
 // builds it but for the pages. The room's other functions read its book list (D_8011B6B0) too, so a guest page is in
 // the list only while the shelf is picked from; leaving the shelf puts MP3's page back, its books' colours as well.
@@ -43,8 +47,16 @@ __asm__(".globl combined_room_unlocked\n combined_room_unlocked = 0x8F000F80\n"
         ".globl combined_room_picture\n combined_room_picture = 0x8F000FAC\n"
         ".globl combined_room_rules\n combined_room_rules = 0x8F000FB0\n");
 
+// The coin bank's (src/bank.cpp): its coins, -1 where nothing is sold, and a minigame bought, 0 with too few coins.
+s32 combined_bank_coins(void);
+s32 combined_bank_buy(s32 game, s32 id, s32 price);
+__asm__(".globl combined_bank_coins\n combined_bank_coins = 0x8F000FC8\n"
+        ".globl combined_bank_buy\n combined_bank_buy = 0x8F000FD0\n");
+
 #define GAME_MP1 1
 #define GAME_MP2 2
+#define GAME_MP3 3
+#define BOOK_PRICE 100
 
 // mp3-patches/logo_title.c's: a game's logo in front of the window, and away.
 s32 logo_title_show(s32 game, s32 x, s32 y, s32 max_w, s32 max_h);
@@ -118,6 +130,7 @@ extern u8 D_800D20AC_main[];              // + 4: the shelf a minigame was picke
 #define EMPTY 0xFF
 #define GUEST 0x80
 #define COLOUR_EMPTY 0xE00
+#define SOUND_BOUGHT 0x105 // a coin, as the room's Game Guy games count them
 #define INDENT "\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A"
 
 // The minigame table's types as roulette.c's kinds (enums.h's MINIGAME_TYPE).
@@ -138,6 +151,7 @@ typedef struct Page {
 static Page pages[PAGES];
 static s32 page_count;
 static u8 mp3_books[BOOKS];          // the shelf's MP3 page, as MP3 filled it
+static u8 mp3_index[BOOKS];          // which minigame each of its books is, the locked ones too; EMPTY not known
 static u8 shown[BOOKS];              // and the page in the list, each book filled (1) or not
 static u8 away[BOOKS];               // and off the shelf (1): a guest's last page has fewer minigames than the shelf books
 static const GuestMinigame* page_pool;
@@ -153,7 +167,7 @@ static const GuestMinigame* guest_pool(s32 game, s32 kind, s32* count) {
     return game == GAME_MP1 ? mp1_pool(roulette_kind[kind], count) : mp2_room_pool(roulette_kind[kind], count);
 }
 
-static char* text_add(char* at, const char* text) {
+char* text_add(char* at, const char* text) {
     while (*text != 0) {
         *at++ = *text++;
     }
@@ -161,7 +175,7 @@ static char* text_add(char* at, const char* text) {
     return at;
 }
 
-static char* number_add(char* at, s32 n) {
+char* number_add(char* at, s32 n) {
     char digits[8];
     s32 i = 0;
     do {
@@ -322,10 +336,70 @@ static s8 page_glove(s32 shelf, s32 page, s32 count, s8 book) {
     return book;
 }
 
+// Which of MP3's minigames each book of a shelf is, which its list leaves out for the locked ones: in the order its own
+// builder (func_8010A8E4) puts them, those of the easy set first, then the others. The special shelf's three open by what
+// was done in the game, so they are not for sale, and neither is anything where the list turns out to be another.
+static void mp3_index_make(s32 kind, s32 count) {
+    s32 n = 0;
+    s32 easy;
+    s32 i;
+
+    for (i = 0; i < BOOKS; i++) {
+        mp3_index[i] = EMPTY;
+    }
+    if (kind == KIND_SPECIAL) {
+        return;
+    }
+    for (easy = 1; easy >= 0; easy--) {
+        for (i = 0; i < MP3_MINIGAMES - 1; i++) {
+            u8* entry = (u8*)&D_800A6D44_main[i];
+            s32 overlay = *(s32*)(entry - 4);
+            if (overlay == 0x70 || overlay == -1 || D_800A6D44_main[i].minigameType != kind ||
+                (*(u16*)(entry + 2) >> 15) != easy) {
+                continue;
+            }
+            if (n < BOOKS) {
+                mp3_index[n] = i;
+            }
+            n++;
+        }
+    }
+    for (i = 0; i < count && i < BOOKS; i++) {
+        if (n != count || (mp3_books[i] != EMPTY && mp3_books[i] != mp3_index[i])) {
+            for (i = 0; i < BOOKS; i++) {
+                mp3_index[i] = EMPTY;
+            }
+            return;
+        }
+    }
+}
+
+static const GuestMinigame* page_book(s32 page, s32 book);
+
+// The minigame a grey book sells, its game (0 for none: open already, no minigame's place, or nothing sold) and its ID.
+static s32 book_sale(s32 shelf, s32 page, s32 book, s32* id) {
+    const GuestMinigame* guest;
+
+    if (D_8011B6B0_mgmode[D_801191E4_mgmode[shelf]][book] != EMPTY || combined_bank_coins() < 0) {
+        return 0;
+    }
+    if (pages[page].game == 0) {
+        *id = mp3_index[book];
+        return *id != EMPTY ? GAME_MP3 : 0;
+    }
+    guest = page_book(page, book);
+    if (guest == NULL) {
+        return 0;
+    }
+    *id = guest->id;
+    return pages[page].game;
+}
+
 // A page into the shelf's list: MP3's own, or GUEST + the book for a guest's open one and EMPTY for one not yet or
 // none, the books coloured to match, those the page has no minigame for off the shelf, and the glove's locked marks.
 static void page_set(s32 shelf, s32 page, s32 count) {
     s32 kind = D_801191E4_mgmode[shelf];
+    s32 id;
     s32 i;
 
     page_pool = NULL;
@@ -342,7 +416,8 @@ static void page_set(s32 shelf, s32 page, s32 count) {
                        : EMPTY;
         }
         D_8011B6B0_mgmode[kind][i] = book;
-        D_8011B630_mgmode[i] = book == EMPTY || (pages[page].game == 0 && book >= MP3_MINIGAMES);
+        D_8011B630_mgmode[i] = book == EMPTY ? book_sale(shelf, page, i, &id) == 0
+                                             : pages[page].game == 0 && book >= MP3_MINIGAMES;
     }
     books_colour(shelf, count);
     books_place(shelf, page_books(page, count));
@@ -428,14 +503,38 @@ static s32 guest_picture(s32 game, s32 id) {
     return 1;
 }
 
+// The name of a minigame for sale, as a window's insert: MP3's message, or the guest's text.
+static u32 sale_name(s32 game, s32 id, const GuestMinigame* guest) {
+    if (game == GAME_MP3) {
+        return id + 0x4700;
+    }
+    return (u32)(guest->name[0] == 0x0B ? guest->name + 1 : guest->name); // without its window's clearing
+}
+
 // The book the glove is on, in the shelf's window: MP3's as MP3 shows it, and a guest's the same, its picture with its
 // name and rules beside it, or the name and rules alone across the window where it has no picture yet.
 static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u16 marker) {
     s32 kind = D_801191E4_mgmode[shelf];
     u8 index = D_8011B6B0_mgmode[kind][book];
     const GuestMinigame* guest = page_book(page, book);
+    s32 game;
+    s32 id;
     u16 info;
 
+    if (index == EMPTY && (game = book_sale(shelf, page, book, &id)) != 0) {
+        // One not yet open that can be bought: its name (MP3's insert 0, 0x11), the price and what the bank holds.
+        char* at = text_add(book_text, "\x0B\x05\x0F\x11\x16\x19\x0A" "Not played yet\x85 It opens once it comes\x0A"
+                                       "up in a party\x82 or for ");
+        at = number_add(at, BOOK_PRICE);
+        at = text_add(at, " coins\x85\x0A" "Your coin bank holds ");
+        at = number_add(at, combined_bank_coins());
+        text_add(at, "\x85");
+        func_8000BB94_main(picture);
+        func_8000BB94_main(marker);
+        func_8005B6BC_main(window, sale_name(game, id, guest), 0);
+        func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
+        return;
+    }
     if (index == EMPTY) {
         // One not yet open, a guest's or MP3's own. MP3 has no words for it: its glove never stops on one, but a page
         // turned under the glove does, and message 0x4401, its code's for this, is another minigame's rules under the
@@ -486,6 +585,60 @@ static void book_show(s32 shelf, s32 page, s32 book, s16 window, u16 picture, u1
     func_80116C18_mgmode(info & 0x7FF);
     func_8005B6BC_main(window, index + 0x4700, 0);
     func_8005B43C_main(window, D_80119200_mgmode[index], -1, -1);
+}
+
+void GWMgBitGet(s16 bitPos, s16* byteIdx, s16* bitIdx);
+#define MG_UNLOCK ((u8*)0x800CC0DE) // GwCommon.mgUnlock, 9 bytes
+
+// A on a grey book for sale: Yes takes the coins and opens it, from now on, where it is. With too few it says how many
+// are missing until A or B.
+static void book_buy(s32 shelf, s32 page, s32 book, s32 count, s16 window) {
+    s32 kind = D_801191E4_mgmode[shelf];
+    s32 coins = combined_bank_coins();
+    s32 id = 0;
+    s32 game = book_sale(shelf, page, book, &id);
+    char* at;
+
+    if (coins < BOOK_PRICE) {
+        HuAudFXPlay(4);
+        at = text_add(book_text, "\x0B" "That takes ");
+        at = number_add(at, BOOK_PRICE - coins);
+        text_add(at, " more coins\x85\x0A" "Each party\\s coins go in the coin\x0A"
+                     "bank\x82 and a Star is worth 50\x85");
+        func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
+        func_801182B4_mgmode(0);
+        do {
+            HuPrcVSleep();
+        } while ((D_800D5558_main[D_8011B808_mgmode] & (BUTTON_A | BUTTON_B)) == 0);
+        func_801182B4_mgmode(1);
+        return;
+    }
+    HuAudFXPlay(2);
+    at = text_add(book_text, "\x0B" "Open \x05\x0F\x11\x16\x19\x0A" "for ");
+    at = number_add(at, BOOK_PRICE);
+    at = text_add(at, " of your ");
+    at = number_add(at, coins);
+    text_add(at, " coins\xC3\x0A" INDENT "\x0C" "Yes\x0D\x0A" INDENT "\x0C" "No\x0D");
+    func_801182B4_mgmode(0);
+    func_8005B6BC_main(window, sale_name(game, id, page_book(page, book)), 0);
+    func_8005B43C_main(window, (s32)(u32)book_text, -1, -1);
+    while (func_8005E0C0_main(window) != 0) {
+        HuPrcVSleep();
+    }
+    if (func_8005E1D8_main(window, 0, 0) == 0 && combined_bank_buy(game, id, BOOK_PRICE)) {
+        HuAudFXPlay(SOUND_BOUGHT);
+        if (game == GAME_MP3) {
+            s16 byte;
+            s16 bit;
+            GWMgBitGet(id, &byte, &bit);
+            MG_UNLOCK[byte] |= 1 << bit;
+            mp3_books[book] = id;
+            D_8011B928_mgmode[kind]++;
+        }
+        page_set(shelf, page, count);
+    }
+    func_801182B4_mgmode(1);
+    HuPrcSleep(2);
 }
 
 static void shelves_lower(void) {
@@ -551,6 +704,7 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
         shown[i] = mp3_books[i] != EMPTY;
         away[i] = FALSE;
     }
+    mp3_index_make(kind, count);
     pages_make(kind, count);
     page = shelf_page[(s16)shelf] < page_count ? shelf_page[(s16)shelf] : 0;
     if (page != 0) {
@@ -562,12 +716,19 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
         page = i;
         page_set(shelf, page, count);
     }
+    if (page != 0 && !page_open((s16)shelf, count)) { // nothing open on any, only for sale
+        page = 0;
+        page_set(shelf, page, count);
+    }
     shelf_page[(s16)shelf] = page;
     book = (s8)D_800D2120_main[4 + (s16)shelf];
     for (i = 0; i < count; i++) {
         u8 index = D_8011B6B0_mgmode[kind][i];
+        s32 id;
         if (index == EMPTY || (page == 0 && index >= MP3_MINIGAMES)) {
-            func_801182C0_mgmode(i);
+            if (index != EMPTY || book_sale(shelf, page, i, &id) == 0) {
+                func_801182C0_mgmode(i);
+            }
         } else if (book == -1) {
             D_800D2120_main[4 + (s16)shelf] = i;
             book = i;
@@ -632,6 +793,12 @@ RECOMP_PATCH void func_801090C4_mgmode(u16 shelf) {
                 page_window_text(page_window, page);
             }
             HuPrcSleep(3);
+            continue;
+        }
+
+        if ((pressed & BUTTON_A) && !D_8011B630_mgmode[book] && D_8011B6B0_mgmode[kind][book] == EMPTY) {
+            book_buy((s16)shelf, page, book, count, window);
+            book_show(shelf, page, book, window, picture, marker);
             continue;
         }
 
@@ -750,20 +917,36 @@ static s32 shelf_open(s32 shelf, s32* of) {
     return open;
 }
 
-// The shelf's hover text: how many of its minigames are open, and MP3's words for none, some or all.
+// Whether a shelf sells minigames: all but the special one do, unless in an online match.
+static s32 shelf_sells(s32 shelf) {
+    return D_801191E4_mgmode[shelf] != KIND_SPECIAL && combined_bank_coins() >= 0;
+}
+
+// The shelf's hover text: how many of its minigames are open, and MP3's words for none, some or all. MP3's for none say
+// there is nothing to play, which reads as a shelf not worth picking, so one that sells them says that instead.
 RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
+    // By kind, in roulette_kind's order.
+    static const char* const kinds[KIND_SPECIAL] = { "4=Player", "2 vs\x85 2", "1 vs\x85 3", "Battle", "Duel", "Item",
+                                                     "Game Guy" };
     s32 all;
     s32 open = shelf_open(shelf, &all);
     s32 state = open == all ? 0xE : open != 0 ? 7 : 0;
 
+    if (open == 0 && shelf_sells(shelf)) {
+        char* at = text_add(book_text, "\x0B" "No \x05\x0F");
+        at = text_add(at, kinds[D_801191E4_mgmode[shelf]]);
+        text_add(at, " Mini=Games\x16\x19\x0A" "are open yet\x85 You can open\x0A" "them with your coins\x85");
+        func_8005B43C_main(D_8011B6A0_mgmode, (u32)book_text, -1, -1);
+        return;
+    }
     number_add(D_8011A708_mgmode, open);
     func_8005B6BC_main(D_8011B6A0_mgmode, (u32)D_8011A708_mgmode, 0);
     func_8005B43C_main(D_8011B6A0_mgmode, D_80119190_mgmode[state + shelf], -1, -1);
 }
 
 // The shelves, the glove going from one to another until one is picked, as MP3's own (written out in C) but for which can
-// be: one with any of its minigames open, the guests' too, where MP3 asks for one of its own. On a new save the Item
-// shelf has only MP2's Driver's Ed.
+// be: one with any of its minigames open, the guests' too, where MP3 asks for one of its own, or any for sale (all but
+// the special shelf, unless in an online match). On a new save the Item shelf has only MP2's Driver's Ed.
 #define SHELF_PLACES ((s16*)0x80119170)
 
 static void shelves_glove(s16 shelf) {
@@ -805,7 +988,7 @@ RECOMP_PATCH void func_80108DDC_mgmode(s16 shelf) {
             continue;
         }
 
-        if ((pressed & BUTTON_A) && shelf_open(shelf, &all) != 0) {
+        if ((pressed & BUTTON_A) && (shelf_open(shelf, &all) != 0 || shelf_sells(shelf))) {
             HuAudFXPlay(2);
             func_801182B4_mgmode(0);
             func_80061A5C_main(D_8011B6A0_mgmode, 0);
@@ -833,10 +1016,7 @@ RECOMP_PATCH void func_80108DDC_mgmode(s16 shelf) {
 // minigame's (MP3 has 0x47 of them, from 0): asked it there, this answers for the guests' minigames.
 #define OMOVL (*(s32*)0x800CE200)
 #define OVL_MODESEL 0x77
-#define MG_UNLOCK ((u8*)0x800CC0DE) // GwCommon.mgUnlock, 9 bytes
 #define MG_UNLOCK_SPARE 0x47
-
-void GWMgBitGet(s16 bitPos, s16* byteIdx, s16* bitIdx);
 
 static s32 guest_open(void) {
     static const s8 games[2] = { GAME_MP2, GAME_MP1 };

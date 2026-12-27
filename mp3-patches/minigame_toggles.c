@@ -9,6 +9,7 @@
 // minigame_allowed for each it might draw.
 
 #include "patches.h"
+#include "rt64_extended_gbi.h"
 #include "game/board.h"
 
 typedef s16 Array2D[2][18];
@@ -47,6 +48,8 @@ void* HuMemMemoryAllocTemp(u32 size);
 void HuMemMemoryFreeTemp(void* ptr);
 void* HuMemMemoryAllocPerm(u32 size);
 void HuPrcVSleep(void);
+void func_80054218_main(Gfx** list, s32 matrices, s32 camera); // draws the sprites
+extern s16 D_800D0468_main; // the model that draws them
 s16 func_80055810_main(void*);
 void func_80032FC0_main(s16 anim, s32 arg1, s32 arg2);
 void func_80033430_main(s16);
@@ -649,9 +652,7 @@ static void piece_place(s32 piece, s32 x, s32 y, s32 w, s32 h) {
                   row == 1 ? (h - BOX_CORNER * 2) / 4.0f : 1.0f);
 }
 
-// How far the box has grown at each frame, of BOX_GROWN: slow at both ends. The port smooths between two frames by
-// pairing each picture with the nearest one of the last frame, and a small box that sets off fast has its middle paired
-// with its top edge, which comes apart from the corners.
+// How far the box has grown at each frame, of BOX_GROWN: slow at both ends.
 #define BOX_GROWN 160
 static const u8 box_grown[BOX_FRAMES + 1] = { 0, 3, 12, 28, 50, 80, 110, 132, 148, 157, 160 };
 
@@ -667,6 +668,30 @@ static void box_place(s32 step) {
     for (i = 0; i < 9; i++) {
         piece_place(i, x, y, w, h);
     }
+}
+
+// The game's sprites (the model whose list they are) drawn with no in-between frames.
+static void sprites_unsmoothed(Gfx** list, s32 matrices, s32 camera) {
+    gEXEnable((*list)++);
+    gEXMatrixGroupNoInterpolate((*list)++, G_EX_PUSH, G_MTX_MODELVIEW, G_EX_EDIT_NONE);
+    func_80054218_main(list, matrices, camera);
+    gEXPopMatrixGroup((*list)++, G_MTX_MODELVIEW);
+}
+
+// The box from one size to the other, a step a frame. RT64 smooths between two frames by pairing each sprite with the
+// nearest like it in the last frame, whichever sprite that was: as the box moves, one of its pieces is left without and
+// comes apart from the rest. So the sprites aren't smoothed until it stands still.
+static void box_move(s32 from, s32 to) {
+    s32 step;
+
+    HmfModelData[D_800D0468_main].unk70 = sprites_unsmoothed;
+    for (step = from; step != to; step += from < to ? 1 : -1) {
+        box_place(step);
+        HuPrcVSleep();
+    }
+    box_place(to);
+    HuPrcVSleep();
+    HmfModelData[D_800D0468_main].unk70 = func_80054218_main;
 }
 
 static void caption_show(s32 shown) {
@@ -853,10 +878,7 @@ static void menu_run(void) {
         caption_show(FALSE);
         pictures_behind(TRUE);
         menu_marks_hide();
-        for (i = 0; i <= BOX_FRAMES; i++) {
-            box_place(i);
-            HuPrcVSleep();
-        }
+        box_move(0, BOX_FRAMES);
         menu_title = text_make(PAGE_X, TITLE_Y, TITLE_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
         text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
         for (i = 0; i < ROWS; i++) {
@@ -937,10 +959,7 @@ static void menu_run(void) {
                 func_8005F364_main(menu_names[i]);
             }
         }
-        for (i = BOX_FRAMES; i >= 0; i--) {
-            box_place(i);
-            HuPrcVSleep();
-        }
+        box_move(BOX_FRAMES, 0);
         HuSprGrpKill(menu_group);
         pictures_behind(FALSE);
         caption_show(TRUE);

@@ -81,7 +81,7 @@ items work on every board, but for the few a board has no use for (no Koopa Kard
 | Bowser Land | Bowser's Parade, his bank and his Item Shop |
 
 On an MP1 board, the party setup also asks for MP1's extras: the Event Block and the Speed, Slow, Warp, Plus and Minus
-Blocks.
+Blocks. Item Shop there, off at first, puts MP3's item shops on the board, which MP1's boards never had.
 
 ### Minigames
 

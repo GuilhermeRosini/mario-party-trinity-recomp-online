@@ -220,7 +220,7 @@ static void windows_end(s16* windows, s32 count) {
 #define MSG_HIDDEN 0x4500  // a minigame not come up yet: its name and record as question marks
 #define TAB 12             // a window's tab stops (0x0E), each this far
 #define VALUE_END 194      // where MP3's times end
-#define VALUE_W 56         // room for the bank's largest number, 99999
+#define VALUE_ROOM 24      // a bank number's window past its text; MP3 moves a window that ends right of 296 left
 
 // MP3's records in its sheet's order, the tables func_80107F50_option has: each one's number in the save, its minigame
 // (counted from 1, 0 and -1 the two flags below), and its line, 0x4501 on.
@@ -497,7 +497,7 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
     };
     const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };
     s32 count = 0;
-    s32 i, top;
+    s32 i, top, width;
 
     for (i = 0; i < BANK_LINES; i++) {
         top = i < BANK_LINES - 1 ? tops[i] : (s32)BOARD_LAYOUT[BOARD_LINES - 1][1];
@@ -509,8 +509,9 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
             char* text = line_text[i];
 
             sprintf(text, "\x0B%d", (int)values[i - 1]);
-            windows[count] = func_80061188_main(-1, x + TEXT_X + VALUE_END - text_width(text + 1), y + TEXT_Y + top,
-                VALUE_W, TEXT_H, 0);
+            width = text_width(text + 1);
+            windows[count] = func_80061188_main(-1, x + TEXT_X + VALUE_END - width, y + TEXT_Y + top,
+                width + VALUE_ROOM, TEXT_H, 0);
             func_8005BEE0_main(windows[count], 0);
             func_8005B43C_main(windows[count], (s32)(u32)text, -1, -1);
             func_8005FFA8_main(windows[count++]);

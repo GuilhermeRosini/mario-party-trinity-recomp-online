@@ -348,6 +348,17 @@ something else (below). Face Lift draws no character, only a glove each, from a 
 overlay (ROM 0x2F3A90). So while a minigame plays the stand-in's row in both names Luigi's file for Waluigi (a white
 glove) and Peach's for Daisy (a long, slender one), as in MP2's (mp1_names::face_lift; #360).
 
+### MP2's costumes on MP1's models
+
+With Costumes in Minigames On, a party on one of MP2's costume boards wears its costume in MP1's minigames too
+(docs/boards.md, The costumes in the party's minigames). MP1's and MP2's models of one character have one tree of
+joints, but MP1 lists it in another order, with other names and other turns at rest, and MP1's motions and its
+minigames go by all three. So a costume there (`combined_mp1_costume` in src/costumes.cpp) is MP1's own model, its
+joints' order, names and turns kept, with the costume's meshes, textures and joints' places; what is coloured by its
+material alone gets a texture of that colour, as Daisy's hair does (`textured_colours`). Daisy's and Waluigi's are
+MP3's model in the costume, as on MP2's boards, a copy a slot with that slot's names (`append_costumes`). They are made
+as MP1's ROM loads, and stand in the character's dir at 0x9E and 0x9F while the scene runs (`dress_costume`).
+
 ## A head on something else, found by its name
 
 Some of MP1's and MP2's minigames put a player's head on another model: Tug o' War's Bowser suit (MP1's overlay

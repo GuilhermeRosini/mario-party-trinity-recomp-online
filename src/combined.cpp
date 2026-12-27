@@ -165,6 +165,7 @@ const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game);
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
+bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
 
 namespace {
     const std::u8string mp2_game_id = u8"marioparty2.n64.us.1.0";
@@ -2056,7 +2057,8 @@ namespace {
             const int what = (int)env_or("COMBINED_GUEST_DIRS", 3);
             // Each slot's character's body in its own high, medium and low models (0xD1-0xD3), read before the ROM
             // grows: MP2's Grab Bag hangs a player's bag on it by name (A bag on the body, docs/characters.md). The
-            // costumes (0xD4-0xDD) keep their own body, as no minigame is known to find one there.
+            // costumes (0xD4-0xDD, a low and a high model each) have the low and the high model's, as they stand in for
+            // those in a costume board's party (party_costumes).
             constexpr int MP2_SLOT_DIRS[SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (the table at 0x800CD43C)
             std::string bodies[SLOTS][3];
             for (int s = 0; s < SLOTS; s++) {
@@ -2065,7 +2067,8 @@ namespace {
                 }
             }
             const Bodies body = [&](int slot, uint32_t file) {
-                return file >= 0xD1 && file <= 0xD3 ? bodies[slot][file - 0xD1] : std::string();
+                return file >= 0xD1 && file <= 0xD3 ? bodies[slot][file - 0xD1]
+                    : file >= 0xD4 && file <= 0xDD ? bodies[slot][(file & 1) != 0 ? 0 : 2] : std::string();
             };
             for (Guest& g : guests) {
                 std::fill(std::begin(g.dirs), std::end(g.dirs), 0);
@@ -2181,6 +2184,200 @@ namespace {
                 move_file_table(rdram, d->guest, d->entry);
             }
             dressed.clear();
+        }
+    }
+
+    // The characters' costumes of five of MP2's boards (Western, Pirate, Horror, Space and Mystery Land, 0 to 4 here, in
+    // MP2's own order), worn by a party on one of those boards in every minigame and scene it goes to, and not only on
+    // the board (docs/boards.md, Board costumes): a costume is a low and a high model in the character's MP2 dir, 0xD4 to
+    // 0xDD, with the skeleton, the object names and the faces' texture names of the character's own models there and in
+    // MP3, so any scene that plays motions on the one plays them on the other. While such a party's scene runs, the
+    // character's models are the costume's in the dir's file table: the high and medium ones the high costume (the
+    // medium's face textures have the high one's names), the low one the low costume.
+    namespace party_costumes {
+        constexpr int COSTUMES = 5, CHARACTERS = 8;
+        constexpr int FIRST = 0xD4; // MP2's file of costume 0's low model; its high one next, then costume 1's
+        // MP2's Wario's Mystery Land high model, alone of the sixty, names his head another way (Luigi1-atama1), and
+        // scenes find a head by its name: a copy with the name of his others.
+        constexpr int WARIO = 4, MYSTERY = 4, WARIO_DIR = 5;
+
+        // For a test, COMBINED_PARTY_COSTUMES is the setting (below) 0 off or 1 on, or 10 + a costume worn in every
+        // scene, whatever the board or none.
+        int tested() {
+            static const int is = (int)env_or("COMBINED_PARTY_COSTUMES", -1);
+            return is;
+        }
+        bool forced() { return tested() >= 10 && tested() < 10 + COSTUMES; }
+
+        // Costumes in Minigames on the Graphics tab (src/settings.cpp).
+        bool on() {
+            return tested() < 0 ? combined_minigame_costumes_on() : tested() != 0;
+        }
+
+        // The party's costume, by the board MP3 plays (in MP3's RDRAM); -1 none.
+        int of_party(uint8_t* rdram) {
+            if (forced()) {
+                return tested() - 10;
+            }
+            const int board = on() ? combined_boards_mp2_board(rdram) : -1;
+            return board >= 0 && board < COSTUMES ? board : -1;
+        }
+
+        // MP2's file system at `fs` in `rom` with Wario's Mystery Land high model again at the ROM's end, his head named
+        // as in his other models: where it is, 0 if it can't be made.
+        uint32_t append_wario(std::vector<uint8_t>& rom, uint32_t fs) {
+            const std::vector<uint8_t> model =
+                guest_dirs::uncompressed(guest_dirs::file_bytes(rom, fs, WARIO_DIR, FIRST + 2 * MYSTERY + 1));
+            const std::vector<uint8_t> named = guest_dirs::renamed(model, "Luigi1-atama1", "Luigi1-atama_1");
+            if (named.empty()) {
+                fprintf(stderr, "[combined] Wario's Mystery Land costume has no head to name: MP2's own\n");
+                return 0;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            const size_t at = rom.size();
+            rom.insert(rom.end(), named.begin(), named.end());
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            return (uint32_t)at;
+        }
+
+        // MP2's: the ROM as it is loaded.
+        uint32_t mp2_wario = 0;
+        void append_mp2(std::vector<uint8_t>& rom) {
+            mp2_wario = append_wario(rom, guest_dirs::MP2_FS);
+        }
+
+        // MP2's dir of its character `slot` (a stand-in's own, guest_dirs) with costume `costume` for its models, by
+        // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after).
+        template <typename Write>
+        void dress_mp2(const std::span<const uint8_t> rom, int slot, int character, int costume, Write&& write) {
+            constexpr int DIRS[guest_dirs::SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (the table at 0x800CD43C)
+            if (slot < 0 || slot >= guest_dirs::SLOTS || costume < 0 || costume >= COSTUMES) {
+                return;
+            }
+            uint32_t dir = guest_dirs::be32(rom, guest_dirs::MP2_FS + 4 + 4 * DIRS[slot]);
+            for (const auto& g : guest_dirs::guests) {
+                if (g.mp3_character == character) {
+                    if (g.dirs[slot] == 0) {
+                        return; // the stand-in plays as itself
+                    }
+                    dir = g.dirs[slot];
+                }
+            }
+            const uint32_t table = guest_dirs::MP2_FS + dir;
+            if (guest_dirs::be32(rom, table) != guest_dirs::DIR_FILES) {
+                return;
+            }
+            const uint32_t low = guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume));
+            uint32_t high = guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume + 1));
+            if (character == WARIO && costume == MYSTERY && mp2_wario != 0) {
+                high = mp2_wario - table;
+            }
+            auto entry = [&](uint32_t file, uint32_t to) {
+                for (uint32_t i = 0; i < 4; i++) {
+                    write(table + 4 + 4 * file + i, (uint8_t)(to >> (24 - 8 * i)));
+                }
+            };
+            entry(0xD1, high);
+            entry(0xD2, high);
+            entry(0xD3, low);
+        }
+
+        // MP3's: each character's dir again after its image of the ROMs, once a costume, the dir's file table alone, its
+        // models' entries (high, medium and low) MP2's costume files there (or Waluigi's and Daisy's, made from them:
+        // `made`, combined_mp2_board_costumes' data numbers). MP3's DecodeData reads a file of MP2's costumes as it is.
+        // A table's place from MP3's file system, as its DataDirTbl has a dir's; 0 for one not made.
+        struct Mp3Dir { int dir, high, medium, low; };
+        constexpr Mp3Dir MP3_DIRS[CHARACTERS] = { { 2, 0xA0, 0xA1, 0xA2 }, { 3, 0xA0, 0xA1, 0xA2 }, { 7, 0xA0, 0xA1, 0xA2 },
+            { 4, 0xA0, 0xA1, 0xA2 }, { 5, 0xA0, 0xA1, 0xA2 }, { 6, 0xA0, 0xA1, 0xA2 }, { 8, 0xA0, 0xA1, 0xA2 },
+            { 9, 0, 1, 3 } }; // the character table's at 0x800A178C
+        uint32_t mp3_dirs[CHARACTERS][COSTUMES]{};
+        void append_mp3(std::vector<uint8_t>& rom, uint32_t mp2_fs, const std::array<uint32_t, 2>& made) {
+            using guest_dirs::be32;
+            const uint32_t wario = append_wario(rom, mp2_fs);
+            for (int c = 0; c < CHARACTERS; c++) {
+                const Mp3Dir& d = MP3_DIRS[c];
+                const auto [start, end] = guest_dirs::dir_range(rom, guest_dirs::MP3_FS, d.dir);
+                const uint32_t first = c < 6 ? (uint32_t)d.dir << 16 | FIRST : made[c - 6]; // MP2's six dirs are MP3's
+                // Where MP2's dir is, by its start alone: Luigi's and Peach's are at the ROM's end by now, with Waluigi's
+                // and Daisy's costumes (extend_dir), where dir_range, which ends a dir at the next one's start, has none.
+                const size_t theirs = mp2_fs + be32(rom, mp2_fs + 4 + 4 * (size_t)(first >> 16));
+                const uint32_t count = end == 0 ? 0 : be32(rom, start);
+                if (first == 0 || theirs + 4 > rom.size() || (uint32_t)std::max({ d.high, d.medium, d.low }) >= count
+                    || (first & 0xFFFF) + 2 * COSTUMES > be32(rom, theirs) || start + 4 + 4 * (size_t)count > end) {
+                    fprintf(stderr, "[combined] no costumes for MP3's character %d in its minigames\n", c);
+                    continue;
+                }
+                for (int costume = 0; costume < COSTUMES; costume++) {
+                    rom.resize((rom.size() + 15) & ~(size_t)15);
+                    const size_t table = rom.size();
+                    rom.resize(table + 4 + 4 * (size_t)count);
+                    guest_dirs::put_be32(rom, table, count);
+                    auto entry = [&](uint32_t file, size_t at) { // from the table, and before it: DataRead's sum wraps
+                        guest_dirs::put_be32(rom, table + 4 + 4 * (size_t)file, (uint32_t)(at - table));
+                    };
+                    for (uint32_t f = 0; f < count; f++) {
+                        entry(f, start + be32(rom, start + 4 + 4 * (size_t)f));
+                    }
+                    const uint32_t low = (first & 0xFFFF) + 2 * costume;
+                    const size_t low_at = theirs + be32(rom, theirs + 4 + 4 * (size_t)low);
+                    const size_t high_at = c == WARIO && costume == MYSTERY && wario != 0
+                        ? wario : theirs + be32(rom, theirs + 8 + 4 * (size_t)low);
+                    entry(d.high, high_at);
+                    entry(d.medium, high_at);
+                    entry(d.low, low_at);
+                    mp3_dirs[c][costume] = (uint32_t)(table - guest_dirs::MP3_FS);
+                }
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+        }
+
+        // MP3's scene `to` is a party's: a board (0x48 to 0x4D) or its call (0x47), or one gone to from there, which has
+        // the board in its history until the party is over. Not the Mini-Game Room, nor the menus after.
+        bool in_party(uint8_t* rdram, int32_t to) {
+            if (forced()) {
+                return true;
+            }
+            auto board = [](int32_t overlay) { return overlay >= mp3::BOARDCALL && overlay <= 0x4D; };
+            const int top = std::min<int>((int16_t)MEM_H(0, mp3::OMOVLHISIDX), 11);
+            bool party = board(to);
+            for (int i = 0; i <= top && !party; i++) {
+                party = board((int32_t)MEM_W(i * mp3::OMOVLHIS_SIZE, mp3::OMOVLHIS));
+            }
+            return party && (MEM_B(0, mp3::PLAY_MODE) & 2) == 0; // Duel mode's boards are MP3's own
+        }
+
+        // MP3's four players in their costume (-1 none, their own models) from here on: their dirs' places in its
+        // DataDirTbl, which DataRead reads a dir's file table by when the dir's place is not the kept one's. In MP3's
+        // RDRAM, as it leaves for another scene.
+        void dress_mp3(uint8_t* rdram, int costume) {
+            constexpr gpr DATA_DIR_MAX = addr(0x800ABFC4), DATA_DIR_TBL = addr(0x800ABFC8);
+            static int worn = -1;
+            const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
+            const uint32_t dirs = (uint32_t)MEM_W(0, DATA_DIR_MAX);
+            bool plays[CHARACTERS]{};
+            for (int i = 0; i < 4 && costume >= 0; i++) {
+                const int c = MEM_B(mp3::CHR, mp3::PLAYERS + i * mp3::PLAYER_SIZE);
+                if (c >= 0 && c < CHARACTERS) {
+                    plays[c] = true;
+                }
+            }
+            const std::span<const uint8_t> rom = recomp::get_rom();
+            for (int c = 0; c < CHARACTERS; c++) {
+                const uint32_t dir = (uint32_t)MP3_DIRS[c].dir;
+                if (dir >= dirs || (uint32_t)table < 0x80000000u) {
+                    continue;
+                }
+                const uint32_t own = guest_dirs::be32(rom, guest_dirs::MP3_FS + 4 + 4 * (size_t)dir);
+                const uint32_t to = plays[c] && mp3_dirs[c][costume] != 0 ? mp3_dirs[c][costume] : own;
+                if ((uint32_t)MEM_W(4 * dir, table) != to) {
+                    MEM_W(4 * dir, table) = (int32_t)to;
+                }
+            }
+            if (worn != costume) {
+                fprintf(stderr, "[combined] %.3f s: MP3's players in %s\n", seconds(), costume < 0
+                    ? "their own clothes" : ("costume " + std::to_string(costume)).c_str());
+                worn = costume;
+            }
         }
     }
 
@@ -4616,6 +4813,9 @@ namespace {
         constexpr gpr MODELS = addr(0x800C4350);
         constexpr int MODEL_ROW = 0x10, SIGN_MODEL = 0x1D, MARIO_SIGN = 0x9F;
 
+        // MP2's costume boards' models (party_costumes), a low and a high one each, in their order there.
+        constexpr int COSTUME_FILES = 2 * party_costumes::COSTUMES;
+
         struct Guest {
             const char* name;
             int mp3_character;   // Waluigi 6, Daisy 7
@@ -4637,6 +4837,8 @@ namespace {
             uint32_t flags[2]{}; // their Shy Guy Says red and white flag hands (append_flags), in the ROM; 0 none
             uint32_t slot_car = 0; // their Slot Car Derby car (append_slot_car), in the ROM; 0 none
             uint32_t pins[SLOTS]{}; // their Bowl Over pin by slot (append_pins), in the ROM; 0 none
+            std::vector<uint8_t> costume_bytes[COSTUME_FILES]; // their models in MP2's costumes (append_costumes)
+            uint32_t costumes[SLOTS][COSTUME_FILES]{}; // those by slot, in the ROM; 0 none
         };
         // MP3's models: Waluigi's 0xA0 high, 0xA2 low; Daisy's 0 high, 3 low (her 1 and 2 are medium ones).
         Guest guests[] = {
@@ -5307,12 +5509,18 @@ namespace {
             guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
             guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
             guest_dirs::take_panel_files(rom, QUIT_FILES, panel_files);
-            if (const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2); !mp2.empty()) {
+            const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2);
+            if (!mp2.empty()) {
                 guest_dirs::take_panel_files(mp2, PRACTICE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
             }
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
                 g.low_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.low));
+                for (int i = 0; i < COSTUME_FILES && !mp2.empty(); i++) {
+                    g.costume_bytes[i] = guest_dirs::costume(mp2, guest_dirs::MP2_FS, guest_dirs::guests[&g - guests],
+                        (i & 1) != 0 ? g.high_bytes : g.low_bytes, party_costumes::FIRST + i);
+                    textured_colours(g.costume_bytes[i]);
+                }
                 const int high = textured_colours(g.high_bytes), low = textured_colours(g.low_bytes);
                 fprintf(stderr, "[combined] MP1: %s's models' parts of colour alone given a texture of it: %d high, %d"
                     " low\n", g.name, high, low);
@@ -5623,6 +5831,70 @@ namespace {
             }
         }
 
+        // The players' models in MP2's five board costumes (party_costumes), for MP1's scenes of a party on one of those
+        // boards, made as the ROM is loaded: the six's MP2's costume on MP1's own model (combined_mp1_costume), the
+        // guests' MP3's model in it, a copy for each slot with its character's names (guest_dirs::slot_dirs). Parts of
+        // colour alone have a texture of it (textured_colours). An address in the ROM by character and file (low and
+        // high a costume, MP2's order); 0 for one not made, who plays in their own clothes.
+        uint32_t costumes[SLOTS][COSTUME_FILES]{};
+        void append_costumes(std::vector<uint8_t>& rom, const std::vector<uint8_t>& mp2) {
+            constexpr int MP2_DIRS[SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (MP2's table at 0x800CD43C)
+            const auto start = std::chrono::steady_clock::now();
+            const size_t before = rom.size();
+            int made = 0;
+            auto append = [&](const std::vector<uint8_t>& file) {
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                const uint32_t at = (uint32_t)rom.size();
+                rom.insert(rom.end(), file.begin(), file.end());
+                made++;
+                return at;
+            };
+            for (int s = 0; s < SLOTS && !mp2.empty(); s++) {
+                std::vector<uint8_t> own[2]; // low, high
+                std::string body[2];
+                for (int i = 0; i < 2; i++) {
+                    own[i] = guest_dirs::uncompressed(
+                        guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[s], i == 0 ? LOW : HIGH));
+                    body[i] = guest_dirs::body_name(own[i]);
+                }
+                for (int i = 0; i < COSTUME_FILES; i++) {
+                    const std::vector<uint8_t> form = combined_mp1_costume(decoded(own[i & 1]), decoded(
+                        guest_dirs::uncompressed(guest_dirs::file_bytes(mp2, guest_dirs::MP2_FS, MP2_DIRS[s],
+                            party_costumes::FIRST + i))));
+                    if (!form.empty()) {
+                        std::vector<uint8_t> file = guest_dirs::plain_file(form);
+                        textured_colours(file);
+                        costumes[s][i] = append(file);
+                    }
+                    for (Guest& g : guests) {
+                        std::vector<uint8_t> file = g.costume_bytes[i];
+                        if (file.empty() || g.dirs[s] == 0) {
+                            continue;
+                        }
+                        const std::string theirs = guest_dirs::body_name(file);
+                        for (const auto& [from, to] : { std::pair<std::string, std::string>{ g.head,
+                            guest_dirs::MP1_HEADS[s] }, { theirs, body[i & 1] } }) {
+                            if (from != to && !from.empty() && !to.empty()) {
+                                if (std::vector<uint8_t> named = guest_dirs::renamed(file, from, to); !named.empty()) {
+                                    file = std::move(named);
+                                }
+                            }
+                        }
+                        g.costumes[s][i] = append(file);
+                    }
+                }
+            }
+            for (Guest& g : guests) {
+                for (std::vector<uint8_t>& bytes : g.costume_bytes) {
+                    bytes = {};
+                }
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] MP1: %d models in MP2's board costumes, 0x%zX bytes, in %.0f ms\n", made,
+                rom.size() - before,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        }
+
         // As guest_dirs::move_file_table: MP1's DataInfoRead reads a file of the kept dir by its table alone.
         void move_file_table(uint8_t* rdram, uint32_t from, uint32_t to) {
             const uint32_t base = (uint32_t)MEM_W(0, FS_BASE);
@@ -5848,6 +6120,30 @@ namespace {
                 MEM_W(SCALE, row) = guest_dirs::ONE;
                 move_file_table(rdram, entry, g.dirs[stand_in]);
                 fprintf(stderr, "[combined] MP1's character %d (dir %d) is %s for this minigame\n", stand_in, dir, g.name);
+            }
+        }
+
+        // MP1's character `slot`, played by MP3's `character` (its own, or a guest, dressed already), in costume
+        // `costume` (party_costumes): the models of its dir, a guest's own one there.
+        void dress_costume(uint8_t* rdram, int slot, int character, int costume) {
+            if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr) {
+                return;
+            }
+            const uint32_t* made = costumes[slot];
+            for (const Guest& g : guests) {
+                if (g.mp3_character == character && g.dirs[slot] != 0) {
+                    made = g.costumes[slot];
+                }
+            }
+            const uint32_t low = made[2 * costume], high = made[2 * costume + 1];
+            const uint32_t dir = (uint32_t)MEM_W(SLOT_DIRS[slot] * 4, (gpr)(int32_t)MEM_W(0, FS_DIRS));
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            if (low == 0 || high == 0 || MP1_FS + (size_t)dir + 4 > rom.size() || be32(rom, MP1_FS + dir) != DIR_FILES) {
+                return;
+            }
+            for (const auto& [file, at] : { std::pair<uint32_t, uint32_t>{ HIGH, high }, { LOW, low } }) {
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                put_entry(rdram, dir, file, at - (uint32_t)(MP1_FS + dir));
             }
         }
 
@@ -6170,6 +6466,7 @@ namespace {
         guest_dirs::append_panels(rom);
         guest_files::append(rom);
         chance_icons::append(rom);
+        party_costumes::append_mp2(rom);
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
         recomp::set_rom_contents(std::move(rom));
@@ -6685,6 +6982,7 @@ namespace {
 
         std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP1);
         mp1_guest_dirs::append_dirs(rom);
+        mp1_guest_dirs::append_costumes(rom, combined_boards_guest_rom(combined_roms::MP2));
         mp1_guest_dirs::append_faces(rom);
         mp1_guest_dirs::append_icons(rom);
         mp1_names::append_pictures(rom);
@@ -6728,6 +7026,7 @@ namespace {
         int winner = -1;   // Duel: -1 a draw
         bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
         int outcome = -1;  // Bowser space: its roulette's (mp2::BOWSER_OUTCOME), -1 none
+        int costume = -1;  // the board's costume the party wears (party_costumes), -1 none
         bool appearing_act = false; // Bowser space: Bowser walks at the turn's end
         bool skip_rules = false; // its explanation skipped (MP3's Hide Mini-Game Explanations, its room's Skip Rules)
         bool bonus_stars = true; // Ending: the party's Bonus, the bonus Stars given
@@ -7488,6 +7787,14 @@ namespace {
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(rdram, write);
         }
+        for (int i = 0; theirs && i < 4 && minigame.costume >= 0; i++) {
+            const int character = minigame.players[i].character;
+            for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
+                if (stand_in[c] == character || (c == character && stand_in[c] < 0)) {
+                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, write);
+                }
+            }
+        }
         if (theirs) {
             guest_files::dress(stand_in, write);
             chance_icons::dress(stand_in, write);
@@ -7693,6 +8000,12 @@ namespace {
 // src/boards.cpp's: Waluigi's and Daisy's MP2 board costumes in MP3's image of the ROMs (guest_dirs::board_costumes).
 std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs) {
     return guest_dirs::board_costumes(rom, fs);
+}
+
+// src/boards.cpp's: MP3's players in MP2's costumes in its own minigames and scenes (party_costumes::append_mp3), once
+// combined_mp2_board_costumes has made the ones of Waluigi and Daisy (`made`).
+void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const std::array<uint32_t, 2>& made) {
+    party_costumes::append_mp3(rom, fs, made);
 }
 
 // src/boards.cpp's: Waluigi's and Daisy's MP1 pot signs in MP3's image of the ROMs (mp1_guest_dirs::board_signs).
@@ -8498,6 +8811,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
         }
+        mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, minigame.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];
         MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
@@ -9148,6 +9462,8 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
+    party_costumes::dress_mp3(rdram, room_game == 0 && party_costumes::in_party(rdram, (int32_t)*overlay)
+        ? party_costumes::of_party(rdram) : -1);
     if (room_game != 0) {
         const int32_t to = (int32_t)*overlay;
         if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
@@ -9241,6 +9557,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         .player = (int8_t)MEM_B(0, mp3::CURRENT_PLAYER),
         .opponent = (int16_t)MEM_H(0, mp3::DUEL_OPPONENT),
         .stake = (int16_t)MEM_H(0, mp3::DUEL_STAKE),
+        .costume = party_costumes::of_party(rdram),
     };
     mp3_players(rdram);
     minigame_played(minigame.game, minigame.id);
@@ -9350,6 +9667,7 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
         return false;
     }
     minigame = scene;
+    minigame.costume = party_costumes::of_party(rdram);
     mp3_players(rdram);
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;

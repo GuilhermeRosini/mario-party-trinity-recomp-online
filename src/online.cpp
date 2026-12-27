@@ -18,8 +18,8 @@
 // that keeps less, the rest is noise while it plays.
 //
 // The settings two players must share are MP3's (the guests' switches are MP3's here: tools/guest_settings.txt), and
-// 2D Backgrounds, as Zoom to Fill moves a guest's sprites in its memory, and Costumes in Minigames, as the players'
-// models are there too. The play options, the held screen and the
+// 2D Backgrounds, as Zoom to Fill moves a guest's sprites in its memory, and Costumes on MP1's Boards and in
+// Minigames, as the players' models are there too. The play options, the held screen and the
 // message box are MP3's.
 //
 // The window shape a match plays by is the engine's for MP3 (its own native); each guest's own engine code (its
@@ -217,7 +217,7 @@ void combined_online_init() {
         if (mp3_settings) {
             out = mp3_settings();
         }
-        for (const char* key : {"bg_2d_mode", "minigame_costumes"}) {
+        for (const char* key : {"bg_2d_mode", "mp1_board_costumes", "minigame_costumes"}) {
             out.emplace_back(key, value_text(recompui::config::get_graphics_config().get_option_value(key)));
         }
         return out;

@@ -7735,7 +7735,7 @@ namespace {
     // draws at random (the party's flag 0x17 clear, as here) into the list the minigame pays from. The sets are in the
     // overlay's data (u16[4][5] at 0x80113B50, ROM 0x3BCCF0), which MP2 loads from the ROM, so before an Item minigame
     // the items the board can't use (mp3-patches/items.c) are changed there, each to the first of MP2_SPARES not in its
-    // set yet. The Bowser Bomb is one every board can.
+    // set yet. The Bowser Bomb is one every board can, left out where the party has it off.
     constexpr uint32_t ITEM_SETS = 0x3BCCF0;
     constexpr uint16_t MP2_SETS[4][5] = { { 4, 6, 7, 8, 9 }, { 2, 3, 4, 5, 7 }, { 0, 1, 2, 3, 6 }, { 0, 1, 2, 5, 6 } };
     constexpr uint16_t MP2_SPARES[] = { 5, 4, 7, 8, 6, 0, 2 }; // Warp, Glove, Boo Bell, Suit, Golden, Mushroom, Plunder

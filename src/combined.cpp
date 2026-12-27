@@ -2297,9 +2297,11 @@ namespace {
                 const Mp3Dir& d = MP3_DIRS[c];
                 const auto [start, end] = guest_dirs::dir_range(rom, guest_dirs::MP3_FS, d.dir);
                 const uint32_t first = c < 6 ? (uint32_t)d.dir << 16 | FIRST : made[c - 6]; // MP2's six dirs are MP3's
-                const auto [theirs, theirs_end] = guest_dirs::dir_range(rom, mp2_fs, (int)(first >> 16));
+                // Where MP2's dir is, by its start alone: Luigi's and Peach's are at the ROM's end by now, with Waluigi's
+                // and Daisy's costumes (extend_dir), where dir_range, which ends a dir at the next one's start, has none.
+                const size_t theirs = mp2_fs + be32(rom, mp2_fs + 4 + 4 * (size_t)(first >> 16));
                 const uint32_t count = end == 0 ? 0 : be32(rom, start);
-                if (first == 0 || theirs_end == 0 || (uint32_t)std::max({ d.high, d.medium, d.low }) >= count
+                if (first == 0 || theirs + 4 > rom.size() || (uint32_t)std::max({ d.high, d.medium, d.low }) >= count
                     || (first & 0xFFFF) + 2 * COSTUMES > be32(rom, theirs) || start + 4 + 4 * (size_t)count > end) {
                     fprintf(stderr, "[combined] no costumes for MP3's character %d in its minigames\n", c);
                     continue;

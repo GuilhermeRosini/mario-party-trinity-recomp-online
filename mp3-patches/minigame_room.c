@@ -925,7 +925,8 @@ static s32 shelf_sells(s32 shelf) {
 // The shelf's hover text: how many of its minigames are open, and MP3's words for none, some or all. MP3's for none say
 // there is nothing to play, which reads as a shelf not worth picking, so one that sells them says that instead.
 RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
-    static const char* const kinds[KIND_SPECIAL] = { "4=Player", "1=vs=3", "2=vs=2", "Item", "Battle", "Duel",
+    // By kind, in roulette_kind's order.
+    static const char* const kinds[KIND_SPECIAL] = { "4=Player", "2=vs=2", "1=vs=3", "Battle", "Duel", "Item",
                                                      "Game Guy" };
     s32 all;
     s32 open = shelf_open(shelf, &all);

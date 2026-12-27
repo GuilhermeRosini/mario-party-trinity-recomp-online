@@ -79,6 +79,7 @@ static void bank_window(void) {
     s32 coins = party_banked;
     char* at;
     s16 window;
+    s16 size[2];
     s32 i;
 
     party_banked = 0;
@@ -98,7 +99,8 @@ static void bank_window(void) {
     } else {
         text_add(at, "Open minigames with them\x0A" "in the Mini=Game Room\x85");
     }
-    window = func_80061188_main(-1, 0x28, 0x58, 0xF0, 0x44, 0);
+    func_80060394_main(1, size, (s32)(u32)bank_text); // the text's width and height
+    window = func_80061188_main(-1, (320 - size[0]) / 2, 0x58, size[0], size[1], 0);
     func_8005B43C_main(window, (s32)(u32)bank_text, -1, -1);
     func_80061388_main(window);
     HuAudFXPlay(0x105);

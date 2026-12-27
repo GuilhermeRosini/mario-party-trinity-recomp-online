@@ -73,8 +73,6 @@ void func_8000C184_main(u16);
 void HuSprKill(s16);
 void func_8005BA90_main(s16, s16, s16);
 void func_8005FBF8_main(s16, s32, s32, s32);
-s32 func_8005E0C0_main(s16);
-s32 func_8005E1D8_main(s16, s32, s32);
 s32 _CheckFlag(s32);
 u16 GWMgRecordGet(s16);
 s16 GWMgUnlockCheck(s16);

@@ -2492,10 +2492,12 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 // party, and as a player passes, MB1Ev_ShopMasu plays all of it there, its turn of the camera, the house and keeper of
 // its roll, his greeting, lines and portrait, and the map with the way back to him. For that it is to find one of
 // Chilly's shop spaces on the player's path, so the path has that number for as long as it plays (host_event has put
-// the shop's own space and place behind it). The standing house gives way to the one the routine grows as that grows
-// (HuAudFXPlay, its sound), and grows back once the routine has shrunk its own away.
+// the shop's own space and place behind it). The standing house is half the routine's, whose full size hides the spaces
+// behind it: it gives way to that one as it grows (HuAudFXPlay, its sound), and grows back once the routine has shrunk
+// its own away.
 #define SHOP_HOUSE_MODEL 0x30
 #define SHOP_HOUSE_SHUT 1       // the house's motions: 0 opens it, 4 shuts it
+#define SHOP_HOUSE_SIZE 0.5f
 #define SHOP_GROW_SOUND 0x114
 static Object* shop_house[2];
 static Object* shop_house_leaving; // the one to give way at the next SHOP_GROW_SOUND
@@ -2520,6 +2522,7 @@ static void mp1_shop_houses(GuestBoard* g) {
         MBVecNormalize(&dir);
         HuVecCopy3F(&house->rot, &dir);
         HuVecCopy3F(&house->coords, at);
+        house->scale.x = house->scale.y = house->scale.z = SHOP_HOUSE_SIZE;
         MBMotionSet(house, -1, SHOP_HOUSE_SHUT);
         func_800D9A40_shared_board(house);
         shop_house[i] = house;
@@ -2547,7 +2550,7 @@ static void mp1_shop_visit(GuestBoard* g, s32 i) {
     if (house != NULL) {
         MBModelDispOn(house);
         for (step = 1; step <= 8; step++) {
-            house->scale.y = step / 8.0f;
+            house->scale.y = SHOP_HOUSE_SIZE * step / 8.0f;
             HuPrcVSleep();
         }
     }

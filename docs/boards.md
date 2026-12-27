@@ -435,10 +435,10 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - **An MP1 board's item shops** (decision 25), while the party's Item Shop option is on (`MP1_ITEM_SHOP`, 0x40): MP3's
   shops, two on DK's Jungle Adventure, Wario's Battle Canyon and Luigi's Engine Room and one on the others, at
   `mp1_shops`' places (`src/boards.cpp`): each a space of the board's with no event of its own, where a player passes
-  the shop, and the place beside it where the shop stands. The board's file has no space there, so `MBMasuCreate` makes
+  the shop, and the place behind it where the shop stands (beside or before it the open house covers its keeper). The board's file has no space there, so `MBMasuCreate` makes
   one past the board's own (`guest_shops_set`), and the board has shops (`shops`, `shopMasu`) only with the option on:
   its SHOP events are left out without it, and the Cellular Shopper out of its prizes. A Koopa's house, shut, stands at
-  each (`mp1_shop_houses`, trace 121: the shops, whether each house was made). A player passing gets the whole of
+  each at half its size (`mp1_shop_houses`, trace 121: the shops, whether each house was made). A player passing gets the whole of
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as

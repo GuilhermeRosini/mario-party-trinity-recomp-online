@@ -246,8 +246,9 @@ namespace {
 
     // The item shops an MP1 board has where its party asks for them (party setup's Item Shop, off at first), MP3's,
     // as no MP1 board has one: two on the three boards with the most spaces, one on the others. Each is passed at a
-    // space with no event of its own, on a way most laps take, and stands at a flat place of the board's picture beside
-    // it: x, y and z in the units of the board's file, as its spaces' are.
+    // space with no event of its own, on a way most laps take, and stands at a flat place of the board's picture
+    // behind it (a smaller z), as beside or before it the open house would cover its keeper: x, y and z in the units of
+    // the board's file, as its spaces' are.
     struct Mp1Shop {
         int16_t space; // -1 none
         float x, y, z;
@@ -256,14 +257,14 @@ namespace {
         const char* name;
         Mp1Shop shops[2];
     } mp1_shops[] = {
-        { "mp1-dk-jungle-adventure", { { 120, 100, 0, 250 }, { 44, -180, 0, -170 } } },
-        { "mp1-peachs-birthday-cake", { { 78, 0, 0, 0 }, { -1 } } },
-        { "mp1-yoshis-tropical-island", { { 44, 0, 0, 100 }, { -1 } } },
-        { "mp1-warios-battle-canyon", { { 57, 0, 0, 0 }, { 11, 0, 0, 0 } } },
-        { "mp1-luigis-engine-room", { { 63, 0, 0, 0 }, { 64, 0, 0, 0 } } },
-        { "mp1-bowsers-magma-mountain", { { 22, 0, 0, 0 }, { -1 } } },
-        { "mp1-marios-rainbow-castle", { { 57, 0, 0, 0 }, { -1 } } },
-        { "mp1-eternal-star", { { 61, 0, 0, 0 }, { -1 } } },
+        { "mp1-dk-jungle-adventure", { { 120, 103, 0, 176 }, { 44, -197, 0, -232 } } },
+        { "mp1-peachs-birthday-cake", { { 20, -151, 0, 116 }, { -1 } } },
+        { "mp1-yoshis-tropical-island", { { 10, -184, 0, -224 }, { -1 } } },
+        { "mp1-warios-battle-canyon", { { 55, -198, 0, 17 }, { 11, -246, 0, -334 } } },
+        { "mp1-luigis-engine-room", { { 7, -56, 0, 158 }, { 36, -126, 0, -23 } } },
+        { "mp1-bowsers-magma-mountain", { { 43, 274, 0, 91 }, { -1 } } },
+        { "mp1-marios-rainbow-castle", { { 5, 165, 0, 144 }, { -1 } } },
+        { "mp1-eternal-star", { { 61, 150, 0, 182 }, { -1 } } },
     };
 
     bool mapped = false;
@@ -2479,7 +2480,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         if (std::strcmp(added.name, b.name) != 0) continue;
         int n = 0;
         for (const auto& shop : added.shops) {
-            if (shop.space < 0) continue;
+            if (shop.space < 0 || events.size() >= 96) continue; // boards.c's GUEST_EVENTS
             h(0x672 + n * 2, shop.space);
             const float at[3] = { shop.x, shop.y, shop.z };
             for (int k = 0; k < 3; k++) {

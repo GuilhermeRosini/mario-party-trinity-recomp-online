@@ -48,7 +48,7 @@ recompiler_args=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 if [ -n "${CCACHE_DIR:-}" ]; then
     export DXC_CACHE="${CCACHE_DIR%/}-dxc"
     mkdir -p "$DXC_CACHE"
-    find "$DXC_CACHE" -type f -mtime +30 -delete
+    find "$DXC_CACHE" -ignore_readdir_race -type f -mtime +30 -delete
 fi
 step() { echo "== $* ($(date +%T))"; }
 

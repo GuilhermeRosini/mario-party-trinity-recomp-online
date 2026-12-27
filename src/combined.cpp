@@ -1830,6 +1830,7 @@ namespace {
         // character's slot the head is not found: the thing keeps its own (Tug o' War's suit Mario's). So each slot has
         // a dir of its own for a guest, the guest's dir with the models' head named as that slot's character's.
         constexpr int SLOTS = 6; // Mario, Luigi, Peach, Yoshi, Wario, DK
+        constexpr int MP2_SLOT_DIRS[SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (the table at 0x800CD43C)
         using Heads = const char* const[SLOTS];
         constexpr Heads MP1_HEADS = { "atama_2", "Luigi1-atama_2", "C002_000b-bmerge10_1", "c003_000-head_1",
             "Luigi1-atama_1", "c005_000-bmerge1" };
@@ -2059,7 +2060,6 @@ namespace {
             // grows: MP2's Grab Bag hangs a player's bag on it by name (A bag on the body, docs/characters.md). The
             // costumes (0xD4-0xDD, a low and a high model each) have the low and the high model's, as they stand in for
             // those in a costume board's party (party_costumes).
-            constexpr int MP2_SLOT_DIRS[SLOTS] = { 2, 3, 7, 4, 5, 6 }; // Mario's to DK's (the table at 0x800CD43C)
             std::string bodies[SLOTS][3];
             for (int s = 0; s < SLOTS; s++) {
                 for (int i = 0; i < 3; i++) {
@@ -2401,6 +2401,7 @@ namespace {
             Rider,     // MP3's low model posed as another character's Sky Pilots rider (posed_rider)
             Face,      // each slot's: its strip of three frames with MP3's face picture of one in each (face_strip)
             Picture,   // another character's picture, its palette's colours turned (hues; turned_picture)
+            Posed,     // another character's motion, what it leaves to its model at rest written in (posed_motion)
         };
         // Made, Recoloured: the model's `texture`th texture (BMP1, in the file's order) is the `from_texture`th of
         // MP3's model (Made) or of `character`'s file (Recoloured), pixels and colours (the two of one size and bits
@@ -2768,13 +2769,14 @@ namespace {
             // Motions a character, for that character's joints, a table of them in the minigame's overlay: the stand-in's
             // turned a guest's joints of other numbers (Daisy held no lever of her machine, #497). Theirs are their
             // source's own files, whose skeleton they have: Rakin' 'em In's two at the levers (its list at 0x80106F78),
-            // Luigi's of which turn his root and never move it, so Waluigi's root scale has no part in them; and
-            // Speed Hockey's three of the driver in the car (its list at 0x80106B08), whose car is made from their
-            // source's.
+            // and Speed Hockey's three of the driver in the car (its list at 0x80106B08), whose car is made from their
+            // source's. Rakin' 'em In's of Luigi's leave his knees, feet, height and size to his model, which stands
+            // straight; MP3's Waluigi's crouches and is 1.2 times as big, so on him they folded his legs under him and
+            // held his hands above the levers, which are where they are for everyone. His have Luigi's written in.
             { "Rakin' 'em In (motions)", 0x1A, { 0x13, 0x14, 0x15, 0x16, 0x17, 0x18 },
-                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+                { { From::Posed, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
             { "Rakin' 'em In (motions)", 0x1A, { 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E },
-                { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
+                { { From::Posed, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
             { "Speed Hockey (motions)", 0x2D, { 0x09, 0x0C, 0x0F, 0x12, 0x15, 0x18 },
                 { { From::Character, 1, 0, 0 }, { From::Character, 2, 0, 0 } } },
             { "Speed Hockey (motions)", 0x2D, { 0x0A, 0x0D, 0x10, 0x13, 0x16, 0x19 },
@@ -2818,7 +2820,7 @@ namespace {
                 for (int g = 0; g < 2; g++) {
                     const Source& from = s.guest[g];
                     const bool none = from.from == From::Character || from.from == From::Recoloured
-                        || from.from == From::Head || from.from == From::Picture
+                        || from.from == From::Head || from.from == From::Picture || from.from == From::Posed
                         || (from.from == From::Made && from.swaps.empty() && !from.head && !from.driver);
                     s.mp3[g] = none ? std::vector<uint8_t>{}
                         : guest_dirs::file_bytes(rom, guest_dirs::MP3_FS, from.mp3_dir, from.mp3_file);
@@ -4587,6 +4589,96 @@ namespace {
             return form_file(chunks);
         }
 
+        // A motion (an MTNX, decoded) with what it leaves to the model at rest written in from `model` (a FORM, decoded:
+        // the character's it was made for): a track for each angle of a joint it does not turn, and for the root's
+        // (joint 0's) position and scale where it has none. So a model of the same joints that rests otherwise takes the
+        // whole pose; its limbs stay their own length. A track's keys are Hermite, at the first and the last frame, as
+        // the game's own are (every motion of more than a frame has two or more a track); its byte in the table at
+        // +0xC is 13, as every track's in the ROM. As a file of no compression; empty if either is not as expected.
+        std::vector<uint8_t> posed_motion(const std::vector<uint8_t>& motion, const std::vector<uint8_t>& model) {
+            constexpr uint16_t POSITION = 0x1745, ROTATION = 0x4C45, SCALE = 0x1B45, HERMITE = 0x2300; // X; then Y, Z
+            Car form{ form_chunks(model) };
+            const Chunk* obj = form.chunk("OBJ1");
+            if (!obj || motion.size() < 0x18 || rom_u32(motion, 0) != 0x4D544E58) { // "MTNX"
+                return {};
+            }
+            const size_t size = motion.size(), tracks = rom_u16(motion, 8);
+            const uint16_t frames = rom_u16(motion, 0xA);
+            const size_t bytes = rom_u32(motion, 0xC), times = rom_u32(motion, 0x10), values = rom_u32(motion, 0x14);
+            if (frames < 2 || 0x18 + 4 * tracks > size || bytes + tracks > times || times > values || values > size) {
+                return {};
+            }
+            std::vector<uint8_t> old_tracks;
+            std::set<std::pair<uint16_t, uint8_t>> has; // kind, joint
+            size_t values_end = size;
+            for (size_t t = 0; t < tracks; t++) {
+                const size_t track = rom_u32(motion, 0x18 + 4 * t);
+                if (track < values || track + 16 > size || motion[track + 8] != 0x80) {
+                    return {};
+                }
+                values_end = std::min(values_end, track);
+                has.insert({ rom_u16(motion, track), motion[track + 9] });
+                old_tracks.insert(old_tracks.end(), motion.begin() + track, motion.begin() + track + 16);
+            }
+            std::vector<uint8_t> new_times(motion.begin() + times, motion.begin() + values);
+            std::vector<uint8_t> new_values(motion.begin() + values, motion.begin() + values_end);
+            const size_t key = new_times.size() / 2;
+            new_times.resize(2 * key + 4);
+            put_u16(&new_times[2 * key + 2], frames - 1);
+            new_values.resize(new_values.size() & ~(size_t)3);
+            std::vector<uint8_t> added;
+            uint8_t joint = 0;
+            for (const Object& o : objects(obj->data)) {
+                if (o.kind != 0x3D) {
+                    continue;
+                }
+                for (const auto& [kind, at] : { std::pair(POSITION, 0), std::pair(ROTATION, 12), std::pair(SCALE, 24) }) {
+                    for (int axis = 0; axis < 3 && (joint == 0 || kind == ROTATION); axis++) {
+                        if (has.count({ (uint16_t)(kind + axis), joint })) {
+                            continue;
+                        }
+                        const uint32_t rest = rom_u32(obj->data, o.transform + at + 4 * axis);
+                        const size_t value = new_values.size() / 4, track = added.size();
+                        new_values.resize(new_values.size() + 24); // two keys: the value and its two slopes, 0
+                        put_u32(&new_values[4 * value], rest);
+                        put_u32(&new_values[4 * value + 12], rest);
+                        added.resize(track + 16);
+                        put_u16(&added[track], kind + axis);
+                        put_u16(&added[track + 2], HERMITE);
+                        put_u16(&added[track + 6], frames);
+                        added[track + 8] = 0x80;
+                        added[track + 9] = joint;
+                        put_u16(&added[track + 10], (uint16_t)key);
+                        put_u16(&added[track + 12], (uint16_t)value);
+                        put_u16(&added[track + 14], 2);
+                    }
+                }
+                joint++;
+            }
+            const size_t count = tracks + added.size() / 16;
+            auto aligned = [](size_t n) { return (n + 3) & ~(size_t)3; };
+            const size_t bytes_at = 0x18 + 4 * count, times_at = bytes_at + aligned(count);
+            const size_t values_at = times_at + aligned(new_times.size()), tracks_at = values_at + new_values.size();
+            std::vector<uint8_t> out(8 + tracks_at + 16 * count);
+            uint8_t* data = &out[8];
+            put_u32(&out[0], (uint32_t)(out.size() - 8));
+            std::copy(motion.begin(), motion.begin() + 0x18, data);
+            put_u32(data + 4, (uint32_t)(out.size() - 8 - 4));
+            put_u16(data + 8, (uint16_t)count);
+            put_u32(data + 0xC, (uint32_t)bytes_at);
+            put_u32(data + 0x10, (uint32_t)times_at);
+            put_u32(data + 0x14, (uint32_t)values_at);
+            for (size_t t = 0; t < count; t++) {
+                put_u32(data + 0x18 + 4 * t, (uint32_t)(tracks_at + 16 * t));
+                data[bytes_at + t] = t < tracks ? motion[bytes + t] : 13;
+            }
+            std::copy(new_times.begin(), new_times.end(), data + times_at);
+            std::copy(new_values.begin(), new_values.end(), data + values_at);
+            std::copy(old_tracks.begin(), old_tracks.end(), data + tracks_at);
+            std::copy(added.begin(), added.end(), data + tracks_at + old_tracks.size());
+            return out;
+        }
+
         // MP2's ROM as it is loaded: their files after it.
         void append(std::vector<uint8_t>& rom) {
             for (Set& s : sets) {
@@ -4638,6 +4730,10 @@ namespace {
                     else if (ours && from.from == From::Rider) {
                         entry = put(posed_rider(mp2_file(rom, s.dir, s.files[from.character]),
                             decoded(guest_dirs::uncompressed(s.mp3[g]))));
+                    }
+                    else if (ours && from.from == From::Posed) {
+                        entry = put(posed_motion(mp2_file(rom, s.dir, s.files[from.character]),
+                            mp2_file(rom, guest_dirs::MP2_SLOT_DIRS[from.character], 0xD1)));
                     }
                     bool all = true;
                     for (int c = 0; c < mp2::CHARACTERS; c++) {

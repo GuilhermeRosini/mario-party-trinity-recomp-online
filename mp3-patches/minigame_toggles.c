@@ -6,8 +6,8 @@
 // and shrinks back into it.
 //
 // Each choice is its own option's: a Normal party draws from the games left on, an Easy one from the list's, which is
-// the easy set until it is changed. The list's "Apply to Normal Play" has a Normal party draw by both. src/minigame_toggles.cpp keeps them, and mp3-patches/roulette.c asks
-// minigame_allowed for each it might draw.
+// the easy set until it is changed. The list's "Apply to Normal Play" has a Normal party draw by both.
+// src/minigame_toggles.cpp keeps them, and mp3-patches/roulette.c asks minigame_allowed for each it might draw.
 
 #include "patches.h"
 #include "game/board.h"
@@ -329,11 +329,13 @@ static void text_set(s16 window, s32 message) {
 // the star's two sides turned upright, show that Up and Down go there; all four are smaller than MP3 has its two.
 #define BUTTON_DETAIL 2
 #define BUTTON_X 44
-#define BUTTONS_Y 43
-#define BUTTONS_STEP 29
+#define BUTTONS_Y 34
+#define BUTTONS_STEP 25
+#define BUTTONS_SCALE 0.85f // the games' three, for room for the arrows over the characters' heads
 #define BUTTON_Y 72 // the star's, and the arrows'
 #define ARROW_SCALE 0.7f
-#define ARROW_GAP 24 // from a button's middle to its arrow's
+#define ARROW_GAP 24 // from the list's button's middle to its arrow's
+#define BUTTONS_ARROW_GAP 20 // and from a game's
 #define BUTTON_PRIORITY 0x2800
 #define BUTTON_TEXT_PRIORITY 0x2328
 #define ON_STAR -1
@@ -351,8 +353,12 @@ static s32 buttons_y(s32 i) {
     return button_count == 1 ? BUTTON_Y : BUTTONS_Y + BUTTONS_STEP * i + (GAMES - button_count) * BUTTONS_STEP / 2;
 }
 
+static f32 button_scale(s32 i, s32 focus) {
+    return (i == focus ? 1.12f : 1.0f) * (button_games[i] == 0 ? 1.0f : BUTTONS_SCALE) / BUTTON_DETAIL;
+}
+
 static void button_draw(s32 i, s32 focus) {
-    f32 scale = (i == focus ? 1.12f : 1.0f) / BUTTON_DETAIL;
+    f32 scale = button_scale(i, focus);
     s32 game = button_games[i];
 
     if (button_anims[i] != -1) {
@@ -366,7 +372,7 @@ static void buttons_focus(s32 focus) {
     s32 i;
 
     for (i = 0; i < button_count; i++) {
-        f32 scale = (i == focus ? 1.12f : 1.0f) / BUTTON_DETAIL;
+        f32 scale = button_scale(i, focus);
 
         if (button_anims[i] != -1) {
             HuSprScaleSet(button_group, i, scale, scale);
@@ -404,6 +410,7 @@ static void buttons_hide(void) {
 }
 
 static void buttons_show(s32 easy) {
+    s32 gap = easy ? ARROW_GAP : BUTTONS_ARROW_GAP;
     s32 here = games_here();
     s32 i;
 
@@ -431,9 +438,9 @@ static void buttons_show(s32 easy) {
     }
     for (i = 0; i < 2; i++) { // MP3's left one is the one up, its right one the one down
         sprite_set(button_group, button_count + i, arrow_anims[i], BUTTON_PRIORITY, BUTTON_X,
-                   i == 0 ? buttons_y(0) - ARROW_GAP : buttons_y(button_count - 1) + ARROW_GAP, ARROW_SCALE, ARROW_SCALE);
+                   i == 0 ? buttons_y(0) - gap : buttons_y(button_count - 1) + gap, ARROW_SCALE, ARROW_SCALE);
         if (arrow_anims[i] != -1) {
-            func_800552DC_main(button_group, button_count + i, 90.0f);
+            func_800552DC_main(button_group, button_count + i, 270.0f);
         }
     }
     if (easy) {
@@ -473,8 +480,8 @@ static void button_say(s32 i, s32 only) {
     func_8010B82C_msetup((s32)(u32)words);
 }
 
-// ALL in greys while any minigame is left out of Normal Play. Its picture and EASY's are 16-colour ones of one palette, so it is the palette
-// that greys, while ALL's side shows.
+// ALL in greys while any minigame is left out of Normal Play. Its picture and EASY's are 16-colour ones of one palette,
+// so it is the palette that greys, while ALL's side shows.
 static u16 icon_colours[16];
 static u16* icon_palette;
 
@@ -571,8 +578,8 @@ static s32 normal_draws_all(void) {
 #define PILL_PRIORITY 0x120
 #define LIST_TEXT_PRIORITY 0x110
 // The switch at the box's top right, over the title's arrow: its text and, under it, its pill.
-#define NORMAL_TEXT_W 100
-#define NORMAL_TEXT_X (BOX_X + BOX_W - 8 - NORMAL_TEXT_W / 2)
+#define NORMAL_TEXT_W 112 // at full size, the text wraps past it
+#define NORMAL_TEXT_X 251
 #define NORMAL_TEXT_Y 31
 #define NORMAL_PILL_Y 44
 #define ON_NORMAL -1 // the row chosen, above the page's first

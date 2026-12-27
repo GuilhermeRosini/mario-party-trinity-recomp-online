@@ -7,6 +7,8 @@
 # config.cpp: its Graphics tab gets src/settings.cpp's options too, where inject.cmake defines COMBINED_SETTINGS.
 # runtime-patches/renderer.patch goes into MP3's RecompFrontend: its set_render_to_ram, read once as the renderer starts,
 # is read before each display list, so src/room_books.cpp can have a few frames copied to RDRAM.
+# runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
+# thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -34,5 +36,8 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
+for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
+    apply $game/lib/mario-party-engine engine.patch src/process_threads.cpp
+done
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp

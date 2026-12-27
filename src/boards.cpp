@@ -66,7 +66,7 @@
 #include "music_room.h"
 #include "room_books.h"
 #include "roms.h"
-#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/rewind_keep.h"
+#include "rewind_state.h"
 
 #if defined(__linux__)
 #include <csignal>
@@ -2408,7 +2408,7 @@ constexpr int MP1_OPTIONS_FIRST = 0x3F;
 static int mp1_chosen = MP1_OPTIONS_FIRST;
 constexpr int MP1_OPTION_BITS = 0xFF;
 
-static mp_rewind::Keep keep(chosen, mp1_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
+static fresh_start::Keep keep(chosen, mp1_chosen); // for rewind and a start over to put back (rewind_state.h)
 
 // An online match starts (src/combined.cpp's combined_use_own_files, on every PC before its first frame): the board and
 // the options are as in a program just started. A match can start in one that has played a party already, and what that

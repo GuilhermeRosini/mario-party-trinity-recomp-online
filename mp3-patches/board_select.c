@@ -52,8 +52,8 @@ extern s16 D_8011A882_msetup; // the setup's mode: its step sets it and waits fo
 extern s16 D_8011A886_msetup; // the mode's answer: negative B
 extern s16 D_8011A938_msetup;
 extern s16 D_8011A948_msetup;
-extern s16 D_8011A990_msetup;       // the figures' turn: 2 away for the pick, 1 back
-extern s16 D_8011A9F2_msetup[][10]; // each player's figure's motion
+extern s16 D_8011A990_msetup;       // set by MP3's step, as below: 2 before the pick, 1 after it
+extern s16 D_8011A9F2_msetup[][10]; // each player's, set by it too: 0xC before, 0xB after
 extern u8 D_8011AA45_msetup;
 
 // The natives (src/boards.cpp): a guest game's board (2 MP2, 1 MP1) in a slot, its guest number (0: not made yet, -1:
@@ -191,9 +191,8 @@ RECOMP_PATCH s16 func_801077E0_msetup(s16 step) {
     return D_8011A886_msetup >= 0 ? step + 1 : step - 1;
 }
 
-// The party setup's board step (its mode 8), as MP3's: the players' figures turned, the pick waited for and the picture
-// shown at the top right, a wide one higher (the process that shows it puts it at MP3's place once, as its fade in
-// starts), and the figures turned back.
+// The party setup's board step (its mode 8), as MP3's but for a wide picture, put higher at the top right (the
+// process that shows it puts it at MP3's place once, as its fade in starts).
 RECOMP_PATCH s16 func_80107B8C_msetup(s16 step) {
     s32 i;
 

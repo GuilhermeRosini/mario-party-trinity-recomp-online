@@ -1,1 +1,0 @@
-- **The costumes on Mario Party 1's boards can be turned off.** Costumes on Boards, a new setting on the Graphics tab, is On from the start. Set to Off, everyone keeps their usual clothes on those boards for the whole party, as in the original game. An online match uses the host's. Asked for by clintosfan ([#500](https://github.com/n64hub/mario-party-trinity-recomp/pull/500)).

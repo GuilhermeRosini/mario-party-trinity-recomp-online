@@ -284,9 +284,22 @@ static s16 text_make(s32 x, s32 y, s32 w, s32 h, f32 scale, s32 priority) {
     return window;
 }
 
+// A text shown. One of MP3's messages without its colours: a few of its minigames' names bring their own.
 static void text_set(s16 window, s32 message) {
     if (window != -1) {
+        u8* from;
+        u8* to;
+
         func_8005B43C_main(window, message, -1, -1);
+        if ((u32)message < 0x80000000) {
+            from = to = *(u8**)((u8*)&D_800CC69C_main[window] + 0xCC); // the window's own copy
+            for (; *from != 0; from++) {
+                if (*from > 8 && *from != 0x0F && *from != 0x16 && *from != 0x19) {
+                    *to++ = *from;
+                }
+            }
+            *to = 0;
+        }
         func_8005BDFC_main(window, 0);
         func_8005FFA8_main(window);
     }

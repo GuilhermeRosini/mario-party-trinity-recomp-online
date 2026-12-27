@@ -759,6 +759,63 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
     logos_place(arg0);
 }
 
+// mp3-patches/minigame_toggles.c's: the player's choice of minigames read, and whether it lets a game's (1 to 3) be
+// drawn, under Easy Play or not.
+void minigame_choices_read(void);
+s32 minigame_allowed(s32 game, s32 id, s32 easy);
+
+#define PICKS_MAX 96 // the kind with the most, 4-player, has about 60
+
+// The minigames a list of the kind draws from, as its entries (guest_pick): MP3's, MP2's and MP1's, those the party's
+// choice lets it (chosen), or MP3's own list and the guests' of the same set. How many.
+static s32 picks_make(s32 kind, s32 chosen, s8* picks) {
+    s32 easy = _CheckFlag(0x20) != 0;
+    s32 mp2 = combined_roulette_mp2(kind);
+    s32 mp1 = combined_roulette_mp1(kind);
+    // MP1's three Bumper Ball Mazes are not a computer's (mp1_no_computer).
+    s32 computer = kind == MINIGAME_ITEM && MBPlayerComCheck(-1) != 0;
+    s32 mp3_count;
+    s32 mp2_count;
+    s32 mp1_count;
+    const u8* mp3_list = mp3_pool(kind, &mp3_count);
+    const Mp2Minigame* mp2_list = mp2_pool(kind, &mp2_count);
+    const Mp2Minigame* mp1_list = mp1_pool(kind, &mp1_count);
+    s32 n = 0;
+    s32 i;
+
+    if (chosen) { // all of MP3's, not its easy ones: the choice says which
+        mp3_count = D_80100EEC_shared_board[kind];
+        mp3_list = D_801020C8_shared_board[kind];
+    }
+    if (mp2 == 0) {
+        mp2_count = 0;
+    }
+    if (mp1 == 0) {
+        mp1_count = 0;
+    }
+    // MP3's left out for a test (a guest's pool 2) while a guest has some of the kind.
+    if ((mp2 == 2 || mp1 == 2) && mp2_count + mp1_count > 0) {
+        mp3_count = 0;
+    }
+    for (i = 0; i < mp3_count && n < PICKS_MAX; i++) {
+        if (!chosen || minigame_allowed(3, mp3_list[i], easy)) {
+            picks[n++] = (s8)mp3_list[i];
+        }
+    }
+    for (i = 0; i < mp2_count && n < PICKS_MAX; i++) {
+        if (chosen ? minigame_allowed(2, mp2_list[i].id, easy) : !easy || mp2_list[i].easy) {
+            picks[n++] = guest_pick(GAME_MP2, mp2_list[i].id);
+        }
+    }
+    for (i = 0; i < mp1_count && n < PICKS_MAX; i++) {
+        if ((chosen ? minigame_allowed(1, mp1_list[i].id, easy) : !easy || mp1_list[i].easy) &&
+            !(computer && mp1_no_computer(mp1_list[i].id))) {
+            picks[n++] = guest_pick(GAME_MP1, mp1_list[i].id);
+        }
+    }
+    return n;
+}
+
 RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
     ItemSlotEntry* entry;
     omObjData* obj;
@@ -768,14 +825,8 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
     s32 i;
     s32 j;
     s32 k;
-    u8* mp3_list;
-    s32 mp3_count;
-    const Mp2Minigame* mp2_list;
-    s32 mp2_count;
-    s32 mp2;
-    const Mp2Minigame* mp1_list;
-    s32 mp1_count;
-    s32 mp1;
+    s8 picks[PICKS_MAX];
+    s32 pick_count = 0;
     s32 tries;
     s32 test;
 
@@ -800,21 +851,14 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
     D_80102C0D_shared_board = category;
 
-    // The pool: MP3's list of the kind, MP2's of it after and MP1's after those; MP3's left out for a test (a guest's
-    // pool 2) while a guest has some of the kind.
-    mp3_list = mp3_pool(category, &mp3_count);
-    mp2_list = mp2_pool(category, &mp2_count);
-    mp1_list = mp1_pool(category, &mp1_count);
-    mp2 = combined_roulette_mp2(category);
-    mp1 = combined_roulette_mp1(category);
-    if (mp2 == 0) {
-        mp2_count = 0;
+    // The pool: those of the kind the player's choice at party setup lets a party draw, or every one the option has
+    // where it lets none (MP1 alone has no Battle or Duel ones), and outside a party (Story Mode, a duel).
+    if (!(GwSystem.playMode & (2 | 4))) {
+        minigame_choices_read();
+        pick_count = picks_make(category, TRUE, picks);
     }
-    if (mp1 == 0) {
-        mp1_count = 0;
-    }
-    if ((mp2 == 2 || mp1 == 2) && mp2_count + mp1_count > 0) {
-        mp3_count = 0;
+    if (pick_count == 0) {
+        pick_count = picks_make(category, FALSE, picks);
     }
 
     for (i = 0; i < D_80100E18_shared_board[category]; i++) {
@@ -831,17 +875,10 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
         func_8005BCA4_main(entry->obj, entry->w / 2, entry->h / 2);
         func_8005BEE0_main(entry->obj, 0);
 
-        // A pool too small for a list of its own (a test's, of one guest's few) lets one in twice after a while.
+        // A pool too small for all of it lets one that was played lately in after a while, and then one in twice.
         for (tries = 0;; tries++) {
-            j = MBRand((f32)(mp3_count + mp2_count + mp1_count));
-            if (j < mp3_count) {
-                D_80102C08_shared_board[i] = (s8)mp3_list[j];
-            } else if (j < mp3_count + mp2_count) {
-                D_80102C08_shared_board[i] = guest_pick(GAME_MP2, mp2_list[j - mp3_count].id);
-            } else {
-                D_80102C08_shared_board[i] = guest_pick(GAME_MP1, mp1_list[j - mp3_count - mp2_count].id);
-            }
-            if (tries >= 200) {
+            D_80102C08_shared_board[i] = picks[MBRand((f32)pick_count)];
+            if (tries >= 400) {
                 break;
             }
 
@@ -855,18 +892,6 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
             if (test != 0 && logo_game(D_80102C08_shared_board[i]) != (test >> 16)) {
                 continue;
             }
-            // The easy set: MP3's list is its easy one already (mp3_pool).
-            if (_CheckFlag(0x20)) {
-                if (j >= mp3_count + mp2_count ? !mp1_list[j - mp3_count - mp2_count].easy
-                                               : j >= mp3_count && !mp2_list[j - mp3_count].easy) {
-                    continue;
-                }
-            }
-            if (category == MINIGAME_ITEM && pick_game(D_80102C08_shared_board[i]) == GAME_MP1 &&
-                mp1_no_computer(pick_id(D_80102C08_shared_board[i])) && MBPlayerComCheck(-1) != 0) {
-                continue;
-            }
-
             for (j = 0; j < i; j++) {
                 if (D_80102C08_shared_board[j] == D_80102C08_shared_board[i]) {
                     break;
@@ -875,6 +900,9 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
             if (j != i) {
                 continue;
+            }
+            if (tries >= 200) {
+                break;
             }
 
             forbidCount = _CheckFlag(0x20) ? D_80100E28_shared_board[category] : D_80100E20_shared_board[category];

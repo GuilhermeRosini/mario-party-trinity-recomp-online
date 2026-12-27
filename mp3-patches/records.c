@@ -588,8 +588,8 @@ static const struct {
     s16 price;
 } yoshis[2 * SHOP_ROWS] = {
     { "a red", "blue", 200 }, { "a light blue", "purple", 200 }, { "a pink", "yellow", 200 }, { "a blue", "pink", 200 },
-    { "a yellow", "green", 200 }, { "a brown", "cream", 200 }, { "an orange", "turquoise", 200 },
-    { "a purple", "orange", 200 }, { "a black", "white", 500 }, { "a white", "light blue", 500 },
+    { "a yellow", "green", 200 }, { "a brown", "beige", 200 }, { "an orange", "dark blue", 200 },
+    { "a purple", "magenta", 200 }, { "a black", "white", 500 }, { "a white", "light blue", 500 },
 };
 static char shop_text[160] __attribute__((aligned(8)));
 

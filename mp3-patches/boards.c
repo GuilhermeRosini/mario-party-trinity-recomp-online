@@ -6602,6 +6602,8 @@ static void yoshi_island_setup(GuestBoard* g) {
 static const s16 peach_spot_at[PEACH_SPOTS] = { 22, 33, 55, 56, 2, 3, 6, 7, 12, 13, 14, 15, 18, 19 };
 static const s16 peach_pot_at[PEACH_SPOTS] = { 70, 71, 72, 73, 74, 75, 59, 60, 61, 62, 63, 64, 65, 66 };
 static const s8 peach_plant_x[PEACH_SPOTS] = { -80, -80, -80, -80, -80, -80, 80, 80, 70, 80, 80, 80, 80, 80 };
+// Each sign's lean to a side in degrees, MP1's table (0x800F7BB8 in its overlay).
+static const s8 peach_plant_lean[PEACH_SPOTS] = { 15, 6, 10, 15, 10, 13, -10, -15, -10, -15, -10, -10, 10, -10 };
 // Each player's plant, by MP3's character: MP1's six (its models 0x1D to 0x22, the sign on each its character's face).
 // Waluigi's and Daisy's are their own signs (guest.signs, made from Mario's, src/combined.cpp's board_signs) made as
 // Wario's and Peach's are, or those two's as they are where theirs could not be made.
@@ -6633,7 +6635,9 @@ static void peach_owner_set(s32 spot, s32 p) {
     }
 }
 
-// A spot's flower (MP1's 0x23) in its place, and its owner's Piranha Plant beside it, facing the spot.
+// A spot's flower (MP1's 0x23) in its place, and its owner's sign beside it, as MP1 stands it (0x800F7178 in its
+// overlay): towards the camera wherever the ? space is, leaned back 30 degrees and to its side. The sign is made to be
+// seen from the front only, so one turned to a ? space behind it wasn't there to see (#481).
 static void peach_spot_show(s32 spot) {
     s32 owner = peach_owner(spot);
     Vec* pot = wl_space(peach_pot_at[spot]);
@@ -6653,7 +6657,9 @@ static void peach_spot_show(s32 spot) {
         o->coords.x = pot->x + peach_plant_x[spot];
         o->coords.y = pot->y;
         o->coords.z = pot->z + 70.0f;
-        face_to(o, wl_space(peach_spot_at[spot]));
+        guest_face(o, 0.0f);
+        o->omObj1->rot.x = -30.0f; // MP3's update of a board model sets only y, from its facing
+        o->omObj1->rot.z = peach_plant_lean[spot];
         peach_plant[spot] = o;
     }
 }
@@ -6785,7 +6791,7 @@ static void peach_happening(void) {
             MBPlayerMotionSet(-1, 1, 2);
             HuPrcSleep(20);
             wl_jump(o, &home, 12, 20.0f);
-            face_to(o, wl_space(space));
+            guest_face(o, 0.0f);
             MBPlayerMotionSet(-1, -1, 2);
         }
         me->star--;

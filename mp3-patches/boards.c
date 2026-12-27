@@ -790,6 +790,13 @@ static s32 guest_battle(GuestBoard* g, s32 masu) {
     return FALSE;
 }
 
+// Pirate Land's three dock spaces, where Sushi's ride starts and ends (pl_ride): blue ones, as MP2 has them, or ? spaces
+// where the party's setup asked for it (PL_DOCKS, saved with the party). The ride is their landing event either way;
+// as ? spaces they pay no coins after it.
+#define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
+#define PL_DOCKS (GwSystem.boardData.bytes[14])
+static const s16 pl_ride_from[3] = { 3, 20, 29 }; // MP2's 8010F448's
+
 static void guest_space_types(GuestBoard* g, u16* data) {
     u16* space;
     s32 i;
@@ -823,6 +830,11 @@ static void guest_space_types(GuestBoard* g, u16* data) {
             default:
                 space[1] = 0;
                 break;
+        }
+    }
+    if (guest_read == PIRATE_LAND && PL_DOCKS) {
+        for (i = 0; i < ARRAY_COUNT(pl_ride_from); i++) {
+            ((u16*)((u8*)data + data[2]))[pl_ride_from[i] * 8 + 1] = 4; // a ? space
         }
     }
 }
@@ -4851,7 +4863,7 @@ static s32 wl_direction_block(s32 p) {
 
 // The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
 // at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM; 2 whether
-// the setup has the Bowser Bomb off (NO_BOMB).
+// the setup has the Bowser Bomb off (NO_BOMB); 3 whether it has Pirate Land's docks as ? spaces (PL_DOCKS).
 s32 combined_mp1_blocks(s32 what);
 __asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
 #define MP1_FS ((u32)combined_mp1_blocks(1))
@@ -9194,7 +9206,6 @@ static void magma_setup(GuestBoard* g) {
 // the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
 // below them, knocked back to the start. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
 // BoardEntry's (src/boards.cpp), as Western Land's.
-#define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
 #define PL_TOLL(t) ((u8)GwSystem.boardData.bytes[12 + (t)]) // each Thwomp's toll, MP2's 800F8CE4[t]: 0 at the start
 #define PL_TOLL_MAX 254                                      // a byte's: MP2's own stops at 999
 #define PL_THWOMP_SPEAKER 0x18
@@ -9204,10 +9215,9 @@ static const s16 pl_thwomp_fork[2] = { 120, 122 };          // its fork, passed 
 static const s16 pl_thwomp_at[2] = { 111, 112 };            // where it stands (80110C8C)
 static const s8 pl_thwomp_paths[2][2] = { { 3, 0xA }, { 5, 6 } }; // the way round, the way it guards
 static const s16 pl_thwomp_gone_at[2] = { 16, 23 };         // passed on the way round: the Thwomp goes
-// The ride: from each of its spaces (pl_ride_from, MP2's 8010F448's) the player steps to the shore, Sushi surfaces at
+// The ride: from each of its spaces (pl_ride_from) the player steps to the shore, Sushi surfaces at
 // the sea's first space, swims to its second, and the player steps off at the far shore and on to the next of them
 // (MP2's 801112D4, 801112E0, 801112EC).
-static const s16 pl_ride_from[3] = { 3, 20, 29 };
 static const s16 pl_ride_shore[3][2] = { { 118, 116 }, { 116, 117 }, { 117, 118 } };
 static const s16 pl_ride_sea[3][2] = { { 98, 99 }, { 99, 100 }, { 100, 98 } };
 static const s16 pl_ride_to[3] = { 20, 29, 3 };
@@ -9477,7 +9487,7 @@ static void pl_hop(s32 p, Vec* to) {
 }
 
 // Sushi's ride (ride, from pl_ride_from[ride]): 5 coins, or all the player has (none, free), and Sushi
-// carries the player over the sea, on to the next ? space, where the player's walk ends.
+// carries the player over the sea, on to the next of its spaces, where the player's walk ends.
 static void pl_ride(s32 ride) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
@@ -9680,7 +9690,7 @@ static void pl_happening(void) {
 
     for (i = 0; i < 3; i++) {
         if (pl_ride_from[i] == MBMasuCurGet()) {
-            return; // a ride's space a test made a ? space: its landing plays the ride (PlRide)
+            return; // a ride's space as a ? one (PL_DOCKS, or a test's): its landing plays the ride (PlRide)
         }
     }
     for (i = 1; i < 10; i++) {
@@ -14992,6 +15002,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
         guest_board() != NULL ? combined_mp1_blocks(0) & 0xFF : 0; // a test's bits left out
     if (guest_board() != NULL && combined_mp1_blocks(2)) {
         GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_BOMB; // MP3's own boards' at the first turn (mp1_turn_start)
+    }
+    if (guest_read == PIRATE_LAND) {
+        PL_DOCKS = combined_mp1_blocks(3);
     }
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded

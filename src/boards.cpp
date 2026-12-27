@@ -2458,12 +2458,14 @@ constexpr int OTHER_OPTIONS_FIRST = 0;
 static int mp1_chosen = MP1_OPTIONS_FIRST;
 static int other_chosen = OTHER_OPTIONS_FIRST;
 static bool bomb_off = false; // MP2's Bowser Bomb, a row with them on every board: one choice for all, on until turned off
+static bool dock_happening = false; // Pirate Land's three dock spaces as ? spaces, a row on that board alone: off, as MP2's, until turned on
 constexpr int MP1_BLOCK_BITS = 0x3F;
 constexpr int MP1_BOARD_BITS = 0xFF; // an MP1 board's: the item shops and battle spaces too
 constexpr int BOMB_BIT = 0x100; // the Bowser Bomb's row, after them
+constexpr int DOCK_BIT = 0x200; // Pirate Land's dock spaces' row, last
 constexpr int ROWS_SHIFT = 16; // the rows the board has, a bit each as the options', above them
 
-static fresh_start::Keep keep(chosen, mp1_chosen, other_chosen, bomb_off); // for rewind and a start over to put back (rewind_state.h)
+static fresh_start::Keep keep(chosen, mp1_chosen, other_chosen, bomb_off, dock_happening); // for rewind and a start over to put back (rewind_state.h)
 
 // An online match starts (src/combined.cpp's combined_use_own_files, on every PC before its first frame): the board and
 // the options are as in a program just started. A match can start in one that has played a party already, and what that
@@ -2471,14 +2473,15 @@ static fresh_start::Keep keep(chosen, mp1_chosen, other_chosen, bomb_off); // fo
 // players' boards would not be the same. Within the match everyone's presses set them alike.
 void combined_boards_match_starts() {
     if (!forced) chosen = 0;
-    if (mp1_chosen != MP1_OPTIONS_FIRST || other_chosen != OTHER_OPTIONS_FIRST || bomb_off) {
+    if (mp1_chosen != MP1_OPTIONS_FIRST || other_chosen != OTHER_OPTIONS_FIRST || bomb_off || dock_happening) {
         fprintf(stderr, "[combined] boards: a match starts: MP1's options 0x%X back to 0x%X, the other boards' 0x%X"
-            " to 0x%X, the Bowser Bomb %s to on\n", mp1_chosen, MP1_OPTIONS_FIRST, other_chosen, OTHER_OPTIONS_FIRST,
-            bomb_off ? "off" : "on");
+            " to 0x%X, the Bowser Bomb %s to on, Pirate Land's dock ? spaces %s to off\n", mp1_chosen, MP1_OPTIONS_FIRST, other_chosen, OTHER_OPTIONS_FIRST,
+            bomb_off ? "off" : "on", dock_happening ? "on" : "off");
     }
     mp1_chosen = MP1_OPTIONS_FIRST;
     other_chosen = OTHER_OPTIONS_FIRST;
     bomb_off = false;
+    dock_happening = false;
 }
 
 static bool mp1_board(int id) {
@@ -2495,7 +2498,7 @@ static int option_bits(int id) {
 }
 
 // combined_mp1_options(set): the options party setup shows for the board picked, set to set first where set is 0 or
-// more: MP1's as mp1_options has them, and the Bowser Bomb (BOMB_BIT). The rows the board has are with them, from
+// more: MP1's as mp1_options has them, the Bowser Bomb (BOMB_BIT) and, on Pirate Land, its docks (DOCK_BIT). The rows the board has are with them, from
 // ROWS_SHIFT up: MP1's with its ROM, whose blocks they are, and the Bomb's with MP2's, whose minigames hand it out.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
@@ -2507,12 +2510,17 @@ extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
         bomb_off = !bomb_off;
         fprintf(stderr, "[combined] boards: the Bowser Bomb set %s at party setup\n", bomb_off ? "off" : "on");
     }
+    const int dock = playable(chosen) && std::string(boards[chosen - 1].name) == "mp2-pirate-land" ? DOCK_BIT : 0;
+    if (set >= 0 && dock != 0 && ((set & DOCK_BIT) != 0) != dock_happening) {
+        dock_happening = !dock_happening;
+        fprintf(stderr, "[combined] boards: Pirate Land's dock ? spaces set %s at party setup\n", dock_happening ? "on" : "off");
+    }
     if (set >= 0 && bits != 0 && (set & bits) != options) {
         options = set & bits;
         fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup, on %s board\n", options,
             &options == &mp1_chosen ? "an MP1" : "an MP2 or MP3");
     }
-    ctx->r2 = (gpr)((options & bits) | (bomb_off ? 0 : bomb) | (bits | bomb) << ROWS_SHIFT);
+    ctx->r2 = (gpr)((options & bits) | (bomb_off ? 0 : bomb) | (dock_happening ? dock : 0) | (bits | bomb | dock) << ROWS_SHIFT);
 }
 
 // The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
@@ -2564,7 +2572,7 @@ static int mp1_options(int id) {
 
 // combined_mp1_blocks(what): what MP1's blocks need on any board, MP3's own too (mp3-patches/boards.c): 0 the party's
 // options (mp1_options), a test's bits with them; 1 where MP1's own files are, 0 without its ROM; 2 whether party setup
-// has the Bowser Bomb off, for the party begun now.
+// has the Bowser Bomb off, and 3 whether it has Pirate Land's dock spaces as ? ones, for the party begun now.
 extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     const Guest& g = guests[G_MP1];
     if ((int32_t)ctx->r4 == 1) {
@@ -2573,6 +2581,10 @@ extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((int32_t)ctx->r4 == 2) {
         ctx->r2 = bomb_off ? 1 : 0;
+        return;
+    }
+    if ((int32_t)ctx->r4 == 3) {
+        ctx->r2 = dock_happening ? 1 : 0;
         return;
     }
     ctx->r2 = (gpr)mp1_options(party_board(rdram));

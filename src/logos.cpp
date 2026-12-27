@@ -172,8 +172,8 @@ namespace {
             return {};
         }
 
-        // The decoder's memory: its game's main and its zeroed data past it, then the picture, a tile's output and the decoder's work at addresses of their own, below a
-        // stack. As the runtime's rdram: each word's bytes swapped.
+        // The decoder's memory: its game's main and its zeroed data past it, then the picture, a tile's output and the
+        // decoder's work at addresses of their own, below a stack. As the runtime's rdram: each word's bytes swapped.
         constexpr uint32_t BASE = 0x80000000, MAIN = 0x80000400, MAIN_ROM = 0x1000;
         constexpr uint32_t PICTURE = 0x80400000, TILE = 0x80500000, WORK = 0x80600000, STACK = 0x807FFF00;
         std::vector<uint8_t> memory(0x800000);

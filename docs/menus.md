@@ -292,4 +292,5 @@ is 0x8F000FD4. MP3's own minigames of each kind are listed in the patch, as its 
 overlay, which isn't in memory at the setup.
 
 At the top right, the picked board's picture has no star behind it any more (`mp3-patches/board_select.c`): it stuck out
-under the picture. The number of turns keeps its own.
+under the picture. The number of turns keeps its own. An MP1 board's picture is twice as wide as MP3's and reached over
+the right arrow of the Mini-Game and Bonus steps, so it sits 14 units higher, above the arrow, at the same size.

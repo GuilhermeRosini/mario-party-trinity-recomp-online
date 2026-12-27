@@ -39,16 +39,21 @@ void func_8010E4BC_msetup(Array2D*, s32, s32);
 void func_8010E4D8_msetup(Array2D*, s32);
 extern f32 D_80119B0C_msetup[]; // the full sizes of the stars at the top right, by place
 void func_8010E8C8_msetup(Array2D*, s32, s32, f32, f32, f32, f32, s32);
+void func_8010B9B8_msetup(s32, s32);
+void func_8010F2F4_msetup(s32, s32);
 void func_8010F320_msetup(s32, s32, s16, s16);
 extern s32 D_80119420_msetup;
 extern s32 D_80119E94_msetup[];
 extern s32 D_80119EAC_msetup[];
 extern s32 D_80119EC4_msetup[];
 extern s32 D_80119EE0_msetup[];
+extern s16 D_8011A880_msetup; // the players
 extern s16 D_8011A882_msetup; // the setup's mode: its step sets it and waits for 0
 extern s16 D_8011A886_msetup; // the mode's answer: negative B
 extern s16 D_8011A938_msetup;
 extern s16 D_8011A948_msetup;
+extern s16 D_8011A990_msetup;       // set by MP3's step, as below: 2 before the pick, 1 after it
+extern s16 D_8011A9F2_msetup[][10]; // each player's, set by it too: 0xC before, 0xB after
 extern u8 D_8011AA45_msetup;
 
 // The natives (src/boards.cpp): a guest game's board (2 MP2, 1 MP1) in a slot, its guest number (0: not made yet, -1:
@@ -87,6 +92,14 @@ void combined_menu_colour(s32 game, void* form);
 #define LOGO_H 0x1E
 // The tabs' middle, where the window's is (the lit tab a little taller).
 #define TABS_Y 0x12
+
+// The picked board's picture at the top right: MP3 puts its middle at CORNER_X, 0x30, at 0.8 of its size. From
+// CORNER_WIDE on (MP1's are 128 wide, MP2's 64, MP3's no wider) it reaches over the right arrow of the steps after it
+// (x to 230, y from 62), and goes higher, over the arrow: its foot at 58, its size kept.
+#define CORNER_X 0x107
+#define CORNER_WIDE 80
+#define CORNER_WIDE_Y 0x22
+static s16 corner_wide = -1; // the picked board's picture when it is that wide, else -1
 
 // The pages, by their game (1 MP1, 2 MP2, 3 MP3), MP1's first, as the games came.
 #define GAME_MP3 3
@@ -178,6 +191,35 @@ RECOMP_PATCH s16 func_801077E0_msetup(s16 step) {
     return D_8011A886_msetup >= 0 ? step + 1 : step - 1;
 }
 
+// The party setup's board step (its mode 8), as MP3's but for a wide picture, put higher at the top right (the
+// process that shows it puts it at MP3's place once, as its fade in starts).
+RECOMP_PATCH s16 func_80107B8C_msetup(s16 step) {
+    s32 i;
+
+    for (i = 0; i < D_8011A880_msetup; i++) {
+        D_8011A9F2_msetup[i][0] = 0xC;
+    }
+    D_8011A990_msetup = 2;
+    HuPrcVSleep();
+    func_8010B9B8_msetup(0x4000, 0x4000);
+    D_8011A882_msetup = 8;
+    do {
+        HuPrcVSleep();
+    } while (D_8011A882_msetup != 0);
+    func_8010F2F4_msetup(D_80119420_msetup, D_8011A886_msetup >= 0 ? 1 : 0xFF);
+    D_8011A990_msetup = 1;
+    HuPrcVSleep();
+    if (D_8011A886_msetup >= 0 && corner_wide >= 0) {
+        func_8000BBD4_main(corner_wide, CORNER_X, CORNER_WIDE_Y);
+    }
+    func_8010B9B8_msetup(0x4000, 0x4000);
+    for (i = 0; i < D_8011A880_msetup; i++) {
+        D_8011A9F2_msetup[i][0] = 0xB;
+    }
+    HuPrcVSleep();
+    return D_8011A886_msetup >= 0 ? step + 1 : step - 1;
+}
+
 RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     Array2D sp20;
     s16 unk_68;
@@ -201,6 +243,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
     s16 title = -1;    // the window naming it, with more than one page, when its tabs can't be drawn
     s32 tabs;          // the tabs name it
     s32 host_w = 0, host_h = 0;
+    s32 shown_w = 0;   // the picture shown's width
 
     boardDescriptionId = NULL;
     mainFSArray = NULL;
@@ -362,6 +405,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             // MP3's slots past its own boards have no picture: a guest's, if it has none, shows MP3's first.
             var_s6 = picture_make(game, curBoardIndex, mainFSArray,
                                   game == GAME_MP3 ? curBoardIndex : 0, &w, &h);
+            shown_w = w;
             if (game != GAME_MP3 && w > 0 && h > 0 && host_w > 0 && host_h > 0) {
                 // As tall as MP3's at most, and up to half as wide again (the guests' are wider than they are tall).
                 f32 sx = (f32)host_w * 1.5f / w;
@@ -445,6 +489,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         D_80119B0C_msetup[0] = 0.0f;
         func_8010F320_msetup(D_80119420_msetup, 0, sp20[0][12], -1);
         func_8010F320_msetup(D_80119420_msetup, 2, backgroundEspriteSlot, var_s6);
+        corner_wide = shown_w >= CORNER_WIDE ? backgroundEspriteSlot : -1;
         func_8001ACDC_main(sp20[1][12]);
     } else {
         for (i = 0; i < 2; i++) {

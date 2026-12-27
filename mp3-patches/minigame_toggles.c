@@ -505,7 +505,8 @@ static s32 games_all_on(void) {
 #define PAGE_LOGO_H 37
 #define PAGE_LOGO_DETAIL 2
 #define TITLE_Y 61
-#define TITLE_ARROW 98 // from the middle to an arrow's
+#define TITLE_W 142 // its text is set from the left: as wide as that
+#define TITLE_ARROW 80 // from the middle to an arrow's
 #define TEXT_LEFT 36
 #define TEXT_W 208
 #define PILL_X 268
@@ -515,7 +516,9 @@ static s32 games_all_on(void) {
 #define REPEAT_AFTER 18
 #define REPEAT_EVERY 3
 #define MENU_DETAIL 3
-// Over all of the screen: the board's picture is at 0x190 to 0x1F4, the players' signs at 0x258.
+// Over all of the screen but MP3's single pictures (the board's, the players' signs), which are nearest of all, at 1 and
+// 2: pictures_behind.
+#define PICTURES_BEHIND 0x150
 #define BOX_PRIORITY 0x140
 #define BAR_PRIORITY 0x130
 #define PILL_PRIORITY 0x120
@@ -807,6 +810,27 @@ static s32 clamped(s32 at, s32 low, s32 high) {
     return at < low ? low : at > high ? high : at;
 }
 
+// MP3's single pictures (InitEspriteSlot's, one sprite each) put behind the list's box, or back.
+static void pictures_behind(s32 behind) {
+    u8* slot = *(u8**)0x800CD1DC;
+    s32 count = *(u16*)0x800C951C;
+    s32 i;
+
+    for (i = 0; slot != NULL && i < count; i++, slot += 0x24) {
+        if (*(u16*)slot & 1) { // in use
+            s16 group = *(s16*)(slot + 4);
+            u8* sprite = *(u8**)((*(u8***)0x800CDD70)[group] + 0x10);
+            s32 priority = *(u16*)(sprite + 0x14);
+
+            if (behind && priority < LIST_TEXT_PRIORITY) {
+                HuSprPriSet(group, 0, priority + PICTURES_BEHIND);
+            } else if (!behind && priority >= PICTURES_BEHIND && priority < PICTURES_BEHIND + LIST_TEXT_PRIORITY) {
+                HuSprPriSet(group, 0, priority - PICTURES_BEHIND);
+            }
+        }
+    }
+}
+
 // The list, until B or Start.
 static void menu_run(void) {
     s32 at = 0;
@@ -820,12 +844,13 @@ static void menu_run(void) {
     if (menu_group != -1) {
         HuAudFXPlay(SOUND_OPEN);
         caption_show(FALSE);
+        pictures_behind(TRUE);
         menu_marks_hide();
         for (i = 0; i <= BOX_FRAMES; i++) {
             box_place(i);
             HuPrcVSleep();
         }
-        menu_title = text_make(PAGE_X, TITLE_Y, BOX_W - 24, 0x14, 1.0f, LIST_TEXT_PRIORITY);
+        menu_title = text_make(PAGE_X, TITLE_Y, TITLE_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
         text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
         for (i = 0; i < ROWS; i++) {
             menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
@@ -910,6 +935,7 @@ static void menu_run(void) {
             HuPrcVSleep();
         }
         HuSprGrpKill(menu_group);
+        pictures_behind(FALSE);
         caption_show(TRUE);
     }
     for (i = 0; i < ANIM_END; i++) {

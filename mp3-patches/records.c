@@ -557,6 +557,7 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 #define COSTUME_PRICE 500
 #define COSTUMES_TOP 36
 #define COSTUME_H 14 // a window's line
+#define COSTUMES_H 84 // all five lines: MP3 turns the page after four in one of 74
 #define SOUND_YES 2
 #define SOUND_NO 4
 #define SOUND_BOUGHT 0x105 // minigame_room.c's
@@ -605,7 +606,7 @@ static void costumes_page(s16 x, s16 y) {
     lines[0] = text_window((s32)(u32)"\x0B\x05" "Costumes\x08", x, y, TEXT_W, TEXT_H);
     lines[1] = text_window((s32)(u32)"\x0B" "Coins in the bank", x, y + 17, TEXT_W, TEXT_H);
     lines[2] = text_window(MSG_BACK, x, y + BACK_TOP, TEXT_W, TEXT_H);
-    list = lines[3] = text_window((s32)(u32)"\x0B", x, y + COSTUMES_TOP, TEXT_W, COSTUMES * COSTUME_H + 4);
+    list = lines[3] = text_window((s32)(u32)"\x0B", x, y + COSTUMES_TOP, TEXT_W, COSTUMES_H);
     while (1) {
         state = combined_bank_costumes();
         coins = combined_bank_coins();

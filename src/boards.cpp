@@ -286,6 +286,14 @@ namespace {
         { "mp1-eternal-star", { 18, 30, 56, -1 } },
     };
 
+    const int16_t* battles_of(const char* board) {
+        static const int16_t none[4] = { -1, -1, -1, -1 };
+        for (const auto& battles : mp1_battles) {
+            if (std::strcmp(battles.name, board) == 0) return battles.spaces;
+        }
+        return none;
+    }
+
     bool mapped = false;
     std::array<uint32_t, 2> mp1_signs{}; // Waluigi's and Daisy's MP1 pot signs in MP1's file system (combined_mp1_board_signs)
     std::array<uint32_t, 2> mp2_costumes{}; // Waluigi's and Daisy's first in MP2's (combined_mp2_board_costumes)
@@ -1999,6 +2007,13 @@ int combined_boards_mp1_board(uint8_t* rdram) {
     return -1;
 }
 
+// That board's battle spaces, four with -1 for none: none unless the party asked for them (boardData.bytes[8],
+// mp3-patches/boards.c's MP1_OPTIONS and MP1_BATTLE_SPACES), for the scenes MP1 draws the board in.
+const int16_t* combined_boards_mp1_battles(uint8_t* rdram) {
+    const bool asked = combined_boards_mp1_board(rdram) >= 0 && (MEM_B(0, (gpr)(int32_t)0x800CD09E) & 0x80) != 0;
+    return battles_of(asked ? boards[party_board(rdram) - 1].name : "");
+}
+
 // The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
 // 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
 int combined_boards_mp2_board(uint8_t* rdram) {
@@ -2521,11 +2536,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         }
         h(0x670, (int16_t)n);
     }
-    for (int i = 0; i < 4; i++) h(0x690 + i * 2, -1);
-    for (const auto& battles : mp1_battles) {
-        if (std::strcmp(battles.name, b.name) != 0) continue;
-        for (int i = 0; i < 4; i++) h(0x690 + i * 2, battles.spaces[i]);
-    }
+    for (int i = 0; i < 4; i++) h(0x690 + i * 2, battles_of(b.name)[i]);
     MEM_W(0x698, out) = guests[G_MP2].base + guests[G_MP2].mainfs;
     h(0x46, (int16_t)events.size());
     int counts[9]{};

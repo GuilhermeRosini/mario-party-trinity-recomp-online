@@ -455,6 +455,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
   Battle spaces as the board loads (trace 122: the space), so a landing plays MP3's battle (`func_800FB624`): the
   Goomba, the stake, the pot and a Battle minigame of any of the three games. With the option off no space is changed.
+  A scene MP1 plays draws the board itself, so `mp1-patches/battle_spaces.c` puts them, with MP2's picture, on that one
+  too.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.

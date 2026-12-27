@@ -1,1 +1,0 @@
-- **Memory Match is Memory Match.** When the Item Game roulette landed on Mario Party 1's Memory Match, Mario Party 3's Winner's Wheel was played instead, every time. Memory Match now plays. Reported by Kevan33 ([#511](https://github.com/n64hub/mario-party-trinity-recomp/issues/511)).

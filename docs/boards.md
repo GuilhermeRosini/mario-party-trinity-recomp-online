@@ -76,7 +76,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
-| 0x8F000F98 | `combined_board_costume(guest, chr)`: on an MP2 board with costumes, the costume model a player wears there (Board costumes, below), as a guest file, high or low by Character Models; 0 on any other board. |
+| 0x8F000F98 | `combined_board_costume(guest, chr)`: on a guest board with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board. |
 | 0x8F000FA0 | `combined_board_fast()`: 1 when the Board Movement option is Fast, which walks MBMain at the pause menu's Fast whatever it says (an MP1 board's walk, What the patch does with it below). |
 | 0x8F000FA8 | `recomp_model_leapt(slot)`: the engine's own (mario-party-engine's `src/model_ids.cpp`): a model put elsewhere at once, so no frame between the game's draws it on the way (the target of Wario's Battle Canyon's cannons, `wbc_target`). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
@@ -606,9 +606,20 @@ minigame left the player, which the board, back, pays where it gives an Item min
   patched `MBPlayerModelCreate` asks `combined_board_costume` for the costume: each MP2 character's dir has five
   pairs, low then high, 0xD4/0xD5 to 0xDC/0xDD, in MP2's board order (Western, Pirate, Horror, Space, Mystery), the dir
   read from MP2's character table (ROM 0xCE038, 0x18 bytes a character, the dir at 4). The piece is made from that
-  file (`MBModelFileCreate`, GUEST_DATA) with MP3's shadow and scale for the character, and plays MP3's motions, as
+  file (`MBModelFileCreate`, GUEST_DATA and COSTUME_DATA) with MP3's shadow and scale for the character, and plays MP3's motions, as
   MP2's costumes share its characters' skeletons. Character Models picks the pair's high or low model as the piece is
   made. The Bowser Suit's piece keeps MP3's.
+- **MP2's costumes on MP1's boards.** MP1 has no costumes, so six of its boards have the one of MP2's five that fits
+  them: Wario's Battle Canyon the cowboy's, Yoshi's Tropical Island the pirate's, Mario's Rainbow Castle the wizard's,
+  Eternal Star the space suit, DK's Jungle Adventure and Bowser's Magma Mountain the explorer's. On Peach's Birthday
+  Cake and Luigi's Engine Room the players keep their usual clothes. One
+  function says which board has which (`board_costume` in src/boards.cpp), and the board, the scenes and the minigames
+  all ask it. The piece is made as on MP2's boards, from MP2's file system (COSTUME_DATA: `GuestBoard`'s costumeFs, not
+  its fs, which is MP1's). MP1's own scenes (its opening, Boo, Koopa, Bowser, Chance Time, the boards' events, the
+  party's end) are dressed for the trip whatever the setting (`play_guest_scene`), in the models made
+  for MP1's minigames (below). Bowser's minigame runs in the same trip as his scene: with Costumes in Minigames Off,
+  `mp1_goto_hook` takes the costumes off as the scene leaves for its explanation and puts them back on as it returns to
+  him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players.
 - **Waluigi's and Daisy's board costumes.** MP2 made none for them, so `src/costumes.cpp` makes them on the player's PC
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each
@@ -625,7 +636,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   dirs in MP3's image of the ROMs (`combined_mp2_board_costumes`). One that can't be made is MP3's plain model.
 - **The costumes in the party's minigames** (issue 483). MP2 dresses its players for the board alone, and so do we
   unless Costumes in Minigames on the Graphics tab is On (Off from the start; an online match's players share the
-  host's). On, a party on one of those five boards keeps its costume in every minigame and scene it goes to, whichever
+  host's). On, a party on one of those five boards, or of MP1's six, keeps its costume in every minigame and scene it goes to, whichever
   game's (`party_costumes` in src/combined.cpp): while the scene runs, the entries of the character's own models in its
   dir's file table are the costume's, the high and medium ones the high costume, the low one the low. MP2's dirs are
   changed in its ROM as a stand-in's files are (`dress_mp2`). MP3's have a file table of their own a costume, at the end

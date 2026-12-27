@@ -78,6 +78,9 @@ s16 combined_baby_bowser_space(void);
 s16 combined_bowser_start(void);
 s32 combined_bowser_way(s16 space, s16 from, s32* link, s32* idx);
 
+// boards.c's: the board's view wiped shut (func_800F29EC opens it).
+Process* func_800F292C_shared_board(void);
+
 // mp3-patches/boards.c's: Baby Bowser's figure at his place shown (1) or hidden (0), where there is one.
 void combined_baby_bowser_show(s32 on);
 
@@ -243,11 +246,13 @@ static void bowser_take_at(s16 at, s32* taken) {
 }
 
 // Bowser put down elsewhere, where a board's own event sends a player (a cannon's shot, a warp, a pipe): he goes where he
-// stands as he does at his walk's end, the camera moves there, and he comes out of the ground.
+// stands as he does at his walk's end, the view wipes shut and open again there, and he comes out of the ground.
 static void bowser_send(Object* obj, s32 link, s32 idx) {
     MBPlayerMotionSet(-1, -1, 2);
     HuAudFXPlay(0x143);
     bowser_scale(obj, 1.0f, 0.0f, 15);
+    HuPrcChildLink(HuPrcCurrentGet(), func_800F292C_shared_board());
+    HuPrcChildWait();
     MBMoveMasuSet(4, link, idx);
     HuVecCopy3F(&obj->coords, &MBMasuGet(MBMasuLinkMasuIdGet(link, idx))->coords);
     HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());

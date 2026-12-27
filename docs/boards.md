@@ -736,6 +736,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   same trip. The coins and Stars a scene moves come back and are given or taken by MP3's rules; the Bowser space's
   outcome comes back with them, and the Appearing Act's Bowser walks at the turn's end as a Bomb's does (boardData's
   byte 15, `guest_appearing_act_take`). Each is traced (40: the scene, the player, what it returned).
+  MP3's Bowser Phone leaves the board for the same Bowser overlay, for the player it called (#566), so on a guest board
+  that player gets the scene of the board's own Bowser space: MP2's as above, MP1's its overlay 0x46, as on an MP1
+  board's Bowser spaces. The phone is an item, used with the board paused and the players' boxes turned to their items, so
+  `guest_phone_scene` first lets the board go on and turns the boxes back. MP3 comes back from its scene to a board made
+  again; here the board never left, so the phone returns (`item_koopa_phone`) and its user rolls the dice.
 - **The wipes around a scene.** A board closes for a scene, and opens after it, with the wipe its own game uses there:
   a shape (`guest_wipe`, the guest's own 64x64 mask drawn by MP3's shape wipe), not MP3's stripes, which tore these
   frames into black bands. `scene_wipe_type` (`mp3-patches/chance_time.c`) has each scene's type, read from both games'

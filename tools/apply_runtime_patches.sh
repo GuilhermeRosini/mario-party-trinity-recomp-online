@@ -37,7 +37,9 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
-    apply $game/lib/mario-party-engine engine.patch src/process_threads.cpp
+    # a pin that has the change already takes no patch
+    git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||
+        apply $game/lib/mario-party-engine engine.patch src/process_threads.cpp
 done
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp

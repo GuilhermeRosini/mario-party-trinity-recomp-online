@@ -273,6 +273,26 @@ namespace {
                 p += c.data[2 + i];
             }
         }
+        // MP2's stand-ins (src/combined.cpp's slot_dirs) have their face named as his in his slot: not green, not his.
+        for (const Chunk& t : chunks) {
+            const uint16_t id = u16(t.data, 0);
+            if (t.tag != BMP1 || id >= names.size() || (names[id] != "c003l_0_DEF" && names[id] != "c003n_0_DEF")) {
+                continue;
+            }
+            for (const Chunk& c : chunks) {
+                if (c.tag != PAL1 || u16(c.data, 0) != u16(t.data, 9)) {
+                    continue;
+                }
+                bool green = false;
+                for (size_t at = 4; at + 4 <= c.data.size() && !green; at += 4) {
+                    const Rgb was = Rgba32::read(&c.data[at]);
+                    green = was.c[1] - std::max(was.c[0], was.c[2]) > 60;
+                }
+                if (!green) {
+                    return false;
+                }
+            }
+        }
         const Greens greens = known || std::any_of(names.begin(), names.end(), [](std::string_view n) {
             return his_texture(n) && vehicle_texture(n);
         }) ? THING : SKIN;

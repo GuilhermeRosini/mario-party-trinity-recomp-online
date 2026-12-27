@@ -1,0 +1,36 @@
+// Yoshi's colours of the coin bank, put on him in every file MP1 unpacks (src/yoshi.cpp, docs/characters.md).
+#include "patches.h"
+
+typedef struct {
+    u16 chunk_len;
+    s16 pad;
+    u32 src;
+    u8* dest;
+    u32 len;
+} Decode;
+
+void func_80017150(Decode*); // not packed
+void func_800171EC(Decode*); // LZ
+
+// What is Yoshi's in the file at data, its size size, in the colour he has on (a native, src/yoshi.cpp).
+s32 combined_yoshi_file(void* data, s32 size);
+__asm__(".globl combined_yoshi_file\n combined_yoshi_file = 0x8F000F1C\n");
+
+// MP1's DecodeFile, every file read's.
+RECOMP_PATCH void DecodeFile(u32 src, void* dest, s32 len, s32 type) {
+    Decode decode;
+
+    decode.src = src;
+    decode.dest = dest;
+    decode.len = len;
+    decode.chunk_len = 1024;
+    switch (type) {
+        case 0:
+            func_80017150(&decode);
+            break;
+        case 1:
+            func_800171EC(&decode);
+            break;
+    }
+    combined_yoshi_file(dest, len);
+}

@@ -286,6 +286,18 @@ minigame left the player, which the board, back, pays where it gives an Item min
   steal at the board's own Boo with MP2's coming and going: Boo fades in at his place with MP2's sound, turns to the
   player and the camera goes to him; at the end he fades out and the camera comes back. Chilly's `MB1Ev_Teresa` can't
   play there: it finds its Boo by the space on the player's path, so on a guest board it made a Boo off camera. The bank and the shop are the board's own buildings.
+- **MP1's Star show** (`MB1Ev_StarMapView`, `mp1_star_show`): on an MP1 board the show of where the Star is, at the
+  party's first Star and after each purchase that moves it, is MP1's (`func_800F6CD8` on DK's Jungle Adventure, the same
+  on its other boards), where MP3's Tumble said MP3's lines (issue 478). MP1's guide Toad (its model 0x5D) stands in
+  MP3's guide corner and camera, upright as MP1 has him, at 1.0 (MP1's 0.5 from a camera half as far off), and hops in
+  with his motion 0x70003. He says page 1 with his voice (0x465); the camera goes to the Star's place at 5.0, where the
+  board's own Toad stands through the whole show; the Star (0x40) comes out 500 over him with 0x6D, sparkling
+  (`mp1_show_frames`: MP1's 0x6B, one a frame, each out 16), and 30 frames later goes down onto him with 0x44, spinning
+  20 degrees and shrinking 0.02 a frame; page 2 is said meanwhile. The pages are 0x4E8 and 0x4E9 of the party's first
+  Star, 0x4EA and 0x4EB of a next one, and 0x4E6 and 0x4E7 on the boards whose Star stays (`mp1_star_stays`). Without
+  MP1's guide model the show is MP3's. Traced (120).
+- **The Star show's song** is the board's game's: MP1's 0x2B, MP2's 0x11 (`star_songs`, merged with the boards' songs;
+  `GuestBoard`'s `starSong`), MP3's 0x12 without them (trace 99, its last number 5).
 - **MP2's Star show** (`MB1Ev_StarMapView`, `mp2_star_show`, `mp2_guides`): on an MP2 board the Star's show, at the
   party's first Star and after each purchase, is MP2's (its boards' `func_80102FFC`, the same on all six), by the
   board's own MP2 guide in MP3's guide corner and camera (issue 186): Toad in the board's dress, or Baby Bowser on
@@ -532,8 +544,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
     and 0xED in turn, one for each fireball;
   - Eternal Star: 0x47, the smoke a warp (and Bowser's send) leaves and arrives in, and at a ? space; 0x4D, Bowser's
     laugh before he sends the player off.
-  MP1's star show (0x6D, 0x44 and Toad's 0x465) plays in MP1's own Star scene (overlay 0x44, below), not on the board,
-  and Eternal Star's Baby Bowser announcement (0xF0) isn't rebuilt, so none of those is merged; nor are the space sounds Eternal Star's overlay plays by a space's type as
+  - every board's Star show (MP1's Star show, above): Toad's 0x465, and 0x6D and 0x44 as the Star comes out and goes
+    down.
+  Eternal Star's Baby Bowser announcement (0xF0) isn't rebuilt, so it isn't merged; nor are the space sounds Eternal Star's overlay plays by a space's type as
   it moves a player over spaces (0x2F to 0x61, at 0x800F9CEC and 0x800F9F40), no event's. Peach's
   Birthday Cake's and Yoshi's Tropical Island's overlays play only the Koopa's 0x432 and the star show's. MP1's own scenes (its Koopa, Boo and Bowser, a door switch paid for)
   play in MP1, with its sounds.
@@ -1351,7 +1364,7 @@ the signs' byte plus 256 on the last turn plus 4096 times the line-up (a round's
 the turn); 96 a runner: as the lead reaches them, the player, their space, -1; once set down, the player, the coins
 paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the

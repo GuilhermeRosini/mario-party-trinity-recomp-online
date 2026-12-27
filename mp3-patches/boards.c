@@ -2827,7 +2827,7 @@ static void GuestMp1BooBell(void) {
 
 static s32 mp1_bowser_visit(s32 scene) {
     s32 p = GwSystem.current_player_index;
-    s32 played = combined_mp1_play(scene, p);
+    s32 played = p < 4 ? combined_mp1_play(scene, p) : 0; // none for the Bowser Bomb's Bowser
 
     combined_board_trace(48, MBMasuCurGet(), p, (scene << 12) | played);
     return played;
@@ -4871,6 +4871,9 @@ static void GuestMp1Koopa(void) {
     s32 passes = (had & 0x7FFF) + 1;
     s32 played = 0;
 
+    if (p >= 4) { // the Bowser Bomb's Bowser is no player: no coins for him, no scene, no pass counted
+        return;
+    }
     MP1_KOOPA_PASSES = (s16)((had & MP1_KOOPA_SHOWN) | (passes & 0x7FFF));
     if (!last && (passes % 10 == 0 || !(had & MP1_KOOPA_SHOWN))) {
         MP1_KOOPA_PASSES = (s16)((u16)MP1_KOOPA_PASSES | MP1_KOOPA_SHOWN);
@@ -5316,6 +5319,11 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
                     if (entry->unk_0A == 0) {
                         mp1_block_roll(arg0, entry); // a plain die's roll, not a Mushroom's, a Slow's or a forced one
                     }
+                }
+                // Three alike pay the roller coins, and the Bowser Bomb's Bowser has none to be paid: never his roll.
+                while (arg0 == 4 && entry->rollValueIdx == 2 && entry->rollValue[0] == entry->rollValue[1] &&
+                       entry->rollValue[0] == entry->rollValue[2]) {
+                    entry->rollValue[2] = (rand8() % 10) + 1;
                 }
                 break;
             case 3:

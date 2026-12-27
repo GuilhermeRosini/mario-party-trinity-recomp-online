@@ -393,8 +393,14 @@ static void coin_change_at(s32 player, f32 pos2d[2]) {
 
 RECOMP_PATCH void MBCoinChangeCreate(s32 player, s32 coins) {
     f32 pos2d[2];
-    s32 made = D_80102C20_shared_board[player] == -1;
+    s32 made;
 
+    // A player's alone: MP3 keeps four of these numbers, and one for the Bowser Bomb's Bowser (player 4) wrote over
+    // player 0's, whose end at the round's minigame then crashed.
+    if (player < 0 || player >= 4) {
+        return;
+    }
+    made = D_80102C20_shared_board[player] == -1;
     D_80102C48_shared_board = 1;
     func_800E1934_shared_board_000F5554(player, coins);
     if (made && D_80102C20_shared_board[player] != -1) {

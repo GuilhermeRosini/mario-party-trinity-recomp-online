@@ -1,0 +1,1 @@
+- **An online match can start from the running game.** Starting a match from the mode select's Online, still being tested, has the game start over in the same window, and Mario Party Trinity froze there. All three games now start over with it, and the match begins.

@@ -139,13 +139,17 @@ namespace {
         return s != nullptr ? s->play_aspect() : 0.0f;
     }
 
+    // No match yet: the next one counts its frames from 0.
+    void no_facts() {
+        flushed = 0;
+        std::fill(has_own, has_own + GAMES, false);
+        lent_to = -1;
+    }
+
     // The facts the game playing is handed this frame (the top of this file).
     void hand_facts(uint8_t* rdram, gpr io, int slot, bool in_match) {
         if (!in_match || slot < 0 || slot >= GAMES) {
-            // No match this frame: the next one counts its frames from 0.
-            flushed = 0;
-            std::fill(has_own, has_own + GAMES, false);
-            lent_to = -1;
+            no_facts();
             return;
         }
         const uint64_t now = flushed++;
@@ -180,6 +184,11 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     if (slot == 0) {
         combined_boot_guests(rdram); // their own pad flushes come here in turn, on the match's next frames
     }
+}
+
+// The game starts over in the window it runs in (src/combined.cpp's starts_over): its match hasn't had a frame.
+void combined_online_starts_over() {
+    no_facts();
 }
 
 // Once, after MP3's init_netplay and before any match: the launcher's (src/launcher.cpp), before its Online option.

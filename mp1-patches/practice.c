@@ -23,8 +23,8 @@ TextWindow* func_8006DD60(s16 window);
 #define RULES 0x6F
 #define BUTTON_R 0x10
 #define BUTTON_START 0x1000
-#define BUTTON_LEFT 2
-#define BUTTON_RIGHT 1
+#define BUTTON_C_LEFT 2
+#define BUTTON_C_RIGHT 1
 #define HIDDEN 0x8000
 
 // Pictures: MP2's "PRACTICE R", its "QUIT R" and its title of the practice page (src/combined.cpp's FROM_MP2 before
@@ -292,8 +292,8 @@ RECOMP_PATCH void func_800F7C58_MinigameInstructions(void) {
         }
         for (i = 0; i < 4; i++) {
             u16 pressed = PADS_PRESSED[(RULES_KIND == 0) ? GwPlayer[RULES_PLAYER].port : i];
-            if ((pressed & (BUTTON_LEFT | BUTTON_RIGHT)) && practice != PRACTICE_CHOSEN) {
-                page_moved((pressed & BUTTON_LEFT) ? -1 : 1);
+            if ((pressed & (BUTTON_C_LEFT | BUTTON_C_RIGHT)) && practice != PRACTICE_CHOSEN) {
+                page_moved((pressed & BUTTON_C_LEFT) ? -1 : 1);
                 break;
             }
             if (pressed & BUTTON_START) {

@@ -2846,9 +2846,20 @@ static s16 line_speaker(s16 speaker) {
 // portrait (line_speaker's, an MP1 board's speakers' in mp1_say and wl_window, MP2's in guest_line's swapped lines)
 // with its game's text (a text, not an id: above 0x80000000, as window.c tells them) gets it here, at the text's
 // start, each line's (after 0x0A) and each page's (after 0xFF, past its 0x0B), where a line hasn't it already.
-// Without it the portrait covers each line's first letters.
+// Without it the portrait covers each line's first letters. A few of MP2's lines have it after a colour or an outline
+// (Baby Bowser's "<03><1A><1A><1A><1A><19>here are 5 Coins!", 0x424), which take no room themselves: those have it too,
+// and given it twice they started far to the right (issue 516).
 #define PORTRAIT_ROOM 4
 static char room_text[256 + 64] __attribute__((aligned(8)));
+
+// Whether a line has its portrait's room already: a 0x1A first, past its colours (0x01 to 0x08, and 0x19, their end)
+// and its outline's start and end (0x0F, 0x16).
+static s32 line_has_room(const u8* c) {
+    while ((*c >= 0x01 && *c <= 0x08) || *c == 0x0F || *c == 0x16 || *c == 0x19) {
+        c++;
+    }
+    return *c == 0x1A;
+}
 
 static s32 portrait_room(s16 speaker, s32 msg) {
     const u8* in = (const u8*)msg;
@@ -2862,7 +2873,7 @@ static s32 portrait_room(s16 speaker, s32 msg) {
     }
     for (; *in != 0 && n < sizeof(room_text) - PORTRAIT_ROOM - 1; in++) {
         if (line_start && *in != 0x0B) {
-            if (*in != 0x1A) {
+            if (!line_has_room(in)) {
                 for (i = 0; i < PORTRAIT_ROOM; i++) {
                     out[n++] = 0x1A;
                 }

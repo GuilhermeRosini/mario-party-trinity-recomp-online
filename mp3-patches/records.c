@@ -556,14 +556,14 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 #define COSTUMES 5 // src/boards.cpp's board_costume's numbers
 #define COSTUME_PRICE 500
 #define COSTUMES_TOP 36
-#define COSTUME_H 16 // a window's line
+#define COSTUME_H 14 // a window's line
 #define SOUND_YES 2
 #define SOUND_NO 4
 #define SOUND_BOUGHT 0x105 // minigame_room.c's
-#define ROW_INDENT "\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A"
+#define ROW_INDENT "\x1A\x1A" // the glove's room
 #define ROW(name) ROW_INDENT "\x0C" name "\x0D"
 
-static const char* const costume_names[COSTUMES] = { "Cowboy", "Pirate", "Wizard", "Space Suit", "Explorer" };
+static const char* const costume_names[COSTUMES] = { "Cowboy", "Pirate", "Wizard", "Space", "Explorer" };
 static char costume_text[160] __attribute__((aligned(8)));
 
 // What an unbought one's A says and asks, in the list's place; whether to buy it.
@@ -582,11 +582,11 @@ static s32 costume_ask(s16 list, s32 costume, s32 coins) {
         return 0;
     }
     HuAudFXPlay(SOUND_YES);
-    at = text_add(at, "Buy ");
+    at = text_add(at, "Buy the ");
     at = text_add(at, costume_names[costume]);
-    at = text_add(at, " for ");
+    at = text_add(at, " costume for\x0A");
     at = number_add(at, COSTUME_PRICE);
-    text_add(at, " coins\xC3\x0A" "All four players wear it\x82\x0A" "on every board\x85\x0A"
+    text_add(at, " coins\xC3 All four players\x0A" "wear it on every board\x85\x0A"
                  ROW("Yes") "\x0A" ROW("No"));
     func_8005B43C_main(list, (s32)(u32)costume_text, -1, -1);
     while (func_8005E0C0_main(list) != 0) {
@@ -620,7 +620,7 @@ static void costumes_page(s16 x, s16 y) {
             values[1 + i] = value_window(line_text[1 + i], x, y + COSTUMES_TOP + i * COSTUME_H);
         }
         func_8005B43C_main(list, (s32)(u32)("\x0B" ROW("Cowboy") "\x0A" ROW("Pirate") "\x0A" ROW("Wizard") "\x0A"
-                                             ROW("Space Suit") "\x0A" ROW("Explorer")), -1, -1);
+                                             ROW("Space") "\x0A" ROW("Explorer")), -1, -1);
         while (func_8005E0C0_main(list) != 0) {
             HuPrcVSleep();
         }

@@ -583,7 +583,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - **MP2's costumes on MP1's boards.** MP1 has no costumes, so six of its boards have the one of MP2's five that fits
   them: Wario's Battle Canyon the cowboy's, Yoshi's Tropical Island the pirate's, Mario's Rainbow Castle the wizard's,
   Eternal Star the space suit, DK's Jungle Adventure and Bowser's Magma Mountain the explorer's. On Peach's Birthday
-  Cake and Luigi's Engine Room the players keep their usual clothes, and so they do on all eight without MP2's ROM. One
+  Cake and Luigi's Engine Room the players keep their usual clothes. One
   function says which board has which (`board_costume` in src/boards.cpp), and the board, the scenes and the minigames
   all ask it. The piece is made as on MP2's boards, from MP2's file system (COSTUME_DATA: `GuestBoard`'s costumeFs, not
   its fs, which is MP1's). MP1's own scenes (its opening, Boo, Koopa, Bowser, Chance Time, the boards' events, the

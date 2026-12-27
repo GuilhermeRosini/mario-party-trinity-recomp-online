@@ -42,7 +42,7 @@
 #include "librecomp/game.hpp"
 #include "recompui/renderer.h"
 
-#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/rewind_keep.h"
+#include "rewind_state.h"
 
 extern "C" void osViGetNextFramebuffer_recomp(uint8_t* rdram, recomp_context* ctx);
 
@@ -85,10 +85,11 @@ namespace {
         recompui::renderer::set_render_to_ram(on);
     }
 
-    // For rewind to put back, the renderer's copying off, for frame() to turn on again.
-    mp_rewind::Keep keep(play);
+    // For rewind and a start over (rewind_state.h) to put back, the renderer's copying off, for frame() to turn on again.
+    fresh_start::Keep keep(play);
     class KeptToRam final : public mp_rewind::Kept {
     public:
+        KeptToRam() { fresh_start::add(this); }
         std::shared_ptr<const void> copy() const override { return nullptr; }
         void put_back(const void*) override {
             if (to_ram) render_to_ram(false);

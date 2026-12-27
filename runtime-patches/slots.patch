@@ -1,8 +1,8 @@
 diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
-index 22557e4..99c9f8a 100644
+index 22557e4..87751cd 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
-@@ -140,6 +140,46 @@ namespace recomp {
+@@ -140,6 +140,51 @@ namespace recomp {
      void start(const Configuration& cfg);
  
      SaveType get_save_type();
@@ -39,6 +39,11 @@ index 22557e4..99c9f8a 100644
 +        // Called at the end of each switch but a slot's first (its boot): the game switched to in place but not running
 +        // yet, the other parked, and no RSP task in flight, so either's sound can be made and queued here.
 +        void set_switch_hook(void (*hook)(int from, int to));
++        // Called by a restart of the app (restart_game), which ends every slot's game and boots slot 0's alone: before
++        // its own before_boot, with every game thread ended and slot 0 in place. The others are as before their first
++        // boot, and the next switch to one boots it again, its register_game not called: what that registered stays, and
++        // so does its ROM as it was set, for the host to put back what it changed in it.
++        void set_restart_hook(void (*hook)(uint8_t* rdram));
 +        // Whether a game was started: false where the program quit from its launcher.
 +        bool game_ran();
 +    }
@@ -167,7 +172,7 @@ index 701184b..b8978d6 100644
      return at - from;
  }
 diff --git a/librecomp/src/overlays.cpp b/librecomp/src/overlays.cpp
-index 0204692..bad3530 100644
+index 0204692..78a5f20 100644
 --- a/librecomp/src/overlays.cpp
 +++ b/librecomp/src/overlays.cpp
 @@ -46,6 +46,45 @@ extern "C" {
@@ -216,7 +221,17 @@ index 0204692..bad3530 100644
  void recomp::overlays::register_overlays(const overlay_section_table_data_t& sections, const overlays_by_index_t& overlays) {
      sections_info = sections;
      overlays_info = overlays;
-@@ -413,9 +452,26 @@ recomp_func_t* recomp::overlays::get_func_by_section_rom_function_vram(uint32_t
+@@ -274,6 +313,9 @@ extern "C" void unload_overlays(int32_t ram_addr, uint32_t size) {
+ 
+ void recomp::overlays::init_overlays() {
+     func_map.clear();
++    // Those of the slot's game as it ran before a restart, whose code reads its table by section_addresses.
++    loaded_sections.clear();
++    free(section_addresses);
+     section_addresses = (int32_t *)calloc(sections_info.total_num_sections, sizeof(int32_t));
+ 
+     // Sort the executable sections by rom address
+@@ -413,9 +455,26 @@ recomp_func_t* recomp::overlays::get_func_by_section_rom_function_vram(uint32_t
      return get_func_by_section_index_function_offset(find_section_it->second, func_offset);
  }
  
@@ -388,7 +403,7 @@ index 1a7b37c..7f339e8 100644
 +    return taken;
 +}
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
-index a45966b..334c744 100644
+index a45966b..cdf1fdb 100644
 --- a/librecomp/src/recomp.cpp
 +++ b/librecomp/src/recomp.cpp
 @@ -15,6 +15,8 @@
@@ -400,7 +415,34 @@ index a45966b..334c744 100644
  
  #include "recomp.h"
  #include "librecomp/overlays.hpp"
-@@ -976,6 +978,182 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+@@ -833,12 +835,17 @@ static void keep_boot_state(uint8_t* rdram, const recomp_context& context, const
+     boot_state.kept = true;
+ }
+ 
++static void end_parked_slots();
++static bool leave_slots(uint8_t* rdram);
++static void reset_slots(uint8_t* rdram);
++
+ static void restart_thread_func(uint8_t* rdram, std::function<void()> before_boot) {
+     ultramodern::set_native_thread_name("Game Start Thread");
+-    if (!ultramodern::wait_for_game_threads_ended() || !ultramodern::reset_game_state()) {
++    if (!ultramodern::wait_for_game_threads_ended() || !leave_slots(rdram) || !ultramodern::reset_game_state()) {
+         // The program quits.
+         return;
+     }
++    reset_slots(rdram);
+     if (before_boot) {
+         before_boot();
+     }
+@@ -869,6 +876,7 @@ bool recomp::restart_game(uint8_t* rdram, std::function<void()> before_boot) {
+     // Before the restart's thread starts, which waits for the threads marked here. This one is among them, and ends as it
+     // throws.
+     ultramodern::end_game_threads(rdram);
++    end_parked_slots();
+     {
+         std::lock_guard lock{ boot_state.thread_mutex };
+         if (boot_state.thread.joinable()) {
+@@ -976,6 +984,239 @@ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
      }
  }
  
@@ -415,7 +457,11 @@ index a45966b..334c744 100644
 +        void (*register_game)(uint8_t* rdram) = nullptr;
 +        std::u8string boot_game_id;
 +        bool started = false;
++        // Whether register_game was called: once, though a restart has the slot's game boot again.
++        bool registered = false;
 +        moodycamel::LightweightSemaphore parked;
++        // The app restarts: the thread that waits for `parked` ends.
++        std::atomic_bool ended = false;
 +        // The slot's RDRAM while another runs; empty while it runs, and before it boots.
 +        std::vector<uint8_t> parked_rdram;
 +        // Whether that may have been written since a copy of the game's state was made (game_state.hpp).
@@ -427,7 +473,10 @@ index a45966b..334c744 100644
 +
 +    void boot_slot(uint8_t* rdram, int slot) {
 +        ultramodern::set_native_thread_name("Slot Start Thread");
-+        host_slots[slot].register_game(rdram);
++        if (!host_slots[slot].registered) {
++            host_slots[slot].registered = true;
++            host_slots[slot].register_game(rdram);
++        }
 +
 +        const recomp::GameEntry* game_entry;
 +        {
@@ -514,6 +563,56 @@ index a45966b..334c744 100644
 +        in.parked.signal();
 +    }
 +    out.parked.wait();
++    if (out.ended) {
++        ultramodern::slots::end_parked_thread(rdram);
++    }
++}
++
++// restart_game's part of the slots. First, on the thread that restarts the game, each parked slot's thread that waits in
++// switch_to is told to end: end_game_threads wakes only those that wait for their turn. (Coroutines are forgotten there.)
++static void end_parked_slots() {
++    if (ultramodern::coroutines::enabled()) {
++        return;
++    }
++    for (int slot = 0; slot < ultramodern::slots::max_slots; slot++) {
++        if (host_slots[slot].started && slot != ultramodern::slots::active()) {
++            host_slots[slot].ended = true;
++            host_slots[slot].parked.signal();
++        }
++    }
++}
++
++// Then, with every game thread ended, slot 0, which restarts, in place. False where the program quits.
++static bool leave_slots(uint8_t* rdram) {
++    if (ultramodern::slots::active() == 0) {
++        return true;
++    }
++    // Nothing is left to take them, and a switch may deliver them.
++    ultramodern::clear_external_messages();
++    if (!recomp::wait_for_saves()) {
++        return false;
++    }
++    swap_slots(rdram, ultramodern::slots::active(), 0, false);
++    return true;
++}
++
++static void (*restart_hook)(uint8_t* rdram) = nullptr;
++
++void recomp::slots::set_restart_hook(void (*hook)(uint8_t* rdram)) {
++    restart_hook = hook;
++}
++
++// And the others as before their first boot.
++static void reset_slots(uint8_t* rdram) {
++    for (HostSlot& slot : host_slots) {
++        slot.started = false;
++        slot.ended = false;
++        slot.parked_rdram = {};
++        slot.parked_written = false;
++    }
++    if (restart_hook != nullptr) {
++        restart_hook(rdram);
++    }
 +}
 +
 +// The runtime and RDRAM from one slot to another, with neither's threads running.
@@ -625,7 +724,7 @@ index 367baa9..5f4cc63 100644
              protected:
                  SetupResult setup_result;
 diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
-index 79670bc..93d2696 100644
+index 79670bc..4d83716 100644
 --- a/ultramodern/include/ultramodern/ultramodern.hpp
 +++ b/ultramodern/include/ultramodern/ultramodern.hpp
 @@ -9,6 +9,7 @@
@@ -636,7 +735,7 @@ index 79670bc..93d2696 100644
  
  #undef MOODYCAMEL_DELETE_FUNCTION
  #define MOODYCAMEL_DELETE_FUNCTION = delete
-@@ -190,6 +191,41 @@ void set_callbacks(
+@@ -190,6 +191,46 @@ void set_callbacks(
      const error_handling::callbacks_t& error_handling_callbacks,
      const threads::callbacks_t& threads_callbacks
  );
@@ -674,15 +773,20 @@ index 79670bc..93d2696 100644
 +    void hand_over(RDRAM_ARG int from, int to, void (*boot)(RDRAM_ARG int slot));
 +    void timer_switch_begin(int from, int to);
 +    void timer_switch_end();
++    // For a restart of the whole app (librecomp's restart_game), whose reset_game_state empties every slot: the game
++    // thread of a parked slot ends itself, where it waits to be switched back to; and each part's own of the slots'.
++    [[noreturn]] void end_parked_thread(RDRAM_ARG1);
++    void clear_running_queues();
++    void reset_audio();
 +}
  } // namespace ultramodern
  
  namespace ultramodern {
 diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
-index 212234e..2949587 100644
+index 212234e..f213551 100644
 --- a/ultramodern/src/audio.cpp
 +++ b/ultramodern/src/audio.cpp
-@@ -2,10 +2,42 @@
+@@ -2,10 +2,48 @@
  #include "ultramodern/ultramodern.hpp"
  #include <cassert>
  #include <cstdio>
@@ -722,10 +826,16 @@ index 212234e..2949587 100644
 +    }
 +    audio_callbacks.get_frames_remaining = frames_remaining_slots[to] ? frames_remaining_slots[to] : host_frames_remaining;
 +}
++
++void ultramodern::slots::reset_audio() {
++    for (uint32_t& rate : sample_rate_slots) {
++        rate = 48000;
++    }
++}
  
  void ultramodern::set_audio_callbacks(const ultramodern::audio_callbacks_t& callbacks) {
      audio_callbacks = callbacks;
-@@ -46,7 +78,17 @@ void ultramodern::queue_audio_buffer(RDRAM_ARG PTR(int16_t) audio_data_, uint32_
+@@ -46,7 +84,17 @@ void ultramodern::queue_audio_buffer(RDRAM_ARG PTR(int16_t) audio_data_, uint32_
  
      // Queue the swapped audio data.
      if (sample_count > 0 && audio_callbacks.queue_samples) {
@@ -819,7 +929,7 @@ index 6a26f98..6996df2 100644
 +    return sizeof(table) + sizeof(thread_self) + sizeof(parked);
  }
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 1093c89..af43298 100644
+index 1093c89..0e237c9 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -14,6 +14,7 @@
@@ -940,7 +1050,24 @@ index 1093c89..af43298 100644
          }
      }
  
-@@ -892,9 +929,134 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
+@@ -776,6 +813,8 @@ void set_dummy_vi(bool odd) {
+     }
+ }
+ 
++static void reset_events_slots();
++
+ bool ultramodern::reset_events() {
+     // The game's last RSP task and display lists, which read its RDRAM. The renderer is readied for the game's start after
+     // them, as for its first (renderer::prepare_for_game, whose wait doesn't end if the program quits).
+@@ -791,6 +830,7 @@ bool ultramodern::reset_events() {
+     game_state::forget_tasks();
+ 
+     std::lock_guard lock{ events_context.message_mutex };
++    reset_events_slots();
+     events_context.sp.mq = NULLPTR;
+     events_context.dp.mq = NULLPTR;
+     events_context.ai.mq = NULLPTR;
+@@ -892,9 +932,145 @@ void ultramodern::set_present_at_swap(bool present_at_swap_) {
      present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
  }
  
@@ -968,6 +1095,17 @@ index 1093c89..af43298 100644
 +};
 +
 +static EventsSlot events_slots[ultramodern::slots::max_slots];
++
++// reset_events' part of the game slots, with the messages' mutex held.
++static void reset_events_slots() {
++    for (EventsSlot& slot : events_slots) {
++        slot = EventsSlot{};
++    }
++    events_context.vi.blank = false;
++    events_context.vi.drawn = false;
++    events_context.vi.frame_begun = false;
++    events_context.vi.frame_cut = false;
++}
 +
 +void ultramodern::game_state::copy_out_events_slots(std::vector<uint8_t>& to) {
 +    put(to, events_slots);
@@ -1075,7 +1213,7 @@ index 1093c89..af43298 100644
  #if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
      // The screen update for the framebuffer swapped in, queued now behind the workloads that drew it, as the VI after
      // would queue it (set_present_at_swap). Before the game starts the VI thread shows its own dummy framebuffers, and
-@@ -1013,10 +1175,13 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+@@ -1013,10 +1189,13 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
  
      // Send gfx tasks to the graphics action queue
      if (task->t.type == M_GFXTASK) {
@@ -1124,7 +1262,7 @@ index 374fbce..4943eea 100644
  bool timers_used();
  void copy_out_clock(std::vector<uint8_t>& to);
 diff --git a/ultramodern/src/mesgqueue.cpp b/ultramodern/src/mesgqueue.cpp
-index 5fca409..2f74a82 100644
+index 5fca409..12782d1 100644
 --- a/ultramodern/src/mesgqueue.cpp
 +++ b/ultramodern/src/mesgqueue.cpp
 @@ -1,3 +1,4 @@
@@ -1219,16 +1357,27 @@ index 5fca409..2f74a82 100644
  
  bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
      bool sent_any = false;
-@@ -117,7 +143,7 @@ bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
+@@ -116,11 +142,17 @@ bool QueuedMessage::send_blocked_messages(RDRAM_ARG1) {
+ #endif
  
  void ultramodern::clear_external_messages() {
-     QueuedMessage message;
+-    QueuedMessage message;
 -    while (external_messages.try_dequeue(message)) {
-+    while (external_messages().try_dequeue(message)) {
++    // Every slot's.
++    for (moodycamel::BlockingConcurrentQueue<QueuedMessage>& messages : external_message_slots) {
++        QueuedMessage message;
++        while (messages.try_dequeue(message)) {
++        }
      }
  #if ULTRAMODERN_HOLD_BLOCKED_MESSAGES
      QueuedMessage::blocked_messages.clear();
-@@ -132,20 +158,38 @@ void ultramodern::game_state::deliver_messages(RDRAM_ARG1) {
++    for (std::vector<QueuedMessage>& messages : blocked_message_slots) {
++        messages.clear();
++    }
+ #endif
+ }
+ 
+@@ -132,20 +164,38 @@ void ultramodern::game_state::deliver_messages(RDRAM_ARG1) {
  // again (the VI thread) or is counted (the renderer's, in events.cpp).
  void ultramodern::game_state::copy_out_messages(std::vector<uint8_t>& to) {
  #if ULTRAMODERN_HOLD_BLOCKED_MESSAGES
@@ -1275,11 +1424,36 @@ index 5fca409..2f74a82 100644
      }
  #endif
  }
+diff --git a/ultramodern/src/restart.cpp b/ultramodern/src/restart.cpp
+index 17614d0..2978e76 100644
+--- a/ultramodern/src/restart.cpp
++++ b/ultramodern/src/restart.cpp
+@@ -30,6 +30,11 @@ static void leave_thread(RDRAM_ARG1) {
+     }
+ }
+ 
++void ultramodern::slots::end_parked_thread(RDRAM_ARG1) {
++    leave_thread(PASS_RDRAM1);
++    throw ultramodern::thread_terminated{};
++}
++
+ UltraThreadContext::Turn::Turn() {
+     std::lock_guard lock{ turns_mutex };
+     turns.push_back(this);
+@@ -86,6 +91,8 @@ bool ultramodern::reset_game_state() {
+     }
+     // Last: the threads above sent some of these.
+     clear_external_messages();
++    slots::clear_running_queues();
++    slots::reset_audio();
+     return true;
+ }
+ 
 diff --git a/ultramodern/src/threadqueue.cpp b/ultramodern/src/threadqueue.cpp
-index fc59dcf..836735e 100644
+index fc59dcf..08854ec 100644
 --- a/ultramodern/src/threadqueue.cpp
 +++ b/ultramodern/src/threadqueue.cpp
-@@ -5,6 +5,13 @@
+@@ -5,6 +5,20 @@
  #include "ultramodern/ultramodern.hpp"
  
  static PTR(OSThread) running_queue_impl = NULLPTR;
@@ -1290,10 +1464,17 @@ index fc59dcf..836735e 100644
 +    running_queue_impl = running_queue_slots[to];
 +    running_queue_slots[to] = NULLPTR;
 +}
++
++void ultramodern::slots::clear_running_queues() {
++    running_queue_impl = NULLPTR;
++    for (PTR(OSThread)& queue : running_queue_slots) {
++        queue = NULLPTR;
++    }
++}
  
  static PTR(OSThread)* queue_to_ptr(RDRAM_ARG PTR(PTR(OSThread)) queue) {
      if (queue == ultramodern::running_queue) {
-@@ -89,8 +96,10 @@ PTR(OSThread) ultramodern::thread_queue_peek(RDRAM_ARG PTR(PTR(OSThread)) queue_
+@@ -89,8 +103,10 @@ PTR(OSThread) ultramodern::thread_queue_peek(RDRAM_ARG PTR(PTR(OSThread)) queue_
  
  void ultramodern::game_state::copy_out_running_queue(std::vector<uint8_t>& to) {
      put(to, running_queue_impl);
@@ -1305,7 +1486,7 @@ index fc59dcf..836735e 100644
 +    take(from, running_queue_slots);
  }
 diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
-index f7b9714..43756fb 100644
+index f7b9714..6bd48a6 100644
 --- a/ultramodern/src/timer.cpp
 +++ b/ultramodern/src/timer.cpp
 @@ -71,7 +71,16 @@ struct RemoveTimerAction {
@@ -1346,7 +1527,13 @@ index f7b9714..43756fb 100644
      auto process_timer_action = [&](const Action& action) {
          // Determine the action type and act on it
          if (const auto* add_action = std::get_if<AddTimerAction>(&action)) {
-@@ -211,6 +226,16 @@ void timer_thread(RDRAM_ARG1) {
+@@ -208,9 +223,22 @@ void timer_thread(RDRAM_ARG1) {
+                 while (timer_context.action_queue.try_dequeue(before)) {
+                 }
+                 active_timers.clear();
++                for (std::vector<PTR(OSTimer)>& timers : slot_timers) {
++                    timers.clear();
++                }
                  timers_cleared.signal();
              }
              active_timers.erase(remove_action->timer);
@@ -1363,7 +1550,7 @@ index f7b9714..43756fb 100644
          }
      };
  
-@@ -257,6 +282,18 @@ void timer_thread(RDRAM_ARG1) {
+@@ -257,6 +285,18 @@ void timer_thread(RDRAM_ARG1) {
      }
  }
  

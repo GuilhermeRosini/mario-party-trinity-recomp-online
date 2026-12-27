@@ -16,21 +16,24 @@ extern s16 D_8011A948_msetup; // the pad setting up the party
 void HuPrcVSleep(void);
 void func_8010B82C_msetup(s32 message);
 
-// The native (src/boards.cpp): the options the rows show, set to set first where set is 0 or more; -1 without MP1.
+// The native (src/boards.cpp): the options the rows show, set to set first where set is 0 or more, with SHOP_ROW on a
+// board that has the item shops' row; -1 without MP1.
 s32 combined_mp1_options(s32 set);
 __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
 
 #define MODE_BONUS 7
-#define ROWS 6 // MP1_OPTIONS's bits, in their order
-#define ROW_OK ROWS
+#define ROWS 7 // MP1_OPTIONS's bits, in their order
+#define SHOP_ROW 0x80
 #define ROWS_X 0x24
-#define ROWS_Y 0x0C
+#define ROWS_Y(n) (0x06 + (ROWS - (n)) * 6)
 #define ROWS_W 0x74
-#define ROWS_H 0x70
+#define ROWS_H(n) (((n) + 2) * 14)
 
-// Each option's row, its blocks by MP1's names.
+// Each option's row: MP1's blocks by MP1's names, then, on an MP1 board only, MP3's item shops, which none had (off at
+// first): MP2's and MP3's boards have shops of their own.
 static const char* const row_names[ROWS] = { "Event Block", "Speed Block", "Slow Block",
-                                             "Warp Block",  "Plus Block",  "Minus Block" };
+                                             "Warp Block",  "Plus Block",  "Minus Block",
+                                             "Item Shop" };
 // Tumble's: MP3's text (0x05 0x0F to 0x16 0x19 its colour, 0x5C an apostrophe, 0x85 a full stop).
 static const char ask_text[] __attribute__((aligned(8))) =
     "\x0B" "Choose this board\\s\n\x05\x0F" "Mario Party\x16\x19 options\x85";
@@ -44,12 +47,12 @@ static char* text_add(char* at, const char* s) {
 }
 
 // The rows as MP3's choices (0x0C to 0x0D each), an option's state after its name, On in colour.
-static void rows_write(s32 options) {
+static void rows_write(s32 options, s32 rows) {
     char* at = rows_text;
     s32 i;
 
     *at++ = 0x0B;
-    for (i = 0; i < ROWS; i++) {
+    for (i = 0; i < rows; i++) {
         *at++ = 0x0C;
         at = text_add(at, row_names[i]);
         at = text_add(at, (options & (1 << i)) ? "  \x05\x0F" "On\x16\x19" : "  Off");
@@ -65,6 +68,7 @@ static void rows_write(s32 options) {
 // The rows' step: 0 on OK, -1 on B. Nothing (0) without MP1.
 static s32 mp1_rows(void) {
     s32 options = combined_mp1_options(-1);
+    s32 rows = (options & SHOP_ROW) ? ROWS : ROWS - 1;
     s32 row = 0;
     s16 window;
 
@@ -72,9 +76,9 @@ static s32 mp1_rows(void) {
         return 0;
     }
     func_8010B82C_msetup((s32)(u32)ask_text);
-    window = func_80061188_main(-1, ROWS_X, ROWS_Y, ROWS_W, ROWS_H, 0);
+    window = func_80061188_main(-1, ROWS_X, ROWS_Y(rows), ROWS_W, ROWS_H(rows), 0);
     func_8005FE54_main(window, 1 << D_8011A948_msetup);
-    rows_write(options);
+    rows_write(options, rows);
     func_8005B43C_main(window, (s32)(u32)rows_text, -1, -1);
     func_80061388_main(window);
     while (1) {
@@ -82,11 +86,11 @@ static s32 mp1_rows(void) {
             HuPrcVSleep();
         }
         row = func_8005E1D8_main(window, row, 0);
-        if (row < 0 || row >= ROW_OK) {
+        if (row < 0 || row >= rows) {
             break;
         }
         options = combined_mp1_options(options ^ (1 << row));
-        rows_write(options);
+        rows_write(options, rows);
         func_8005B43C_main(window, (s32)(u32)rows_text, -1, -1);
     }
     func_80061A5C_main(window, 0);

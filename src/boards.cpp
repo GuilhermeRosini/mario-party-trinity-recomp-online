@@ -246,6 +246,29 @@ namespace {
     };
     constexpr int board_count = sizeof(boards) / sizeof(boards[0]);
 
+    // The item shops an MP1 board has where its party asks for them (party setup's Item Shop, off at first), MP3's,
+    // as no MP1 board has one: two on the three boards with the most spaces, one on the others. Each is passed at a
+    // space with no event of its own, on a way most laps take, and stands at a flat place of the board's picture
+    // behind it (a smaller z), as beside or before it the open house would cover its keeper: x, y and z in the units of
+    // the board's file, as its spaces' are.
+    struct Mp1Shop {
+        int16_t space; // -1 none
+        float x, y, z;
+    };
+    const struct {
+        const char* name;
+        Mp1Shop shops[2];
+    } mp1_shops[] = {
+        { "mp1-dk-jungle-adventure", { { 120, 103, 0, 176 }, { 44, -197, 0, -232 } } },
+        { "mp1-peachs-birthday-cake", { { 20, -151, 0, 116 }, { -1 } } },
+        { "mp1-yoshis-tropical-island", { { 10, -184, 0, -224 }, { -1 } } },
+        { "mp1-warios-battle-canyon", { { 55, -198, 0, 17 }, { 11, -246, 0, -334 } } },
+        { "mp1-luigis-engine-room", { { 7, -56, 0, 158 }, { 36, -126, 0, -23 } } },
+        { "mp1-bowsers-magma-mountain", { { 43, 274, 0, 91 }, { -1 } } },
+        { "mp1-marios-rainbow-castle", { { 5, 165, 0, 144 }, { -1 } } },
+        { "mp1-eternal-star", { { 61, 150, 0, 182 }, { -1 } } },
+    };
+
     bool mapped = false;
     std::array<uint32_t, 2> mp1_signs{}; // Waluigi's and Daisy's MP1 pot signs in MP1's file system (combined_mp1_board_signs)
     std::array<uint32_t, 2> mp2_costumes{}; // Waluigi's and Daisy's first in MP2's (combined_mp2_board_costumes)
@@ -1939,7 +1962,9 @@ uint32_t combined_boards_item_mask(uint8_t* rdram) {
     const BoardEntry& b = boards[id - 1];
     uint32_t mask = 0;
     if (b.bank_count == 0) mask |= 1u << 15;
-    if (b.shop_count == 0) mask |= 1u << 4;
+    // An MP1 board's shops are its party's option (boardData.bytes[8], mp3-patches/boards.c's MP1_OPTIONS).
+    const bool shops = b.shop_count != 0 || (b.game == G_MP1 && (MEM_B(0, (gpr)(int32_t)0x800CD09E) & 0x40) != 0);
+    if (!shops) mask |= 1u << 4;
     if (b.gate_fns[0] == 0) mask |= 1u << 1;
     if (b.star_count <= 1) mask |= (1u << 9) | (1u << 14);
     if (b.game != G_MP2) mask |= BOMB;
@@ -2347,19 +2372,31 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c), kept for the next party:
-// on an MP1 board all six on until they are changed, on MP2's and MP3's, whose games haven't them, all off.
+// on an MP1 board MP1's six blocks on and the item shops, which MP1 hadn't, off (0x40) until they are changed; on MP2's
+// and MP3's, whose games haven't the blocks and whose boards have shops of their own, the blocks alone, all off.
 static int mp1_chosen = 0x3F;
 static int other_chosen = 0;
+constexpr int MP1_BLOCK_BITS = 0x3F;
+constexpr int MP1_SHOP_BIT = 0x40;
+constexpr int MP1_SHOP_ROW = 0x80; // with them for the rows: the board has the item shops' row
 
 static mp_rewind::Keep keep(chosen, mp1_chosen, other_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
 
-// Those of a board's kind: guest board id's (1-based), or MP3's own (0).
+static bool mp1_board(int id) {
+    return playable(id) && game_of(boards[id - 1]).game == combined_roms::MP1;
+}
+
+// Those of a board's kind: guest board id's (1-based), or MP3's own (0); and the options such a board can have.
 static int& options_of(int id) {
-    return playable(id) && game_of(boards[id - 1]).game == combined_roms::MP1 ? mp1_chosen : other_chosen;
+    return mp1_board(id) ? mp1_chosen : other_chosen;
+}
+
+static int option_bits(int id) {
+    return mp1_board(id) ? MP1_BLOCK_BITS | MP1_SHOP_BIT : MP1_BLOCK_BITS;
 }
 
 // combined_mp1_options(set): the MP1 party options party setup shows for the board picked, set to set first where set
-// is 0 or more; -1, and nothing set, without MP1's ROM, whose blocks they are.
+// is 0 or more, with MP1_SHOP_ROW where it has that row; -1, and nothing set, without MP1's ROM, whose blocks they are.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
@@ -2368,23 +2405,24 @@ extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     int& options = options_of(chosen);
-    if (set >= 0 && (set & 0x3F) != options) {
-        options = set & 0x3F;
+    const int bits = option_bits(chosen);
+    if (set >= 0 && (set & bits) != options) {
+        options = set & bits;
         fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup, on %s board\n", options,
             &options == &mp1_chosen ? "an MP1" : "an MP2 or MP3");
     }
-    ctx->r2 = (gpr)options;
+    ctx->r2 = (gpr)(options | ((bits & MP1_SHOP_BIT) ? MP1_SHOP_ROW : 0));
 }
 
 // The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
-// Block (0x01), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, as party
-// setup's rows have them (options_of). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus and
-// minus, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the
-// Event Block found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and
-// COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the options have it (its
-// number, 1 to 5, at 0x800).
+// Block (0x01), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and on an
+// MP1 board the item shops (0x40, mp1_shops), as party setup's rows have them (options_of). A test's
+// (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus and shop, each with a - before it to turn it
+// off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block found at every landing, with
+// that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or
+// warp) makes every roll that block, where the options have it (its number, 1 to 5, at 0x800).
 static int mp1_options(int id) {
-    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus" };
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop" };
     if (guests[G_MP1].rom.empty()) return 0;
     int options = options_of(id);
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
@@ -2396,11 +2434,12 @@ static int mp1_options(int id) {
             std::string name = list.substr(at, end - at);
             const bool off = !name.empty() && name[0] == '-';
             if (off) name.erase(0, 1);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 7; i++) {
                 if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
             }
             at = end + 1;
         }
+        options &= option_bits(id);
     }
     if (const char* test = std::getenv("COMBINED_EVENT_BLOCK")) {
         static const char* const outcomes[] = { "koopa", "boo", "bowser" };
@@ -2480,7 +2519,28 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     h(0x4A, start != nullptr ? (int16_t)((std::strtol(start, nullptr, 0) & 0x7FF) | (key != nullptr ? 0x4000 : 0) |
         (coins != nullptr ? 0x2000 : 0) | (happen != nullptr ? 0x1000 : 0) | (bomb != nullptr ? 0x0800 : 0)) : -1);
 
-    const auto events = read_events(b);
+    auto events = read_events(b);
+    h(0x670, 0);
+    for (const auto& added : mp1_shops) {
+        if (std::strcmp(added.name, b.name) != 0) continue;
+        int n = 0;
+        for (const auto& shop : added.shops) {
+            if (shop.space < 0 || events.size() >= 96) continue; // boards.c's GUEST_EVENTS
+            h(0x672 + n * 2, shop.space);
+            const float at[3] = { shop.x, shop.y, shop.z };
+            for (int k = 0; k < 3; k++) {
+                uint32_t bits;
+                std::memcpy(&bits, &at[k], 4);
+                MEM_W(0x678 + n * 12 + k * 4, out) = bits;
+            }
+            Event e{};
+            e.space = shop.space;
+            e.kind = SHOP;
+            events.push_back(e);
+            n++;
+        }
+        h(0x670, (int16_t)n);
+    }
     h(0x46, (int16_t)events.size());
     int counts[9]{};
     for (size_t i = 0; i < events.size(); i++) {

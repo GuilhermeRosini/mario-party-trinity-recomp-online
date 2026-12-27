@@ -1,1 +1,0 @@
-- **Everybody is in Deep Sea Divers after a practice.** Practising Mario Party 1's Deep Sea Divers and then playing it, or practising it again, could leave a player out and put player 1 there twice, once in a boat and once diving. Now all four are in it every time. Reported by Kevan33 ([#542](https://github.com/n64hub/mario-party-trinity-recomp/issues/542)).

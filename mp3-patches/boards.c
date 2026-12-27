@@ -182,7 +182,10 @@ typedef struct GuestBoard {
                                       // (MP1_ITEM_SHOP): MBMasuCreate puts them in shops and shopMasu then
     /* 0x672 */ s16 addedShopSpace[2]; // each one's space, where a player passes it (its SHOP event's)
     /* 0x678 */ Vec addedShopAt[2];    // and where it stands, in the units of the board's file
-} GuestBoard; // size 0x690
+    /* 0x690 */ s16 battleSpaces[4];   // an MP1 board's Mini-Game and Mushroom spaces that are battle spaces while the
+                                       // party's Battle Spaces option is on (MP1_BATTLE_SPACES), -1 none
+    /* 0x698 */ u32 battlePicFs;       // MP2's file system, for the picture of them (MP1 has none), 0 without MP2
+} GuestBoard; // size 0x69C
 
 #define GAME_MP2 1
 #define GAME_MP1 2
@@ -190,6 +193,7 @@ typedef struct GuestBoard {
 // An MP1 board's party options, saved with the party (MP1's Event Block, below, has the rest of them).
 #define MP1_OPTIONS ((u8)GwSystem.boardData.bytes[8])
 #define MP1_ITEM_SHOP 0x40 // the board has item shops (addedShops), which MP1 never gave it: off unless asked for
+#define MP1_BATTLE_SPACES 0x80 // a few of its spaces are battle spaces (battleSpaces), as MP2's boards have: off too
 
 // The host: Chilly Waters, its board file and background.
 #define HOST_BOARD 0
@@ -743,7 +747,8 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
 // kind, as MP2's is. Its Mini-Game spaces are MP3's Item spaces (where MP1's 1-player minigames play, roulette.c). Its
 // Mushroom, Chance Time and Bowser spaces are ? spaces marked with their MP1 kind in guest_marks, which GuestHappening
 // answers: a Mushroom with MP3's Mushroom or Poison Mushroom item (guest_mushroom); a Chance Time or Bowser space with
-// MP1's own (guest_mp1_space), not MP3's, which an MP1 board doesn't have.
+// MP1's own (guest_mp1_space), not MP3's, which an MP1 board doesn't have. While the party has battle spaces
+// (MP1_BATTLE_SPACES), a few of its Mini-Game and Mushroom spaces are MP3's battle spaces instead (guest_battle).
 static const s8 mp1_space_types[10] = { 0, 1, 2, 6, 4, 14, 4, 0, 4, 4 };
 #define MP1_CHANCE 6
 #define MP1_MUSHROOM 8
@@ -752,6 +757,17 @@ static u8 guest_marks[512]; // a space's MP1 kind where it isn't what MP3's type
 
 static s32 guest_mark(s32 masu) {
     return masu >= 0 && masu < 512 ? guest_marks[masu] : 0;
+}
+
+static s32 guest_battle(GuestBoard* g, s32 masu) {
+    s32 i;
+
+    for (i = 0; (MP1_OPTIONS & MP1_BATTLE_SPACES) && i < ARRAY_COUNT(g->battleSpaces); i++) {
+        if (g->battleSpaces[i] == masu) {
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 static void guest_space_types(GuestBoard* g, u16* data) {
@@ -767,6 +783,11 @@ static void guest_space_types(GuestBoard* g, u16* data) {
         data[3] = data[5];
         space = (u16*)((u8*)data + data[2]);
         for (i = 0; i < data[0]; i++, space += 8) {
+            if (guest_battle(g, i)) {
+                space[1] = SPACE_BATTLE;
+                combined_board_trace(122, i, 0, 0);
+                continue;
+            }
             if ((space[1] == MP1_MUSHROOM || space[1] == MP1_CHANCE || space[1] == MP1_BOWSER) && i < 512) {
                 guest_marks[i] = space[1];
             }
@@ -806,7 +827,8 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 // its ROM, dir 0x0A), at its own size, in place of MP3's MBMasuDraw and its octagons. Each space's picture is by its
 // type now, so a space MP3 changes mid-party (a ? space, the star's) changes picture: MP2's types are MP3's, MP1's are
 // MP3's turned back (mp1_space_types) and its marks (guest_marks: a Mushroom, Chance Time or Bowser space). A type the
-// guest has no picture for (MP3's bank, battle or arrow on an MP1 board) keeps MP3's. The two sets are MP3's
+// guest has no picture for (MP3's bank or arrow on an MP1 board) keeps MP3's; an MP1 board's battle spaces have MP2's
+// (MP1_BATTLE), round as MP1's are. The two sets are MP3's
 // (D_80105260_shared_board): 0 the board's own 32x32 pictures, 1 the map view's 8x8 ones (func_800EA6B0_shared_board),
 // each the guest's own same set: MP2's tables at its 800CC284 and 800CC2CC, MP1's at its 800C4FD4 and 800C4FFC. Both
 // draw a picture whole, unmirrored and clamped, on a quad half the size of MP3's (MP3's vertices, D_101358 and D_101398,
@@ -819,9 +841,10 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 static const u8 guest_pic_files[2][2][GUEST_PICS] = {
     { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E },
       { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0 } },
-    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44 },
-      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B } },
+    { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44, 0x35 },
+      { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B, 0x53 } },
 };
+#define MP1_BATTLE 10 // no kind of MP1's: the MP2 picture its row ends with
 #define GUEST_PIC_DIR 0x0A
 static u8* guest_pics[GUEST_PICS];
 static s16 guest_pics_set = -1; // the set guest_pics holds, -1 none
@@ -865,6 +888,7 @@ static s32 guest_pic(GuestBoard* g, s32 masu, s32 type) {
         case 4: return guest_mark(masu) != 0 ? guest_mark(masu) : 4;
         case 14: return 5;
         case 5: return MP1_CHANCE;
+        case SPACE_BATTLE: return MP1_BATTLE;
         case 12: return MP1_BOWSER;
     }
     return 0;
@@ -945,8 +969,10 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     if (guest_pics_set != set || guest_pics_fs != g->fs) {
         guest_pics_free();
         for (i = 0; i < GUEST_PICS; i++) {
-            if (guest_pic_files[game][set][i] != 0) {
-                guest_pics[i] = guest_file(g->fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);
+            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->battlePicFs : 0;
+
+            if (guest_pic_files[game][set][i] != 0 && fs != 0) {
+                guest_pics[i] = guest_file(fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);
             }
         }
         guest_pics_set = set;
@@ -14541,7 +14567,7 @@ s16 combined_baby_bowser_space(void) {
 }
 
 // A test's ? spaces (COMBINED_BOARD_HAPPEN): the blue spaces ? ones, and of the start space's MP1 kind where it is a
-// Mushroom, Chance Time or Bowser one, or Mini-Game (MP3's Item) spaces where it is a Mini-Game one. On an MP2 board, where the start space is a !, Battle or Bowser space, they become
+// Mushroom, Chance Time or Bowser one, or Mini-Game (MP3's Item) or battle spaces where it is one of those. On an MP2 board, where the start space is a !, Battle or Bowser space, they become
 // that instead. At every setup, as each reads the board's spaces again. Every k-th blue space stays blue, one in eight at
 // most and at least 13 of them: MP3's three hidden blocks each go on a blue space other than the others' and its own
 // last ten (MBBlockMasuUpdate), and with fewer it never finds one (Yoshi's Tropical Island, with one in eight by space
@@ -14563,8 +14589,9 @@ static void test_happen(GuestBoard* g) {
                                 MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BOWSER)) {
         type = MBMasuGet(g->testStart & 0xFFF)->space_type;
     }
-    if (g->game == GAME_MP1 && MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM) {
-        type = SPACE_ITEM;
+    if (g->game == GAME_MP1 && (MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_ITEM ||
+                                MBMasuGet(g->testStart & 0xFFF)->space_type == SPACE_BATTLE)) {
+        type = MBMasuGet(g->testStart & 0xFFF)->space_type;
     }
     for (j = 0; j < gTotalSpaces; j++) {
         blue += MBMasuGet(j)->space_type == 1;

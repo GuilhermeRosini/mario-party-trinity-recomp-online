@@ -7,7 +7,8 @@
 // being its own, but has Backtrack's page from the start, as Duel has the board (decision 38).
 //
 // The green one, the parties' results, has the coin bank's page after MP3's (src/bank.cpp): its coins and the Stars that
-// came in. An online match has no such page, a bank being each PC's own.
+// came in, and from there its costumes, MP2's five to buy and put on for any board. An online match has no such page, a
+// bank being each PC's own.
 //
 // A guest's records are its own game's, kept by src/combined.cpp (minigame_records.txt), a line for each minigame that
 // keeps one, hidden as MP3 hides its own until the minigame has come up. Its boards' games and wins are kept by
@@ -36,6 +37,15 @@ __asm__(".globl combined_board_counts\n combined_board_counts = 0x8F000FB8\n");
 s32 combined_bank_coins(void);
 s32 combined_bank_stars(void);
 __asm__(".globl combined_bank_stars\n combined_bank_stars = 0x8F000FD8\n");
+// The costumes bought, a bit each, and from bit 8 the one worn + 1, -1 where there are none to sell; and one put on,
+// bought first if it isn't yet, or taken off if it is worn, 0 with too few coins.
+s32 combined_bank_costumes(void);
+s32 combined_bank_costume(s32 costume, s32 price);
+__asm__(".globl combined_bank_costumes\n combined_bank_costumes = 0x8F000FEC\n"
+        ".globl combined_bank_costume\n combined_bank_costume = 0x8F000FF0\n");
+// mp3-patches/minigame_room.c's: words and a number added to a text, and where it ends then.
+char* text_add(char* at, const char* text);
+char* number_add(char* at, s32 n);
 
 // mp3-patches/roulette.c's guests' minigames of a kind (enums.h's MINIGAME_*): the names.
 typedef struct GuestMinigame {
@@ -63,6 +73,8 @@ void func_8000C184_main(u16);
 void HuSprKill(s16);
 void func_8005BA90_main(s16, s16, s16);
 void func_8005FBF8_main(s16, s32, s32, s32);
+s32 func_8005E0C0_main(s16);
+s32 func_8005E1D8_main(s16, s32, s32);
 s32 _CheckFlag(s32);
 u16 GWMgRecordGet(s16);
 s16 GWMgUnlockCheck(s16);
@@ -484,42 +496,153 @@ static s32 board_read(s32 game, s32 board, u8* counts) {
     return (s32)(u32)board_name;
 }
 
-// The coin bank's page: its lines, made and shown one by one as a board's are, MP3's "Back" last in its own place. Its
-// two numbers have windows of their own, as the tab stops are too far apart to end both at one place.
-#define BANK_LINES 7
-#define BANK_WINDOWS (BANK_LINES + 2)
+// The coin bank's page: its lines, made and shown one by one as a board's are, MP3's "Back" last in its own place, and
+// over it, where there are costumes, A's. Its two numbers have windows of their own, as the tab stops are too far apart
+// to end both at one place.
+#define BANK_WINDOWS 10 // its lines, and the numbers' windows
+#define BACK_TOP ((s32)BOARD_LAYOUT[BOARD_LINES - 1][1])
+
+static s16 text_window(s32 text, s32 left, s32 top, s32 width, s32 height) {
+    s16 window = func_80061188_main(-1, left + TEXT_X, top + TEXT_Y, width, height, 0);
+
+    func_8005BEE0_main(window, 0);
+    func_8005B43C_main(window, text, -1, -1);
+    func_8005FFA8_main(window);
+    return window;
+}
+
+// One ending where MP3's values do. Its text starts with a 0x0B.
+static s16 value_window(const char* text, s32 left, s32 top) {
+    s32 width = text_width(text + 1);
+
+    return text_window((s32)(u32)text, left + VALUE_END - width, top, width + VALUE_ROOM, TEXT_H);
+}
+
 static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
-    static const s16 tops[BANK_LINES - 1] = { 0, 20, 34, 60, 74, 88 };
-    static const char* const words[BANK_LINES - 1] = {
-        "\x0B\x05" "Coin Bank\x08", "\x0B" "Coins in the bank", "\x0B" "Stars brought home",
-        "\x0B" "Every party\\s coins go in here\x82", "\x0B" "with 50 more for each Star\x85",
-        "\x0B" "Spend them in the Mini=Game Room\x85",
+    static const struct {
+        s16 top;
+        const char* words;
+    } lines[] = {
+        { 0, "\x0B\x05" "Coin Bank\x08" },
+        { 19, "\x0B" "Coins in the bank" },
+        { 33, "\x0B" "Stars brought home" },
+        { 55, "\x0B" "Every party\\s coins go in here\x82" },
+        { 69, "\x0B" "with 50 more for each Star\x85" },
+        { 83, "\x0B" "Spend them in the Mini=Game Room\x85" },
+        { 105, "\x0B!\x85\x85\x85" "Costumes" }, // 0x21, the A button
     };
     const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };
     s32 count = 0;
-    s32 i, top, width;
+    s32 i;
 
-    for (i = 0; i < BANK_LINES; i++) {
-        top = i < BANK_LINES - 1 ? tops[i] : (s32)BOARD_LAYOUT[BOARD_LINES - 1][1];
-        windows[count] = func_80061188_main(-1, x + TEXT_X, y + TEXT_Y + top, TEXT_W, TEXT_H, 0);
-        func_8005BEE0_main(windows[count], 0);
-        func_8005B43C_main(windows[count], i < BANK_LINES - 1 ? (s32)(u32)words[i] : MSG_BACK, -1, -1);
-        func_8005FFA8_main(windows[count++]);
-        if (i == 1 || i == 2) {
-            char* text = line_text[i];
-
-            sprintf(text, "\x0B%d", (int)values[i - 1]);
-            width = text_width(text + 1);
-            windows[count] = func_80061188_main(-1, x + TEXT_X + VALUE_END - width, y + TEXT_Y + top,
-                width + VALUE_ROOM, TEXT_H, 0);
-            func_8005BEE0_main(windows[count], 0);
-            func_8005B43C_main(windows[count], (s32)(u32)text, -1, -1);
-            func_8005FFA8_main(windows[count++]);
+    for (i = 0; i < ARRAY_COUNT(lines); i++) {
+        if (i == ARRAY_COUNT(lines) - 1 && combined_bank_costumes() < 0) {
+            continue;
         }
-        flash_at(flash, x, y + TEXT_Y + top + 9);
+        windows[count++] = text_window((s32)(u32)lines[i].words, x, y + lines[i].top, TEXT_W, TEXT_H);
+        if (i == 1 || i == 2) {
+            sprintf(line_text[i], "\x0B%d", (int)values[i - 1]);
+            windows[count++] = value_window(line_text[i], x, y + lines[i].top);
+        }
+        flash_at(flash, x, y + TEXT_Y + lines[i].top + 9);
     }
+    windows[count++] = text_window(MSG_BACK, x, y + BACK_TOP, TEXT_W, TEXT_H);
+    flash_at(flash, x, y + TEXT_Y + BACK_TOP + 9);
     func_8005FE90_main(flash);
     return count;
+}
+
+// The bank's costumes, on the same sheet: MP2's five, each with its price until it is bought, then whether it is worn.
+// The glove picks one: A asks before it buys one, which puts it on, and puts a bought one on or takes it off. All four
+// players wear it, on every board (src/boards.cpp's combined_boards_costume).
+#define COSTUMES 5 // src/boards.cpp's board_costume's numbers
+#define COSTUME_PRICE 500
+#define COSTUMES_TOP 36
+#define COSTUME_H 16 // a window's line
+#define SOUND_YES 2
+#define SOUND_NO 4
+#define SOUND_BOUGHT 0x105 // minigame_room.c's
+#define ROW_INDENT "\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A"
+#define ROW(name) ROW_INDENT "\x0C" name "\x0D"
+
+static const char* const costume_names[COSTUMES] = { "Cowboy", "Pirate", "Wizard", "Space Suit", "Explorer" };
+static char costume_text[160] __attribute__((aligned(8)));
+
+// What an unbought one's A says and asks, in the list's place; whether to buy it.
+static s32 costume_ask(s16 list, s32 costume, s32 coins) {
+    char* at = text_add(costume_text, "\x0B");
+
+    if (coins < COSTUME_PRICE) {
+        HuAudFXPlay(SOUND_NO);
+        at = text_add(at, "That takes ");
+        at = number_add(at, COSTUME_PRICE - coins);
+        text_add(at, " more coins\x85");
+        func_8005B43C_main(list, (s32)(u32)costume_text, -1, -1);
+        do {
+            HuPrcVSleep();
+        } while ((PRESSED & (BUTTON_A | BUTTON_B)) == 0);
+        return 0;
+    }
+    HuAudFXPlay(SOUND_YES);
+    at = text_add(at, "Buy ");
+    at = text_add(at, costume_names[costume]);
+    at = text_add(at, " for ");
+    at = number_add(at, COSTUME_PRICE);
+    text_add(at, " coins\xC3\x0A" "All four players wear it\x82\x0A" "on every board\x85\x0A"
+                 ROW("Yes") "\x0A" ROW("No"));
+    func_8005B43C_main(list, (s32)(u32)costume_text, -1, -1);
+    while (func_8005E0C0_main(list) != 0) {
+        HuPrcVSleep();
+    }
+    return func_8005E1D8_main(list, 0, 0) == 0;
+}
+
+static void costumes_page(s16 x, s16 y) {
+    s16 lines[4];
+    s16 values[1 + COSTUMES];
+    s16 list;
+    s32 row = 0;
+    s32 i, state, coins, bought;
+
+    lines[0] = text_window((s32)(u32)"\x0B\x05" "Costumes\x08", x, y, TEXT_W, TEXT_H);
+    lines[1] = text_window((s32)(u32)"\x0B" "Coins in the bank", x, y + 17, TEXT_W, TEXT_H);
+    lines[2] = text_window(MSG_BACK, x, y + BACK_TOP, TEXT_W, TEXT_H);
+    list = lines[3] = text_window((s32)(u32)"\x0B", x, y + COSTUMES_TOP, TEXT_W, COSTUMES * COSTUME_H + 4);
+    while (1) {
+        state = combined_bank_costumes();
+        coins = combined_bank_coins();
+        sprintf(line_text[0], "\x0B%d", (int)coins);
+        values[0] = value_window(line_text[0], x, y + 17);
+        for (i = 0; i < COSTUMES; i++) {
+            if (state >> i & 1) {
+                sprintf(line_text[1 + i], state >> 8 == i + 1 ? "\x0B\x07On\x08" : "\x0B\x06" "Bought\x08");
+            } else {
+                sprintf(line_text[1 + i], "\x0B%d", COSTUME_PRICE);
+            }
+            values[1 + i] = value_window(line_text[1 + i], x, y + COSTUMES_TOP + i * COSTUME_H);
+        }
+        func_8005B43C_main(list, (s32)(u32)("\x0B" ROW("Cowboy") "\x0A" ROW("Pirate") "\x0A" ROW("Wizard") "\x0A"
+                                             ROW("Space Suit") "\x0A" ROW("Explorer")), -1, -1);
+        while (func_8005E0C0_main(list) != 0) {
+            HuPrcVSleep();
+        }
+        i = func_8005E1D8_main(list, row, 0);
+        if (i < 0) {
+            break;
+        }
+        row = i;
+        bought = state >> row & 1;
+        if (!bought) {
+            windows_end(values + 1, COSTUMES);
+        }
+        if ((bought || costume_ask(list, row, coins)) && combined_bank_costume(row, COSTUME_PRICE)) {
+            HuAudFXPlay(bought ? SOUND_YES : SOUND_BOUGHT);
+        }
+        windows_end(values, bought ? 1 + COSTUMES : 1);
+    }
+    windows_end(values, 1 + COSTUMES);
+    windows_end(lines, ARRAY_COUNT(lines));
+    HuPrcSleep(3);
 }
 
 RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
@@ -620,10 +743,13 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         do {
             HuPrcVSleep();
             pressed = (PRESSED & (BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0))) |
-                      (game == PAGE_BANK ? 0 : (PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
+                      (game == PAGE_BANK ? PRESSED & (combined_bank_costumes() < 0 ? 0 : BUTTON_A) : (PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
         } while (pressed == 0);
         if (!(pressed & BUTTON_B)) {
-            if (pressed & (BUTTON_L | BUTTON_R)) {
+            if (pressed & BUTTON_A) {
+                HuAudFXPlay(SOUND_YES);
+                castle_tabs_end();
+            } else if (pressed & (BUTTON_L | BUTTON_R)) {
                 HuAudFXPlay(SOUND_PAGE);
                 page = castle_turned(page, pressed);
                 castle_tabs(page, y + TABS_Y);
@@ -644,6 +770,10 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         HuPrcSleep(3);
         if (pressed & BUTTON_B) {
             break;
+        }
+        if (pressed & BUTTON_A) {
+            costumes_page(x, y);
+            castle_tabs(page, y + TABS_Y);
         }
     }
 

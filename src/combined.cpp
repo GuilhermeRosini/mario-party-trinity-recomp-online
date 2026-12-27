@@ -122,6 +122,7 @@
 #include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
 #include "roms.h"
+#include "bank.h"
 #include "board_records.h"
 #include "minigame_toggles.h"
 #include "room_books.h"
@@ -169,6 +170,7 @@ int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP
 const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 int combined_boards_costume(uint8_t* rdram); // src/boards.cpp: the party's board's costume (party_costumes), -1 none
+bool combined_boards_costume_bought(uint8_t* rdram); // and whether it is one bought from the coin bank
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
 
 namespace {
@@ -2290,6 +2292,20 @@ namespace {
         int of_party(uint8_t* rdram) {
             return on() ? of_board(rdram) : -1;
         }
+        // And in MP2's own scenes of a board, which MP2 dresses in its board's costume itself: a bought one's over that.
+        bool bought(uint8_t* rdram) {
+            return !forced() && combined_boards_costume_bought(rdram);
+        }
+        int of_mp2_scene(uint8_t* rdram) {
+            return bought(rdram) ? of_board(rdram) : of_party(rdram);
+        }
+        // And in MP3's scene `to`: a bought one on the board and in its scenes, MP3's own boards' pieces too, whose
+        // models are these files; the minigames, their explanation and results by the setting. The party's end is the
+        // board's.
+        int of_mp3_scene(uint8_t* rdram, int32_t to) {
+            const bool game = (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
+            return to == mp3::PARTY_END || (!game && bought(rdram)) ? of_board(rdram) : of_party(rdram);
+        }
 
         // MP2's file system at `fs` in `rom` with Wario's Mystery Land high model again at the ROM's end, his head named
         // as in his other models: where it is, 0 if it can't be made.
@@ -2348,6 +2364,13 @@ namespace {
             entry(0xD1, high);
             entry(0xD2, high);
             entry(0xD3, low);
+            // MP2's own scenes of its costume boards ask for that board's: this one's in its place.
+            for (int c = 0; c < COSTUMES; c++) {
+                if (c != costume) {
+                    entry(FIRST + 2 * c, low);
+                    entry(FIRST + 2 * c + 1, high);
+                }
+            }
         }
 
         // MP3's: each character's dir again after its image of the ROMs, once a costume, the dir's file table alone, its
@@ -9621,7 +9644,8 @@ void combined_boot_guests(uint8_t* rdram) {
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
 // host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
 // found online too, which its save may not have yet), and the guest boards' records ("B mp2-horror-land 3 1 0 0 2 0 0 0 0",
-// src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp).
+// src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp), and the
+// costume worn of those bought ("C 2", src/bank.cpp).
 // This player's own, after a match by another host's as well.
 std::vector<uint8_t> combined_own_files() {
     std::string text;
@@ -9636,6 +9660,7 @@ std::vector<uint8_t> combined_own_files() {
     }
     text += combined_board_records::own_lines();
     text += combined_minigame_toggles::own_lines();
+    text += combined_bank::own_lines();
     return std::vector<uint8_t>(text.begin(), text.end());
 }
 
@@ -9654,6 +9679,7 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
     combined_board_records::use_hosts();
     combined_boards_match_starts();
     combined_minigame_toggles::use_hosts();
+    combined_bank::use_hosts();
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     std::string line;
     int records_taken = 0, played_taken = 0, boards_taken = 0;
@@ -9664,6 +9690,9 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
         }
         if (combined_minigame_toggles::use_line(line)) {
             fprintf(stderr, "[combined] the host's choice of minigames: %s\n", line.substr(2, 9).c_str());
+            continue;
+        }
+        if (combined_bank::use_line(line)) {
             continue;
         }
         std::istringstream words(line);
@@ -9734,9 +9763,9 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
     mp3_unlocks(rdram);
     // MP3's own party end (where nobody has a Star and the party no Bonus, on MP1's boards) is the board's, as the
-    // guest's end is; its other scenes are the minigames' and go by the setting.
+    // guest's end is; its other scenes are the minigames' and go by the setting, but for a bought costume.
     party_costumes::dress_mp3(rdram, room_game != 0 || !party_costumes::in_party(rdram, (int32_t)*overlay) ? -1
-        : (int32_t)*overlay == mp3::PARTY_END ? party_costumes::of_board(rdram) : party_costumes::of_party(rdram));
+        : party_costumes::of_mp3_scene(rdram, (int32_t)*overlay));
     if (room_game != 0) {
         const int32_t to = (int32_t)*overlay;
         if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
@@ -9942,7 +9971,7 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
     }
     minigame = scene;
     // MP1's own scenes in the board's costume, as MP2's own have it from MP2, whatever the setting.
-    minigame.costume = mp1 ? party_costumes::of_board(rdram) : party_costumes::of_party(rdram);
+    minigame.costume = mp1 ? party_costumes::of_board(rdram) : party_costumes::of_mp2_scene(rdram);
     mp3_players(rdram);
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;

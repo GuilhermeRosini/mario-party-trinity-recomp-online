@@ -400,7 +400,7 @@ static void buttons_show(s32 easy) {
         button_draw(i, ON_STAR);
     }
     if (easy) {
-        button_text = text_make(BUTTON_X, BUTTON_Y, 0x60, 0x24, 0.8f, BUTTON_TEXT_PRIORITY);
+        button_text = text_make(BUTTON_X + 5, BUTTON_Y, 0x60, 0x24, 0.8f, BUTTON_TEXT_PRIORITY);
         text_set(button_text, (s32)(u32) "\x0B" "Enable\x5F" "Disable\n  Mini\x3DGames");
     }
 }

@@ -100,7 +100,9 @@ has come up in a party.
   MP3's list has 0xFF for a locked book, not which minigame it is, so `mp3_index_make` walks MP3's table in the order its
   builder does; where its count or an open book doesn't match, none of MP3's is sold. The special shelf's three open by
   what was done in the game and are not for sale. In an online match the natives answer -1 and 0: nothing is sold, and
-  the Results leave out what the bank holds, which differs per PC where the game's memory must not.
+  the Results leave out what the bank holds, which differs per PC where the game's memory must not. Rewind and Load State
+  put the bank and `played_minigames.txt` back together (`KeptRecords`, `src/rewind_state.h`): a party taken back pays in
+  once, and a book bought is grey again as its coins return.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,

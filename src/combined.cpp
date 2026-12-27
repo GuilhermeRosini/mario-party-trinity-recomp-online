@@ -9210,6 +9210,19 @@ namespace {
         return played;
     }
 
+    // The whole list's file again, after a rewind took a minigame off it.
+    void save_played() {
+        std::ofstream out(played_path(), std::ios::trunc);
+        char line[16];
+        for (const auto& [game, id] : own_played()) {
+            std::snprintf(line, sizeof(line), "MP%d 0x%02X\n", game, id);
+            out << line;
+        }
+        out.close();
+        fprintf(stderr, "[combined] the Mini-Game Room's list put back with a rewind, %zu minigames%s\n",
+            own_played().size(), out ? "" : ", but its file could not be written");
+    }
+
     // A minigame that came up in a party, online too: in this player's own list from now on.
     void minigame_found(int game, int id) {
         if (!own_played().emplace(game, id).second) {
@@ -10001,13 +10014,16 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // What rewind puts back with the games (rewind_keep.h in MP3's engine): which game plays what for whom, what of a guest
-// is changed for its stand-ins, and the records its minigames made. The sound queued across a switch goes on as it is
-// (sound_join), as does what is only for the log.
+// is changed for its stand-ins, the records its minigames made and the minigames open in the room. The sound
+// queued across a switch goes on as it is (sound_join), as does what is only for the log.
 namespace {
     mp_rewind::Keep keep(mp2_state, mp2_boot_sound_set, mp2_playing, minigame, landed_game, landed, item_coins_player,
         item_coins, room_game, room_id, stand_in, mp2_names, rom_kept, ram_kept, guest_voices::pointed,
         guest_dirs::dressed, records::before, records::put);
     KeptRecords records_kept(records::kept, records::save);
+    // The room's open minigames, as MP3's own are in its save, and as the coins that bought some are (src/bank.cpp).
+    KeptRecords own_played_kept(own_played, save_played);
+    KeptRecords<std::set<MinigameKey>> played_kept(played_minigames, [] {});
 #if COMBINED_WITH_MP1
     mp_rewind::Keep mp1_keep(mp1_state, mp1_boot_sound_set, mp1_guest_dirs::dressed, mp1_guest_dirs::faces,
         mp1_guest_dirs::riders, mp1_guest_dirs::rom_kept, mp1_guest_dirs::icon_entry, mp1_names::ram_kept,

@@ -5,6 +5,9 @@
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
 // own_files_online), the same on every PC, and a bank is not.
+//
+// Rewind and save states put it back with the games, and the played list with it (src/combined.cpp): a party taken back
+// and played on again pays in once, and a minigame's coins never come back with it left open.
 
 #include <algorithm>
 #include <cstdint>
@@ -16,6 +19,8 @@
 
 #include "recomp.h"
 #include "librecomp/game.hpp"
+
+#include "rewind_state.h"
 
 // src/combined.cpp's: whether the room goes by an online match's host's files, and a minigame opened in this player's
 // room (its game, 1 to 3, and its ID; MP3's index from 0) as one that came up in a party is.
@@ -63,6 +68,8 @@ namespace {
         }
         return true;
     }
+
+    KeptRecords<int32_t> coins_kept(coins, [] { save(coins()); });
 }
 
 // combined_bank_coins(): the coins in the bank, -1 where nothing is sold (an online match).

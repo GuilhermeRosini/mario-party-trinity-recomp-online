@@ -748,7 +748,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   same trip on to 0x01) and his minigame, played in MP1 too (0x6F, its explanation, and the minigame), whose losers
   pay him 10 to 50 coins, and where nobody loses he takes from the lander or everyone, as MP1's code does (a lander
   with no coins he gives some); Boo
-  (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star; and the Event Block's
+  (0x65), passed at a Boo place: his offer to steal coins from a rival or, for 50 coins, a Star, whose See Map comes back
+  as 0x1000 with the window it was picked in (1 his offer, 2 whose coins, 3 whose Star), shows MP3's map and has him ask
+  again from that window (`mp1_boo_scene`), at a Boo place, a Boo Bell and an Event Block alike; and the Event Block's
   Koopa (0x60), Boo (0x65 too) and Bowser (0x45); DK's Jungle Adventure's Whomp (0x47); Luigi's Engine Room's door switch
   (0x55); Peach's Birthday Cake's planting (0x4A) and its Piranha Plant robbing
   (0x4C) and its Flower Lottery (0x4B); Yoshi's Tropical Island's Thwomp (0x4D) and its happening (0x4E); Wario's

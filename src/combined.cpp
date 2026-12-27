@@ -456,6 +456,9 @@ namespace {
         // request), and leaves by omOvlReturnEx(1) to the board. The Bowser space's goes on to Chance Time
         // (omOvlGotoEx) or to a minigame's explanation (omOvlCallEx), which comes back to it (event 1) to pay out.
         constexpr int32_t CHANCE_TIME = 0x01, BOWSER_SPACE = 0x46, BOO = 0x65, KOOPA = 0x60, BOWSER = 0x45;
+        // Boo's See Map leaves with BOO_MAP set (its own data, 0 as it loads) to the event that asks again from the
+        // window it was picked in: 1 his offer, 2 whose coins, 3 whose Star.
+        constexpr gpr BOO_MAP = addr(0x800F93D4);
         // Koopa at the start (its first pass and every tenth: 10 coins, or 10 for every ten passes, at most 50, by
         // START_PASSES), and Bowser's visits: DK's (10 coins), Peach's detour's (20), Yoshi's island's (30), Wario's
         // cannon's (20), Luigi's (20), Magma Mountain's (his Roulette of Fate: coins or a Star), Mario's castle top's
@@ -9148,6 +9151,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         if (minigame.id == mp1::STAR_ES && MEM_W(0, mp1::STAR_ES_MAP) != 0) minigame.outcome |= 0x1000;
         if (minigame.id == mp1::STAR && MEM_W(0, mp1::STAR_MAP) != 0) minigame.outcome |= 0x1000;
+        if (minigame.id == mp1::BOO && MEM_W(0, mp1::BOO_MAP) != 0) {
+            minigame.outcome |= 0x1000 | ((int32_t)MEM_W(0, mp1::BOO_MAP) & 0xFF); // the window it was asked from
+        }
         if ((minigame.id == mp1::BOWSER_MARIO || minigame.id == mp1::HAPPENING_MARIO) &&
             (int16_t)MEM_H(0, mp1::CASTLE_TOP) != 0) {
             minigame.outcome |= 0x800; // the castle's top turned round to Bowser
@@ -9471,8 +9477,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp3_music::start();
         }
         *overlay = minigame.id;
-        // The Fly Guy asked again after his second menu's map, at that menu (its event 2), as MP1's board asks him.
-        *event = minigame.id == mp1::FLY_GUY_WARIO && (minigame.opponent & 0x1000) ? 2 : 0;
+        // The Fly Guy asked again after his second menu's map, at that menu (its event 2), as MP1's board asks him, and
+        // Boo after his, at the window it was asked from (BOO_MAP).
+        *event = minigame.id == mp1::BOO ? (int16_t)(minigame.opponent & 3) :
+            minigame.id == mp1::FLY_GUY_WARIO && (minigame.opponent & 0x1000) ? 2 : 0;
         *stat = mp1::SCENE_STAT;
         fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its scene 0x%02X, board %d, turn %d"
             " of %d, MP1's song %d\n", seconds(), resumed_ms, minigame.id, minigame.pot, minigame.stake >> 8,
@@ -10408,7 +10416,7 @@ extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
 // HAPPENING_YOSHI, Toad's island, YOSHI_ISLAND; for LOTTERY_PEACH, the lottery as MP3 keeps it, the seeds taken |
 // Bowser's << 4 | 0x40 drawn; for CANNON_WARIO, the cannon | the targets << 2; for SWAP_WARIO, the targets before it;
 // for FLY_GUY_WARIO, the targets | the Star's place << 1 | the steps left << 5 | each player on path 3 << 8 | 1 << 12
-// for its second menu).
+// for its second menu; for BOO, 0, or the window to ask again from after its map, 1 to 3).
 // 0 if
 // it was not played (no MP1, or not on an MP1 board, but for the Event Block's three), else 0x100,
 // with 0x200 where the Bowser space went on to Chance Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
@@ -10417,8 +10425,8 @@ extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
 // after it), the Whomp was paid (its WHOMP_PLACES turned), the door switch was (DOOR_PAID) or a Thwomp (THWOMP_PAID,
 // with its toll now in the low byte), the seed taken was Bowser's (LOTTERY_WON) or the Fly Guy was paid (FLY_GUY_TO +
 // 1 in the low byte, 5 the ride), 0x1000 where Toad, Eternal Star's keeper, Peach's planting, the Whomp, the door
-// switch, a Thwomp or the Fly Guy was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, DOORS_MAP,
-// THWOMP_MAP, FLY_GUY_MAP, its menu in the low byte), 0x4000
+// switch, a Thwomp, the Fly Guy or Boo was asked for the map (STAR_MAP, STAR_ES_MAP, PEACH_MAP, WHOMP_MAP, DOORS_MAP,
+// THWOMP_MAP, FLY_GUY_MAP, its menu in the low byte, BOO_MAP, its window there), 0x4000
 // where it played a song of its
 // own (mp3_music's held), and
 // 0x2000 with

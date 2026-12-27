@@ -463,7 +463,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
     and what the block does is done after the roll and before the walk (`MBMasuEventCall`'s activation 9,
     `mp1_block_after`). Speed rolls 8 to 10 and Slow 1 to 3; Plus gives as many coins as the roll and Minus takes as
     many; Warp swaps the player with another at random on another space (MP3's Warp Block's swap), and the player
-    doesn't move after it. With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
+    doesn't move after it: MP3 sets the current space as a player walks, so `MBMasuEventCall` leaves the space the Warp
+    put them on as the current one, and what is there is what plays (#564). With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
     once a turn (`mp1_block_choose`; a party without any draws no random number for it, and the dice a board's event
     rolls, or the turn order's, are never one), so the player sees which it is before the hit: `func_800DC128_shared_board`
     (EE660.c) is patched to make MP1's own block (`mp1_block_model`), MP1's model (data 0xA0000, the Warp's 0xA0001)

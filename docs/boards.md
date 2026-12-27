@@ -633,8 +633,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   the Graphics tab (On from the start; an online match's players share the host's) Off, `board_costume` has none for
   MP1's boards, so the players keep their usual clothes there, in the scenes and the minigames too.
 - **MP2's costumes on MP3's own boards** (`docs/decisions.md`, 83). MP3 has no costumes either, so four of its boards
-  have the one that fits them: Deep Bloober Sea the pirate's, Spiny Desert the cowboy's, Woody Woods and Creepy Cavern the
-  explorer's. On Chilly Waters and Waluigi's Island the players keep their usual clothes. `own_board_costume` in
+  have the one that fits them: Deep Bloober Sea the pirate's, Spiny Desert the cowboy's, Woody Woods the explorer's and
+  Creepy Cavern the wizard's. On Chilly Waters and Waluigi's Island the players keep their usual clothes. `own_board_costume` in
   src/boards.cpp says which, by MP3's `current_board_index`, and Costumes on Boards Off has none there as on MP1's. These
   boards make their pieces from the characters' own files, so `dress_mp3` changes the file table on the board and in its
   scenes (`of_mp3_scene`): its opening, Last 5 Turns and the party's end. The minigames go by Costumes in Minigames.

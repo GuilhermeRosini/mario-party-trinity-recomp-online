@@ -16311,6 +16311,24 @@ void func_800500E0_main(s32); // saves the party too
 void combined_board_count(s32 guest_id, s32 chr);
 __asm__(".globl combined_board_count\n combined_board_count = 0x8F000FB4\n");
 
+// The coin bank's (src/bank.cpp): a party's coins and Stars in, and the coins they came to. mp3-patches/results.c says
+// so on the Results screen, once.
+s32 combined_bank_deposit(s32 coins, s32 stars);
+__asm__(".globl combined_bank_deposit\n combined_bank_deposit = 0x8F000FCC\n");
+s32 party_banked;
+
+static void party_bank(void) {
+    s32 coins = 0;
+    s32 stars = 0;
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        coins += GwPlayer[i].coin;
+        stars += GwPlayer[i].star;
+    }
+    party_banked = combined_bank_deposit(coins, stars);
+}
+
 // The save's party closed, as boardresult closes it on its way out (func_8010BAD8_boardresult, below), which a guest's
 // end never comes to: the board and its winner's character counted as played once more, and a saved party over, so the
 // mode select no longer offers to go on with it. MP3's save counts its own boards only, so a guest board, whose games it
@@ -16323,6 +16341,7 @@ static void party_over(void) {
         }
         return;
     }
+    party_bank();
     if (guest_board() != NULL) {
         combined_board_count(guest_read, GwPlayer[RESULTS_ORDER[0]].chr);
     } else {

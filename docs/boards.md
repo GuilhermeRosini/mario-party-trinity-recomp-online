@@ -360,7 +360,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   on MP3's own a table read from each board's events (`bowser_ways`): the gates, where he turns back as a player
   without a key, Deep Bloober Sea's machine, Creepy Cavern's Whomps, Waluigi's Island's ways back to the start, its
   detonators (which don't blow up under him) and its jump. A walk ends after 100 spaces and four for each step whatever
-  he meets.
+  he meets. He is paid nothing: MP1's Koopa and Bowser visits leave him alone, and his three dice never come up all
+  alike. MP3 keeps four of the coin numbers shown over a player's head, and a fifth's end writes over player 1's, which
+  crashed the board as it closed for the round's minigame, so `MBCoinChangeCreate` makes one for the four players only.
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
   `combined_baby_bowser_space()` gives for every MP2 board alike. MP1's and MP3's boards have no Baby Bowser: there
   Bowser comes out by himself at one of the board's own Bowser spaces, at random, one with nobody on it if there is one

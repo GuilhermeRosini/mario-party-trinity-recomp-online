@@ -10197,7 +10197,7 @@ static void load_scene_backdrop(uint8_t* rdram) {
         next = next == nullptr || *next == 0 ? test : next;
         char* end = nullptr;
         picture = (int)std::strtol(next, &end, 10);
-        next = *end == ',' ? end + 1 : "";
+        next = *end != 0 ? end + 1 : ""; // past the comma, or whatever parts them
     }
     if (picture >= 0) {
         scene_backdrop = combined_background_picture(mp2_board >= 0 ? combined_roms::MP2 : combined_roms::MP3, picture);

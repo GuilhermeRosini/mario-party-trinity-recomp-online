@@ -1,10 +1,11 @@
 // The coin bank: what a party's four players end with goes in, a Star as 50 coins (mp3-patches/boards.c's party_over),
-// and it buys minigames not yet played in the Mini-Game Room (mp3-patches/minigame_room.c) and MP2's five costumes, to
-// wear on any board (mp3-patches/records.c's bank page). It is this player's, for
-// every save file, as the played list is, in a file beside the launcher's ROMs ("coins 523"). The Stars that came in
-// are counted too ("stars 12"), only to be shown on the castle's green computer (mp3-patches/records.c). The costumes
-// bought are there as bits ("costumes 5": 0 and 2), in src/boards.cpp's board_costume's numbers, and the one worn
-// ("worn 2"), which all four players wear on every board of a party until it is taken off.
+// and it buys minigames not yet played in the Mini-Game Room (mp3-patches/minigame_room.c) and costumes, to wear on
+// any board (mp3-patches/records.c's bank page). It is this player's, for every save file, as the played list is, in a file
+// beside the launcher's ROMs ("coins 523"). The Stars that came in are counted too ("stars 12"), only to be shown on the
+// castle's green computer (mp3-patches/records.c). The costumes bought are there as bits ("costumes 5": 0 and 2), in
+// src/costumes.h's numbers, and the one worn ("worn 2"), which all four players wear on every board of a party until it
+// is taken off. They are MP2's five, for sale from the start, and five outfits themed on a board, each once a party was
+// finished on it.
 //
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
@@ -26,6 +27,8 @@
 #include "librecomp/game.hpp"
 
 #include "bank.h"
+#include "board_records.h"
+#include "costumes.h"
 #include "rewind_state.h"
 
 // src/combined.cpp's: whether the room goes by an online match's host's files, and a minigame opened in this player's
@@ -38,7 +41,7 @@ bool combined_boards_costumes();
 namespace {
     constexpr int32_t MOST = 99999;
     constexpr int32_t STAR = 50;
-    constexpr int COSTUMES = 5;
+    constexpr int COSTUMES = COMBINED_COSTUMES;
 
     std::filesystem::path path() {
         return recomp::get_config_path() / "coin_bank.txt";
@@ -111,6 +114,22 @@ namespace {
     KeptRecords<Bank> bank_kept(bank, [] { save(bank()); });
 
     int hosts_worn = -1; // an online match's
+
+    // Whether a costume is for sale: MP2's are, an outfit once its board was played, a party finished there. The guest
+    // boards' are counted here (src/board_records.cpp), MP3's in its save, nine bytes a board in RAM, the games first.
+    bool for_sale(uint8_t* rdram, int costume) {
+        constexpr gpr MP3_COUNTS = (gpr)(int32_t)0x800CC0E7;
+        static constexpr struct { const char* guest; int own; } boards[COMBINED_OUTFITS] = {
+            { "mp1-peachs-birthday-cake", -1 }, { "mp1-warios-battle-canyon", -1 }, { "mp2-bowser-land", -1 },
+            { nullptr, 0 }, { nullptr, 4 }, // Chilly Waters, Creepy Cavern, by current_board_index
+        };
+        if (costume < COMBINED_MP2_COSTUMES) {
+            return true;
+        }
+        const auto& board = boards[costume - COMBINED_MP2_COSTUMES];
+        return board.guest != nullptr ? combined_board_records::games(board.guest) > 0
+            : MEM_BU(9 * board.own, MP3_COUNTS) != 0;
+    }
 }
 
 int combined_bank::worn() {
@@ -179,17 +198,25 @@ extern "C" void combined_bank_buy(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 1;
 }
 
-// combined_bank_costumes(): the costumes bought, a bit each, and from bit 8 the one worn + 1, 0 none; -1 where there are
-// none to sell (an online match, or no MP2).
+// combined_bank_costumes(): the costumes bought, a bit each, from bit 10 those not for sale yet, a bit each, and from bit
+// 20 the one worn + 1, 0 none; -1 where there are none to sell (an online match, or no MP2).
 extern "C" void combined_bank_costumes(uint8_t* rdram, recomp_context* ctx) {
-    (void)rdram;
-    ctx->r2 = combined_room_online() || !combined_boards_costumes() ? -1 : bank().costumes | (bank().worn + 1) << 8;
+    if (combined_room_online() || !combined_boards_costumes()) {
+        ctx->r2 = -1;
+        return;
+    }
+    int32_t state = bank().costumes | (bank().worn + 1) << 20;
+    for (int i = 0; i < COSTUMES; i++) {
+        if (!for_sale(rdram, i)) {
+            state |= 1 << (10 + i);
+        }
+    }
+    ctx->r2 = state;
 }
 
 // combined_bank_costume(costume, price): that costume put on, bought first if it isn't yet, or taken off if it is the one
-// worn; 0 where the bank has too few coins, or could not be written.
+// worn; 0 where the bank has too few coins, it isn't for sale yet, or the bank could not be written.
 extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
-    (void)rdram;
     const int costume = (int32_t)ctx->r4;
     const int32_t price = (int32_t)ctx->r5;
     ctx->r2 = 0;
@@ -198,6 +225,9 @@ extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
     }
     Bank after = bank();
     const bool bought = (after.costumes >> costume & 1) != 0;
+    if (!bought && !for_sale(rdram, costume)) {
+        return;
+    }
     if (!bought) {
         after.coins -= price;
         after.costumes |= 1 << costume;

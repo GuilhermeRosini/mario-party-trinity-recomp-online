@@ -105,9 +105,12 @@ has come up in a party.
   once, and a book bought is grey again as its coins return. The Stars are only a count of all that came in
   (`combined_bank_stars()`, 0x8F000FD8): each has already paid its 50 coins, and buying takes none.
 - **The bank's costumes.** A on the green computer's bank page opens MP2's five on the same sheet (`costumes_page`,
-  `mp3-patches/records.c`): 500 coins each (`COSTUME_PRICE`), asked for before they are taken. A bought one is put on at
-  once, A on it takes it off or puts it on again, and only one is worn at a time. `coin_bank.txt` keeps them ("costumes 5",
-  a bit each in `board_costume`'s numbers, and "worn 2"). `combined_bank_costumes()` (0x8F000FEC) is what is bought and
+  `mp3-patches/records.c`), and a sixth line there the five board outfits, on a second page: 500 coins each
+  (`COSTUME_PRICE`), asked for before they are taken. A bought one is put on at once, A on it takes it off or puts it on
+  again, and only one is worn at a time. `coin_bank.txt` keeps them ("costumes 5", a bit each in src/costumes.h's
+  numbers, and "worn 2"). An outfit is for sale once a party was finished on its board
+  (`for_sale`: the guests' counts in `board_records.txt`, MP3's in its save) and reads "Not yet" until then; A on it says
+  which board. One bought stays bought. `combined_bank_costumes()` (0x8F000FEC) is what is bought, not for sale yet and
   worn, and `combined_bank_costume(costume, price)` (0x8F000FF0) buys, puts on and takes off. Without MP2's ROM there are
   none, and A does nothing there. What wearing one does is in `docs/boards.md`, A costume from the coin bank.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102

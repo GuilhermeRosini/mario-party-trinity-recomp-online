@@ -802,3 +802,364 @@ std::vector<uint8_t> combined_mp1_costume(const std::vector<uint8_t>& mp1_form, 
     }
     return out;
 }
+
+// The outfits themed on five more boards (issue 556): a character's own model in other colours, no shape added.
+namespace {
+    constexpr int OUTFITS = COMBINED_OUTFITS, PIECES = 3;
+    enum Place : uint8_t { HEAD = 1, BODY = 2, SLEEVES = 4 };
+    // A piece of what a character wears, by the colours it has: hues `from` to `to` (below 0 for a span over red) of at
+    // least this saturation, on these meshes. `value` is the brightness it is usually seen at, given the outfit's colour
+    // as it is; 0 for a piece near black, whatever its hue. The face's texture is left unless it is `face`'s.
+    struct Piece { int from, to; float saturation, value; uint8_t on; bool face; };
+    struct Dresser {
+        std::string_view head;               // the mesh of the head, with the hat
+        std::array<std::string_view, 4> arms; // Peach's, whose gloves' cuffs are sleeves
+        bool letter;                         // the cap's letter is in the cap's colour
+        std::array<Piece, PIECES> pieces;
+    };
+    constexpr Dresser DRESSERS[8] = {
+        { "atama_2", {}, true, { { { -15, 15, 0.5f, 1, HEAD }, { -15, 15, 0.5f, 1, BODY }, { 225, 255, 0.5f, 1, BODY } } } },
+        { "c001_000-atama_2", {}, true,
+            { { { 100, 140, 0.5f, 0.56f, HEAD }, { 100, 140, 0.5f, 0.56f, BODY }, { 225, 255, 0.5f, 1, BODY } } } },
+        { "C002_000b-bmerge10_1", { "C002_000b-bmerge13_1", "C002_000b-bmerge14", "C002_000b-bmerge15_1", "C002_000b-bmerge16" },
+            false, { { { 300, 322, 0.2f, 1, BODY }, { 323, 345, 0.5f, 1, BODY }, { 300, 345, 0.2f, 1, SLEEVES } } } },
+        { "c003_000-head_1", {}, false, { { { 100, 140, 0.4f, 0.62f, HEAD | BODY, true }, { -10, 10, 0.5f, 1, HEAD | BODY }, {} } } },
+        { "Luigi1-atama_1", {}, false,
+            { { { 35, 50, 0.9f, 1, HEAD }, { 35, 50, 0.9f, 1, BODY }, { 265, 290, 0.5f, 0.72f, BODY } } } },
+        { "c005_000-bmerge1", {}, false, { { { 5, 24, 0.72f, 0.55f, HEAD | BODY, true }, { -5, 4, 0.8f, 0.93f, BODY }, {} } } },
+        { "c001_000-atama_2", {}, false,
+            { { { 250, 275, 0.5f, 0.5f, HEAD }, { 250, 275, 0.5f, 0.5f, BODY }, { 0, 360, 0, 0, BODY } } } },
+        { "C002_000b-bmerge10_1", {}, false, { { { 42, 56, 0.6f, 0.95f, BODY }, {}, {} } } },
+    };
+    constexpr uint32_t OWN = 0xFFFFFFFF; // the piece as it is
+    // By outfit and character, their pieces: a man's hat, shirt and overalls; Peach's dress, its trim and her sleeves;
+    // Yoshi's skin and his shoes; DK's fur and tie; Daisy's dress.
+    constexpr uint32_t OUTFIT_COLOURS[OUTFITS][8][PIECES] = {
+        // Peach's Birthday Cake: a wedding party.
+        { { 0x202024, 0xF4F4F4, 0x202024 }, { 0x202024, 0xF4F4F4, 0x202024 }, { 0xFAFAFA, 0xFF9CCC, 0xFAFAFA },
+            { 0xFFB0CC, 0xFFD800, OWN }, { 0x202024, 0xF4F4F4, 0x202024 }, { 0x3A2A22, 0x202024, OWN },
+            { 0x202024, 0xF4F4F4, OWN }, { 0xFFB050, OWN, OWN } },
+        // Wario's Battle Canyon: soldiers' drab, and Bob-omb Buddies' colours.
+        { { OWN, 0x4C5A2C, 0x38441F }, { OWN, 0x4C5A2C, 0x38441F }, { 0x5C6C36, 0x38441F, 0x5C6C36 },
+            { 0x7A30B8, 0xE020A0, OWN }, { OWN, 0x4C5A2C, 0x38441F }, { 0x4A4A50, 0xF0C800, OWN },
+            { OWN, 0x4C5A2C, 0x38441F }, { 0x4C5A2C, OWN, OWN } },
+        // Bowser Land: his shell's green and his mane's orange.
+        { { OWN, 0x1C6A30, 0x2A2A2E }, { OWN, 0x0F4A22, 0x2A2A2E }, { 0x1C6A30, 0xE07010, 0x1C6A30 },
+            { 0x1C5A2C, 0xE07010, OWN }, { OWN, 0x1C6A30, 0x2A2A2E }, { 0x4A2A14, 0x1C6A30, OWN },
+            { OWN, 0x1C6A30, 0x2A2A2E }, { 0x1C6A30, OWN, OWN } },
+        // Chilly Waters: snow, with their own colours pale.
+        { { 0xF4F6FA, 0xF4F6FA, 0xE89090 }, { 0xF4F6FA, 0xF4F6FA, 0x8CD49A }, { 0xFAFCFF, 0xFFA8D0, 0xFAFCFF },
+            { 0xEEF2F6, 0x30C8E8, OWN }, { 0xF4F6FA, 0xF4F6FA, 0xF0D878 }, { 0xC4C8CC, OWN, OWN },
+            { 0xF4F6FA, 0xF4F6FA, 0xA890D8 }, { 0xF8C890, OWN, OWN } },
+        // Creepy Cavern: earth, over their own colours dark.
+        { { OWN, 0x6A4424, 0x8A1818 }, { OWN, 0x6A4424, 0x1C5A28 }, { 0x6A4424, 0xFF80C0, 0x6A4424 },
+            { 0x34343A, 0xF0F0F0, OWN }, { OWN, 0x6A4424, 0xA88010 }, { 0x808288, 0x6A4424, OWN },
+            { OWN, 0x6A4424, 0x3C1C70 }, { 0xC87020, OWN, OWN } },
+    };
+
+    // The piece a colour (RGB) is of, among those that `can` pick; -1 if none.
+    int piece_of(const Dresser& who, const uint8_t* c, auto can) {
+        const float r = c[0] / 255.0f, g = c[1] / 255.0f, b = c[2] / 255.0f;
+        const float hi = std::max({ r, g, b }), chroma = hi - std::min({ r, g, b });
+        float hue = chroma <= 0 ? 0 : hi == r ? (g - b) / chroma : hi == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
+        hue = std::fmod(hue * 60 + 360, 360.0f);
+        for (int i = 0; i < PIECES; i++) {
+            const Piece& p = who.pieces[i];
+            if (p.on && can(i) && (p.value == 0 ? hi < 0.12f : chroma > 0 && chroma / hi >= p.saturation
+                    && ((hue >= p.from && hue <= p.to) || (hue - 360 >= p.from && hue - 360 <= p.to)))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    void dye(uint8_t* c, const Piece& p, uint32_t colour) {
+        const float hi = std::max({ c[0], c[1], c[2] }) / 255.0f, shade = p.value == 0 ? 0.9f : std::min(1.25f, hi / p.value);
+        for (int i = 0; i < 3; i++) {
+            c[i] = (uint8_t)std::clamp(std::lround((colour >> (16 - 8 * i) & 0xFF) * shade), 0L, 255L);
+        }
+    }
+
+    // Keeps the cap's letter as it was on a cap of another colour: Mario's M and Luigi's L are of their caps' own, on
+    // white. Those texels (the groups of the cap's colour, by `cap`, with white around them, clear of the
+    // texture's top and bottom, which the cap itself reaches) take a colour of their own,
+    // the letter's, in `palette`: a free one, or that of the two most alike.
+    void keep_letter(Bytes& texture, Bytes& palette, const Bytes& was, const std::vector<bool>& cap) {
+        const int w = u16(texture, 5), h = u16(texture, 7);
+        const int bits = w * h == 0 ? 0 : (int)(u32(texture, 13) * 8 / (w * h));
+        const size_t count = u16(palette, 2);
+        if ((bits != 4 && bits != 8) || texture.size() < 17 + (size_t)w * h * bits / 8 || count == 0 || cap.size() != count) {
+            return;
+        }
+        std::vector<int> texels(w * h);
+        for (int i = 0; i < w * h; i++) {
+            texels[i] = bits == 8 ? texture[17 + i] : texture[17 + i / 2] >> (i % 2 ? 0 : 4) & 15;
+            if (texels[i] >= (int)count) {
+                return;
+            }
+        }
+        std::vector<bool> seen(w * h), letter(w * h);
+        std::vector<int> inked(count);
+        for (int start = 0; start < w * h; start++) {
+            if (seen[start] || !cap[texels[start]]) {
+                continue;
+            }
+            std::vector<int> group{ start };
+            seen[start] = true;
+            int white = 0, other = 0;
+            bool inside = true;
+            for (size_t n = 0; n < group.size(); n++) {
+                const int x = group[n] % w, y = group[n] / w;
+                inside = inside && y > 0 && y < h - 1;
+                for (const auto& [dx, dy] : { std::pair{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                    if (x + dx < 0 || x + dx >= w || y + dy < 0 || y + dy >= h) {
+                        continue;
+                    }
+                    const int at = (y + dy) * w + x + dx;
+                    if (!cap[texels[at]]) {
+                        const uint8_t* c = &was[4 + 4 * texels[at]];
+                        (std::min({ c[0], c[1], c[2] }) >= 0x80 ? white : other)++;
+                    }
+                    else if (!seen[at]) {
+                        seen[at] = true;
+                        group.push_back(at);
+                    }
+                }
+            }
+            if (inside && group.size() >= 4 && white >= 4 && white > 4 * other) {
+                for (int at : group) {
+                    letter[at] = true;
+                    inked[texels[at]]++;
+                }
+            }
+        }
+        const size_t ink = std::max_element(inked.begin(), inked.end()) - inked.begin();
+        if (inked[ink] == 0) {
+            return;
+        }
+        const std::array<uint8_t, 4> colour{ was[4 + 4 * ink], was[5 + 4 * ink], was[6 + 4 * ink], was[7 + 4 * ink] };
+        size_t free = count;
+        if (count < (size_t)1 << bits) {
+            palette.resize(4 + 4 * count);
+            palette.insert(palette.end(), 4, 0);
+            set16(palette, 2, (uint16_t)(count + 1));
+            texture[4] = (uint8_t)(count + 1);
+        }
+        else {
+            size_t like = 0;
+            int least = 1 << 30;
+            for (size_t a = 0; a < count; a++) {
+                for (size_t b = 0; b < a; b++) {
+                    int apart = 0;
+                    for (int i = 0; i < 4; i++) {
+                        const int d = palette[4 + 4 * a + i] - palette[4 + 4 * b + i];
+                        apart += d * d;
+                    }
+                    if (apart < least) {
+                        least = apart, free = a, like = b;
+                    }
+                }
+            }
+            std::replace(texels.begin(), texels.end(), (int)free, (int)like);
+        }
+        std::copy(colour.begin(), colour.end(), &palette[4 + 4 * free]);
+        for (int i = 0; i < w * h; i++) {
+            const uint8_t v = (uint8_t)(letter[i] ? free : texels[i]);
+            uint8_t& at = texture[17 + (bits == 8 ? i : i / 2)];
+            at = bits == 8 ? v : i % 2 ? (uint8_t)((at & 0xF0) | v) : (uint8_t)((at & 0x0F) | v << 4);
+        }
+    }
+}
+
+std::vector<uint8_t> combined_outfit(const std::vector<uint8_t>& form, int character, int outfit) {
+    std::optional<Model> model = model_of(form);
+    if (!model || character < 0 || character > 7 || outfit < 0 || outfit >= OUTFITS) {
+        return {};
+    }
+    const Dresser& who = DRESSERS[character];
+    const uint32_t* colours = OUTFIT_COLOURS[outfit][character];
+    if (!model->mesh(std::string(who.head))) {
+        return {};
+    }
+    const uint16_t first_names = (uint16_t)model->names.size();
+    int dyed = 0;
+
+    // A texture as the meshes of one place wear it: its name's number, a new one if the outfit changes it there. MP2 and
+    // MP3 draw one texture for all of a name among the models loaded together, so a new one's name is this outfit's. The
+    // face's keeps its name, by which the games put on another expression.
+    std::map<std::pair<uint16_t, uint8_t>, uint16_t> worn;
+    auto texture_on = [&](uint16_t id, uint8_t place) -> uint16_t {
+        const auto [at, added] = worn.try_emplace({ id, place }, id);
+        const Model::Chunk* texture = added ? model->chunk("BMP1", id) : nullptr;
+        if (!texture || texture->data.size() <= 17 || id >= first_names) {
+            return at->second;
+        }
+        const Model::Chunk* palette = model->chunk("PAL1", u16(texture->data, 9));
+        if (!palette || palette->data.size() < 4 + 4 * (size_t)u16(palette->data, 2)) {
+            return id;
+        }
+        const std::string name = model->names[id];
+        const bool face = name.find("_0_DEF") != std::string::npos;
+        Bytes pixels = texture->data, palettes = palette->data;
+        const Bytes was = palettes;
+        std::vector<bool> cap(u16(palettes, 2));
+        bool changed = false;
+        for (size_t i = 0; i < cap.size(); i++) {
+            uint8_t* c = &palettes[4 + 4 * i];
+            const int piece = piece_of(who, c, [&](int p) {
+                return (who.pieces[p].on & place) && (!face || who.pieces[p].face); });
+            if (piece >= 0 && colours[piece] != OWN) {
+                dye(c, who.pieces[piece], colours[piece]);
+                changed = true;
+                cap[i] = place == HEAD;
+            }
+        }
+        if (!changed) {
+            return id;
+        }
+        dyed++;
+        const uint16_t palette_id = u16(palettes, 0);
+        if (face) {
+            model->chunk("PAL1", palette_id)->data = palettes;
+            return id;
+        }
+        if (who.letter && place == HEAD) {
+            keep_letter(pixels, palettes, was, cap);
+        }
+        const uint16_t made = (uint16_t)model->names.size();
+        const std::string prefix = "o" + std::to_string(outfit) + (place == HEAD ? "h" : place == SLEEVES ? "a" : "b");
+        model->names.push_back(prefix + name);
+        model->names.push_back(prefix + "p" + name);
+        set16(pixels, 0, made);
+        set16(pixels, 9, (uint16_t)(made + 1));
+        set16(palettes, 0, (uint16_t)(made + 1));
+        auto put = [&](const char* tag, Bytes data) {
+            const auto last = std::find_if(model->chunks.rbegin(), model->chunks.rend(),
+                [&](const Model::Chunk& c) { return c.tag == tag; });
+            model->chunks.insert(last.base(), { tag, std::move(data) });
+        };
+        put("BMP1", std::move(pixels));
+        put("PAL1", std::move(palettes));
+        return worn[{ id, place }] = made;
+    };
+
+    std::vector<uint8_t> place(model->faces.size(), BODY);
+    for (const Mesh& m : model->meshes) {
+        const bool arm = std::any_of(who.arms.begin(), who.arms.end(), [&](std::string_view a) { return !a.empty() && m.name == a; });
+        std::fill_n(place.begin() + m.first, m.count, m.name == who.head ? HEAD : arm ? SLEEVES : BODY);
+    }
+    Bytes faces = model->chunk("FAC1")->data, attributes = model->chunk("ATR1")->data;
+    std::map<std::pair<int, uint16_t>, int> made; // an attribute with another texture: the one made for it
+    size_t at = 7;
+    for (size_t i = 0; i < model->faces.size(); i++) {
+        const Face& f = model->faces[i];
+        at += 2 + 12 * f.corners.size() + 4;
+        if (f.attribute < 0) {
+            continue;
+        }
+        const uint16_t id = u16(attributes, 2 + 13 * f.attribute + 10), now = texture_on(id, place[i]);
+        if (now == id) {
+            continue;
+        }
+        const auto [entry, added] = made.try_emplace({ f.attribute, now }, u16(attributes, 0));
+        if (added) {
+            const Bytes like(attributes.begin() + 2 + 13 * f.attribute, attributes.begin() + 15 + 13 * f.attribute);
+            attributes.resize(2 + 13 * (size_t)u16(attributes, 0));
+            attributes.insert(attributes.end(), like.begin(), like.end());
+            set16(attributes, attributes.size() - 3, now);
+            set16(attributes, 0, (uint16_t)(u16(attributes, 0) + 1));
+        }
+        set16(faces, at - 2, (uint16_t)entry->second);
+    }
+    model->chunk("FAC1")->data = std::move(faces);
+    model->chunk("ATR1")->data = std::move(attributes);
+
+    // The parts with no texture, by their materials' colours.
+    Bytes& materials = model->chunk("COL1")->data;
+    for (size_t c = 0; c < u16(materials, 0); c++) {
+        const int piece = piece_of(who, &materials[2 + 4 * c], [&](int p) {
+            return (who.pieces[p].on & BODY) && who.pieces[p].value > 0; });
+        if (piece >= 0 && colours[piece] != OWN) {
+            dye(&materials[2 + 4 * c], who.pieces[piece], colours[piece]);
+            dyed++;
+        }
+    }
+    if (dyed == 0) {
+        return {};
+    }
+
+    // The textures no face wears any more go, with their palettes. The games' loaders look up every attribute's texture,
+    // a face's or not, and hang on one that is not there: an attribute left on a texture that goes takes one made from it.
+    std::vector<uint16_t> used, palettes;
+    for (const auto& [key, id] : worn) {
+        used.push_back(id);
+    }
+    Bytes& entries = model->chunk("ATR1")->data;
+    for (size_t a = 0; a < u16(entries, 0); a++) {
+        const size_t names = 2 + 13 * a + 10;
+        const uint16_t id = u16(entries, names);
+        if (std::find(used.begin(), used.end(), id) != used.end()) {
+            continue;
+        }
+        const auto instead = worn.lower_bound({ id, (uint8_t)0 });
+        if (instead != worn.end() && instead->first.first == id) {
+            set16(entries, names, instead->second);
+        } else {
+            used.push_back(id);
+        }
+    }
+    const auto has = [](const std::vector<uint16_t>& in, uint16_t id) { return std::find(in.begin(), in.end(), id) != in.end(); };
+    std::erase_if(model->chunks, [&](const Model::Chunk& c) { return c.tag == "BMP1" && !has(used, u16(c.data, 0)); });
+    for (const Model::Chunk& c : model->chunks) {
+        if (c.tag == "BMP1") {
+            palettes.push_back(u16(c.data, 9));
+        }
+    }
+    std::erase_if(model->chunks, [&](const Model::Chunk& c) { return c.tag == "PAL1" && !has(palettes, u16(c.data, 0)); });
+
+    Bytes strg;
+    add16(strg, (uint16_t)model->names.size());
+    for (const std::string& n : model->names) {
+        strg.push_back((uint8_t)n.size());
+    }
+    for (const std::string& n : model->names) {
+        strg.insert(strg.end(), n.begin(), n.end());
+    }
+    model->chunk("STRG")->data = std::move(strg);
+    Bytes out{ 'F', 'O', 'R', 'M', 0, 0, 0, 0, 'H', 'B', 'I', 'N' };
+    for (const Model::Chunk& c : model->chunks) {
+        out.insert(out.end(), c.tag.begin(), c.tag.end());
+        add32(out, (uint32_t)c.data.size());
+        out.insert(out.end(), c.data.begin(), c.data.end());
+        out.resize(out.size() + (out.size() & 1));
+    }
+    const uint32_t size = (uint32_t)out.size() - 8;
+    for (int i = 0; i < 4; i++) {
+        out[4 + i] = (uint8_t)(size >> (24 - 8 * i));
+    }
+    return out;
+}
+
+std::vector<uint8_t> combined_outfit_face(const std::vector<uint8_t>& picture, int character, int outfit) {
+    if (character < 0 || character > 7 || outfit < 0 || outfit >= OUTFITS || picture.size() < 0x1C) {
+        return {};
+    }
+    const Dresser& who = DRESSERS[character];
+    const uint32_t* colours = OUTFIT_COLOURS[outfit][character];
+    const size_t palette = u32(picture, 0xC), count = picture[0x1A];
+    if (palette + 2 * count > picture.size()) {
+        return {};
+    }
+    Bytes out = picture;
+    bool changed = false;
+    for (size_t at = palette; at < palette + 2 * count; at += 2) {
+        const uint16_t was = u16(out, at);
+        uint8_t c[3] = { (uint8_t)((was >> 11) * 255 / 31), (uint8_t)((was >> 6 & 31) * 255 / 31), (uint8_t)((was >> 1 & 31) * 255 / 31) };
+        const int piece = piece_of(who, c, [&](int p) { return who.pieces[p].face; });
+        if (piece >= 0 && colours[piece] != OWN) {
+            dye(c, who.pieces[piece], colours[piece]);
+            set16(out, at, (uint16_t)((c[0] >> 3) << 11 | (c[1] >> 3) << 6 | (c[2] >> 3) << 1 | (was & 1)));
+            changed = true;
+        }
+    }
+    return changed ? out : Bytes();
+}

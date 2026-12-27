@@ -417,7 +417,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   `boardData` as `MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus and Minus blocks, all on until the
   player turns one off, and the item shops and battle spaces, off until the player turns them on (below). MP1's No Koopa and No Boo are left out (decision 37): Koopa and Boo are always there. They
   are rows in MP3's choice window on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
-  `COMBINED_MP1_OPTIONS` sets them for a test. What they do, from MP1's own code:
+  `COMBINED_MP1_OPTIONS` sets them for a test. The rows keep the last party's until the program closes; an online match
+  starts from the first ones on every PC (`combined_boards_match_starts`), so the players' boards are the same. What
+  they do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
     lands there, after the space's own event. It is MP1's Event Block model (MP1's data 0xA0003), hit as Western
     Land's direction block is (MP3's hidden block where MP1's file can't be read), and what it gave is shown over it,

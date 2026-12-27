@@ -9614,6 +9614,8 @@ std::vector<uint8_t> combined_own_files() {
     return std::vector<uint8_t>(text.begin(), text.end());
 }
 
+void combined_boards_match_starts(); // src/boards.cpp: the board picked and MP1's party options, the same on every PC
+
 // Every player, the host too, as the match starts: the host's (empty for a new save), in place of this PC's own for the
 // rest of the run, which are never written over from then on. The bytes are the host's, so only lines that read as one
 // are taken, as the files are read.
@@ -9625,6 +9627,7 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
     records::kept().clear();
     played_minigames().clear();
     combined_board_records::use_hosts();
+    combined_boards_match_starts();
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     std::string line;
     int records_taken = 0, played_taken = 0, boards_taken = 0;

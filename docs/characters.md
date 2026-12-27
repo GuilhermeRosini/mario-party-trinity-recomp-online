@@ -888,5 +888,9 @@ the two parts away when one of them is the hero:
   six with the difficulties behind them, so the two are given theirs there. The save's lists by character
   (0x800D0318, 0x800D0360, 0x800D0366) have six rows and other things of the save's after them: a story finished as
   one of the two shows its rank but writes no row, and the hub's story results stay at MP3's six pages.
+- **The ending.** The credits open with fireworks in the shape of the hero's head (`func_80107508_staff`). MP3 has all
+  eight heads (directory 0x0B, files 0x3E to 0x45) and lists them at 0x80110540, but takes Mario's for a hero past the
+  sixth, so his place in the list is given the two's. The statue a finished story adds to the mountain behind the castle
+  is made for the six only (flags 0x21 to 0x26): the two add none.
 - **Testing.** From file select, poke the event (0x800CE20A), the chapter and the hero (0x800D0308, 0x800D0309) and
   omovl to 0x75 (`storycall`): it plays that event's scene. A rival's chapter is events 10 to 14.

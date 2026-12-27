@@ -29,6 +29,7 @@ enum { MARIO, LUIGI, PEACH, YOSHI, WARIO, DK, WALUIGI, DAISY };
 #define OVL_MSTORY3 0x6D
 #define OVL_MSTORY4 0x6E
 #define OVL_MSTORY5 0x6F
+#define OVL_STAFF 0x7C
 
 #define FILE_ID(dir, file) (((dir) << 16) | (file))
 #define CHR_MODEL 0xA0       // a character's files: its model's number, the rest its motions and faces
@@ -39,6 +40,10 @@ enum { MARIO, LUIGI, PEACH, YOSHI, WARIO, DK, WALUIGI, DAISY };
 #define FACE_NAMES ((char**)0x800A063C)    // [part * 16 + character]: a face's part's name in the character's model
 #define MODEL_AT(model) (*(u8**)0x800D03F8 + (model) * 0xC0)
 #define ANIM_AT(anim) (*(u8**)0x800D1714 + (anim) * 12)
+// The credits' fireworks in the shape of the hero's head (the staff overlay's func_80107508).
+#define CREDITS_FIREWORKS ((process_func)0x80107508)
+#define CREDITS_HERO (*(u16*)0x80111514)
+#define FIREWORK_HEADS ((s32*)0x80110540) // [character]: the picture's file
 
 extern u8 D_800D20B8_main[]; // [character * 3 + part]: the face's texture animation, 0xFF none
 extern u8 D_800D5570_main[]; // and the one its file made
@@ -188,6 +193,11 @@ static void rival_start(void) {
 process_func combined_story_process(process_func func, s32* stack_size) {
     const StorySwap* swap;
 
+    if (OMOVL == OVL_STAFF && func == CREDITS_FIREWORKS && CREDITS_HERO >= 6 && CREDITS_HERO < 8) {
+        // The credits have a head for all eight, but take the first for a hero past the sixth.
+        FIREWORK_HEADS[0] = FIREWORK_HEADS[CREDITS_HERO];
+        return func;
+    }
     if (OMOVL < OVL_MSTORY1 || OMOVL > OVL_MSTORY5 || (swap = story_swap()) == NULL || swap->loader != func ||
         func == NULL) {
         return func;

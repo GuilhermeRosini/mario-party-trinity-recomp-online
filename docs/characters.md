@@ -320,7 +320,8 @@ pictures at 8 bits a pixel in dir 0x0A, LZSS, over the box's frame 0xA001F. The 
 scene reads, so its face showed: Yoshi's for Daisy. mp1_guest_dirs (`append_faces`) makes one for each from MP3's
 status box of theirs (dir 0x13, 0x10D and 0x10E): the 30x30 square inside its frame (the colours that are not those
 of its top and bottom four rows), in Mario's face's header, clear where his is clear and black where his is drawn and
-MP3's square has its rim. Dir 0x0A is written again after MP1's ROM with the two as files of its own (none
+MP3's square has its rim: the greys joined to the box's edge, bevel and all, since the frame's white is also that of
+their eyes, teeth and Waluigi's hat, which went black with it (issue #495). Dir 0x0A is written again after MP1's ROM with the two as files of its own (none
 compressed), the file system pointing at it, and while a scene plays the stand-in's entry of the table names theirs
 (`dress`, put back by `undress`).
 
@@ -873,3 +874,35 @@ as the car's run in starts (`func_80105B24_MinigameInstructions`), with the race
 says who they are. MP2's rules (0x60) join it themselves. A part's current size (0x50 of its place, what the race sets) is
 drawn only in a model with an animation. The rules' cars have none and are drawn by matrices made at the load, so there
 the size goes in the place's loaded one (0x20) and `func_8003394C` makes the matrices again.
+
+## Story Mode
+
+MP3's Story Mode lets six characters play and has Daisy and Waluigi for rivals: she holds the Beauty Star Stamp on
+Backtrack, he the Mischief one on Waluigi's Island. `mp3-patches/story.c` has all eight in the character menu and gives
+the two parts away when one of them is the hero:
+
+| You play | Your own chapter's stamp | The rival's part |
+|---|---|---|
+| one of MP3's six | Luigi's (Mario's when you play Luigi), as MP3 has it | Daisy, Waluigi |
+| Daisy | Luigi's, in Peach's chapter | Peach, on Backtrack |
+| Waluigi | Luigi's, in Wario's chapter | Wario, on Waluigi's Island |
+
+- **The menu** (`func_80118D48_msetup`) is MP3's with a fourth column: Mario, Luigi, Peach, Daisy over Yoshi, Wario,
+  DK, Waluigi. The panel is drawn a column wider out of MP3's own.
+- **A scene** is one of the overlays mstory1 to mstory5 and an event (0x800CE20A, `storycall`'s table). Daisy has Peach's
+  skeleton and Waluigi has Wario's, so a part plays with the stand-in's files, face names, voice and name in the text.
+  The openings of Wario's and Peach's own chapters choose their cast by the hero's number, and are told that Wario
+  (Peach) plays; in the rivals' scenes only the process of the rival gets the stand-in's files, since the hero is
+  the character whose files it asks for.
+- **A chapter's players** (`func_80108F74_msetup`): on a Duel board you and the rival, on a party board
+  three others, with the rival among them on Waluigi's Island.
+- **The results** (`mp3-patches/story_results.c`). A chapter's card takes the character's face and name from lists of
+  six with the difficulties behind them, so the two are given theirs there. The save's lists by character
+  (0x800D0318, 0x800D0360, 0x800D0366) have six rows and other things of the save's after them: a story finished as
+  one of the two shows its rank but writes no row, and the hub's story results stay at MP3's six pages.
+- **The ending.** The credits open with fireworks in the shape of the hero's head (`func_80107508_staff`). MP3 has all
+  eight heads (directory 0x0B, files 0x3E to 0x45) and lists them at 0x80110540, but takes Mario's for a hero past the
+  sixth, so his place in the list is given the two's. The statue a finished story adds to the mountain behind the castle
+  is made for the six only (flags 0x21 to 0x26): the two add none.
+- **Testing.** From file select, poke the event (0x800CE20A), the chapter and the hero (0x800D0308, 0x800D0309) and
+  omovl to 0x75 (`storycall`): it plays that event's scene. A rival's chapter is events 10 to 14.

@@ -3,8 +3,8 @@
 // src/esprite.c: a file read, made a sprite, the file freed), which this patch gives src/logos.cpp's combined_logo's
 // game 0 instead: MP3's MARIO PARTY lettering without its 3, a red, green and blue 1 2 3 and a TRINITY ribbon, made
 // as the program runs from MP3's own logo (nothing of it in this repo). Every other file, and the logo's file too if
-// that picture can't be made, is read as the game reads it, but
-// for two faces of Story Mode's results (story_results.c).
+// that picture can't be made, is read as the game reads it, but for two faces of Story Mode's results
+// (story_results.c).
 
 #include "patches.h"
 

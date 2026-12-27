@@ -2303,12 +2303,11 @@ namespace {
         int of_mp2_scene(uint8_t* rdram) {
             return bought(rdram) ? of_board(rdram) : of_party(rdram);
         }
-        // And in MP3's scene `to`: a bought one on the board and in its scenes, MP3's own boards' pieces too, whose
-        // models are these files; the minigames, their explanation and results by the setting. The party's end is the
-        // board's.
+        // And in MP3's scene `to`: on the board and in its scenes, the party's end among them, whatever the setting (the
+        // pieces of MP3's own boards are made from these files); the minigames, their explanation and results by it.
         int of_mp3_scene(uint8_t* rdram, int32_t to) {
             const bool game = (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
-            return to == mp3::PARTY_END || (!game && bought(rdram)) ? of_board(rdram) : of_party(rdram);
+            return game ? of_party(rdram) : of_board(rdram);
         }
 
         // MP2's file system at `fs` in `rom` with Wario's Mystery Land high model again at the ROM's end, his head named
@@ -9795,8 +9794,6 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
-    // MP3's own party end (where nobody has a Star and the party no Bonus, on MP1's boards) is the board's, as the
-    // guest's end is; its other scenes are the minigames' and go by the setting, but for a bought costume.
     party_costumes::dress_mp3(rdram, room_game != 0 || !party_costumes::in_party(rdram, (int32_t)*overlay) ? -1
         : party_costumes::of_mp3_scene(rdram, (int32_t)*overlay));
     if (room_game != 0) {

@@ -20,16 +20,17 @@ s32 combined_mp1_options(s32 set);
 __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
 
 #define MODE_BONUS 7
-#define ROWS 6 // MP1_OPTIONS's bits, in their order
+#define ROWS 7 // MP1_OPTIONS's bits, in their order
 #define ROW_OK ROWS
 #define ROWS_X 0x24
-#define ROWS_Y 0x0C
+#define ROWS_Y 0x06
 #define ROWS_W 0x74
-#define ROWS_H 0x70
+#define ROWS_H 0x7E
 
-// Each option's row, its blocks by MP1's names.
+// Each option's row: MP1's blocks by MP1's names, then MP3's item shops, which no MP1 board had (off at first).
 static const char* const row_names[ROWS] = { "Event Block", "Speed Block", "Slow Block",
-                                             "Warp Block",  "Plus Block",  "Minus Block" };
+                                             "Warp Block",  "Plus Block",  "Minus Block",
+                                             "Item Shop" };
 // Tumble's: MP3's text (0x05 0x0F to 0x16 0x19 its colour, 0x5C an apostrophe, 0x85 a full stop).
 static const char ask_text[] __attribute__((aligned(8))) =
     "\x0B" "Choose this board\\s\n\x05\x0F" "Mario Party\x16\x19 options\x85";

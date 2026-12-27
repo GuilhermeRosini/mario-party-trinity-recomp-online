@@ -16,6 +16,9 @@
 // Costumes in Minigames: whether a party on a board with costumes keeps them on in its minigames (party_costumes in
 // src/combined.cpp). Off, as the games themselves have it. Also in cmake/inject.cmake, and a setting an online match's
 // players must share (src/online.cpp), as the models are in the game's memory.
+//
+// Costumes on Boards: whether a party on one of the six MP1 boards with a costume wears it (board_costume in
+// src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as Costumes in Minigames.
 #include <atomic>
 #include <string>
 #include <vector>
@@ -64,6 +67,19 @@ namespace {
     const std::string minigame_costumes_option = "minigame_costumes";
     constexpr MinigameCostumes minigame_costumes_default = MinigameCostumes::Off;
     std::atomic<bool> minigame_costumes{minigame_costumes_default == MinigameCostumes::On};
+
+    enum class BoardCostumes : uint32_t {
+        Off,
+        On,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> board_costumes_options = {
+        {BoardCostumes::Off, "Off", "Off"},
+        {BoardCostumes::On, "On", "On"},
+    };
+    const std::string board_costumes_option = "board_costumes";
+    constexpr BoardCostumes board_costumes_default = BoardCostumes::On;
+    std::atomic<bool> board_costumes{board_costumes_default == BoardCostumes::On};
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -81,6 +97,10 @@ bool combined_room_pictures_shown() {
 
 bool combined_minigame_costumes_on() {
     return minigame_costumes.load(std::memory_order_relaxed);
+}
+
+bool combined_board_costumes_on() {
+    return board_costumes.load(std::memory_order_relaxed);
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {
@@ -124,6 +144,29 @@ void combined_graphics_options(recomp::config::Config& graphics) {
            recomp::config::OptionChangeContext change_context) {
             if (change_context != recomp::config::OptionChangeContext::Temporary) {
                 room_pictures.store(static_cast<RoomPictures>(std::get<uint32_t>(cur_value)),
+                    std::memory_order_relaxed);
+            }
+        });
+    graphics.add_enum_option(
+        board_costumes_option,
+        "Costumes on Boards",
+        "What the players wear in a party on one of Mario Party 1's boards that has a costume: DK's Jungle Adventure, "
+        "Yoshi's Tropical Island, Mario's Rainbow Castle, Wario's Battle Canyon, Eternal Star and Bowser's Magma "
+        "Mountain."
+        "<br/>"
+        "<b>On:</b> a costume from Mario Party 2 that fits the board. "
+        "<b>Off:</b> their usual clothes, as in Mario Party 1, in the minigames too. "
+        "It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes "
+        "always have them.",
+        board_costumes_options,
+        board_costumes_default
+    );
+    graphics.add_option_change_callback(board_costumes_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
+           recomp::config::OptionChangeContext change_context) {
+            if (change_context != recomp::config::OptionChangeContext::Temporary) {
+                board_costumes.store(
+                    static_cast<BoardCostumes>(std::get<uint32_t>(cur_value)) == BoardCostumes::On,
                     std::memory_order_relaxed);
             }
         });

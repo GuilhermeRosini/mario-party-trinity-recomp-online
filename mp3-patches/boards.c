@@ -588,16 +588,10 @@ RECOMP_PATCH void MBGuideCameraCreate_000F9960(void) {
 static const u8 mp2_moving[] = { 0x06, 0x0B, 0x17, 0x18, 0x1D, 0x6C, 0x73, 0x74, 0x75, 0x7B, 0x7C, 0x80, 0x81, 0x82,
                                  0x83, 0x84, 0x85, 0x88, 0x90, 0xA4 };
 
-// MP1's board models whose own motion MP1 plays from the moment it makes them: its boards' overlays call func_8003E174
-// (MP3's MBModelTempAllocFree again) right after MBModelCreate on these, and a model it isn't called on stands frozen
-// (#496). Every board's Koopa (0x39), Toad (0x3A), Bowser (0x3B) and Boo (0x6A); DK's Whomps (0xA) and gates (0x29);
-// Peach's Goomba (0xB), signs (0x1D to 0x22) and Piranha Plants (0x23); Yoshi's Thwomps (0xD), two Yoshis (0x72, 0x73)
-// and whirlpools (0x75); Wario's cannons (0xE, 0xF), their barrels (0x43), the players in them (0x45 to 0x4A), the
-// target (0x4B) and the Fly Guy (0x10); Luigi's pipes (0x16) and doors (0x33, 0x77); Mario's lift (0x12); Eternal
-// Star's keepers (0x79).
-static const u8 mp1_moving[] = { 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x10, 0x12, 0x16, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22,
-                                 0x23, 0x29, 0x33, 0x39, 0x3A, 0x3B, 0x43, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B,
-                                 0x6A, 0x72, 0x73, 0x75, 0x77, 0x79 };
+// MP1's board models whose own motion MP1 plays from the moment it makes them, here so far Yoshi's Tropical Island's
+// own pieces and Eternal Star's keeper: their overlays call func_8003E174 (MP3's MBModelTempAllocFree again) right
+// after MBModelCreate on the two Yoshis (0x72, 0x73), the whirlpools (0x75) and the keeper (0x79).
+static const u8 mp1_moving[] = { 0x72, 0x73, 0x75, 0x79 };
 
 static s32 guest_moving(s32 index) {
     u32 i;
@@ -624,6 +618,37 @@ static s32 guest_moving(s32 index) {
     return 0;
 }
 
+// MP1's motions, every track of them played: MP3 (8002DFF8, as MP2) passes over a track whose half-word at 4, the file's
+// own, is negative, and MP1 (its 800350AC) never looks at it. Two of MP1's models have it so, in all their tracks: Peach's
+// Piranha Plant (0xA00A6) and the Warp Block (0xA0001), which stood frozen while their motions ran (#496).
+typedef struct MotionTrack {
+    /* 0x00 */ char unk00[4];
+    /* 0x04 */ s16 off;
+} MotionTrack;
+
+typedef struct Motion {
+    /* 0x00 */ u8 trackCount;
+    /* 0x01 */ char unk01[7];
+    /* 0x08 */ MotionTrack** tracks;
+    /* 0x0C */ char unk0C[0xC];
+} Motion; // MP3's D_800CCF58_main_Struct, 0x18
+
+static void mp1_motion_whole(s16 model) {
+    u8 motion = HmfModelData[model].unk02;
+    Motion* m;
+    s32 i;
+
+    if (motion == 0xFF) { // the model has none
+        return;
+    }
+    m = &((Motion*)D_800CCF58_main)[motion];
+    for (i = 0; i < m->trackCount; i++) {
+        if (m->tracks[i]->off < 0) {
+            m->tracks[i]->off = 0;
+        }
+    }
+}
+
 // The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow; its own motion
 // playing if its game plays it (guest_moving). guest_model_as: the model of data number `data` (the guest's), made as
 // index's is (its scale, its motion); 0 index's own.
@@ -633,6 +658,9 @@ static Object* guest_model_as(s32 index, u32 data) {
 
     dmaRead(guest.models + index * 16, (u8*)e, 16);
     o = MBModelFileCreate(GUEST_DATA | (data != 0 ? data : e[0]), -1, *(f32*)&e[2], 0.0f, NULL);
+    if (o != NULL && guest.game == GAME_MP1) {
+        mp1_motion_whole(o->omObj1->model[0]);
+    }
     if (o != NULL && guest_moving(index)) {
         MBModelTempAllocFree(o);
     }
@@ -4854,6 +4882,7 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
         return 0;
     }
     entry->unk_16 = Hu3DModelCreate(data, 0x6A9);
+    mp1_motion_whole(entry->unk_16);
     func_8001C8A8_main(entry->unk_16, 1);
     Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
     func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);

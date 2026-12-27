@@ -334,8 +334,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   none for its Boo 0x8, which its events move by hand. The list is read from MP2's recompiled code: every
   `func_80043DAC` that follows a model's creation, the model's number the argument of that creation.
   MP1 does the same with its `func_8003E174` (the same routine again); `guest_moving` has it for the MP1 models in
-  `mp1_moving`, every one MP1's boards start it for, read from MP1's recompiled code the same way: Koopa, Toad, Bowser
-  and Boo on every board, and each board's own figures. A model missing there stands frozen (#496).
+  `mp1_moving`, so far Yoshi's Tropical Island's two Yoshis (0x72, 0x73) and its whirlpools (0x75), and Eternal
+  Star's keepers (0x79).
+  A motion that runs can still show nothing: MP3, as MP2, passes over a motion's track whose half-word at 4 (from the
+  file) is negative, and MP1 never looks at it. Two of MP1's models have it so in all their tracks, Peach's Piranha
+  Plant (0xA00A6) and the Warp Block (0xA0001), so `mp1_motion_whole` clears it on MP1's models as they are made (#496).
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not on Eternal Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
   the map as MP3's Boo is), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's

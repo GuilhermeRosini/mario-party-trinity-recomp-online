@@ -17,10 +17,10 @@ s32 combined_yoshi_file(void* data, s32 size);
 __asm__(".globl combined_yoshi_file\n combined_yoshi_file = 0x8F000F1C\n");
 
 // MP1's DecodeFile, every file read's.
-RECOMP_PATCH void DecodeFile(u32 src, void* dest, s32 len, s32 type) {
+RECOMP_PATCH void DecodeFile(void* src, void* dest, s32 len, s32 type) {
     Decode decode;
 
-    decode.src = src;
+    decode.src = (u32)src;
     decode.dest = dest;
     decode.len = len;
     decode.chunk_len = 1024;

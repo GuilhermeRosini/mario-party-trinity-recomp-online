@@ -39,6 +39,7 @@ void func_8010E4BC_msetup(Array2D*, s32, s32);
 void func_8010E4D8_msetup(Array2D*, s32);
 extern f32 D_80119B0C_msetup[]; // the full sizes of the stars at the top right, by place
 void func_8010E8C8_msetup(Array2D*, s32, s32, f32, f32, f32, f32, s32);
+void func_8010B9B8_msetup(s32, s32);
 void func_8010F2F4_msetup(s32, s32);
 void func_8010F320_msetup(s32, s32, s16, s16);
 extern s32 D_80119420_msetup;
@@ -46,10 +47,13 @@ extern s32 D_80119E94_msetup[];
 extern s32 D_80119EAC_msetup[];
 extern s32 D_80119EC4_msetup[];
 extern s32 D_80119EE0_msetup[];
+extern s16 D_8011A880_msetup; // the players
 extern s16 D_8011A882_msetup; // the setup's mode: its step sets it and waits for 0
 extern s16 D_8011A886_msetup; // the mode's answer: negative B
 extern s16 D_8011A938_msetup;
 extern s16 D_8011A948_msetup;
+extern s16 D_8011A990_msetup;       // the figures' turn: 2 away for the pick, 1 back
+extern s16 D_8011A9F2_msetup[][10]; // each player's figure's motion
 extern u8 D_8011AA45_msetup;
 
 // The natives (src/boards.cpp): a guest game's board (2 MP2, 1 MP1) in a slot, its guest number (0: not made yet, -1:
@@ -187,27 +191,34 @@ RECOMP_PATCH s16 func_801077E0_msetup(s16 step) {
     return D_8011A886_msetup >= 0 ? step + 1 : step - 1;
 }
 
-// The setup's board step (its mode 8), as MP3's: it sets the mode, waits for the pick and has the picture shown at the
-// top right, a wide one higher (the process that shows it puts it at MP3's place once, as it starts to fade in).
-RECOMP_PATCH s16 func_801087F4_msetup(s16 step) {
+// The party setup's board step (its mode 8), as MP3's: the players' figures turned, the pick waited for and the picture
+// shown at the top right, a wide one higher (the process that shows it puts it at MP3's place once, as its fade in
+// starts), and the figures turned back.
+RECOMP_PATCH s16 func_80107B8C_msetup(s16 step) {
     s32 i;
 
+    for (i = 0; i < D_8011A880_msetup; i++) {
+        D_8011A9F2_msetup[i][0] = 0xC;
+    }
+    D_8011A990_msetup = 2;
+    HuPrcVSleep();
+    func_8010B9B8_msetup(0x4000, 0x4000);
     D_8011A882_msetup = 8;
     do {
         HuPrcVSleep();
     } while (D_8011A882_msetup != 0);
-    if (D_8011A886_msetup < 0) {
-        func_8010F2F4_msetup(D_80119420_msetup, 0xFF);
-        return step - 1;
+    func_8010F2F4_msetup(D_80119420_msetup, D_8011A886_msetup >= 0 ? 1 : 0xFF);
+    D_8011A990_msetup = 1;
+    HuPrcVSleep();
+    if (D_8011A886_msetup >= 0 && corner_wide >= 0) {
+        func_8000BBD4_main(corner_wide, CORNER_X, CORNER_WIDE_Y);
     }
-    func_8010F2F4_msetup(D_80119420_msetup, 1);
-    for (i = 0; i < 7; i++) {
-        HuPrcVSleep();
-        if (corner_wide >= 0) {
-            func_8000BBD4_main(corner_wide, CORNER_X, CORNER_WIDE_Y);
-        }
+    func_8010B9B8_msetup(0x4000, 0x4000);
+    for (i = 0; i < D_8011A880_msetup; i++) {
+        D_8011A9F2_msetup[i][0] = 0xB;
     }
-    return step + 1;
+    HuPrcVSleep();
+    return D_8011A886_msetup >= 0 ? step + 1 : step - 1;
 }
 
 RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {

@@ -926,7 +926,7 @@ static s32 shelf_sells(s32 shelf) {
 // there is nothing to play, which reads as a shelf not worth picking, so one that sells them says that instead.
 RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
     // By kind, in roulette_kind's order.
-    static const char* const kinds[KIND_SPECIAL] = { "4=Player", "2=vs=2", "1=vs=3", "Battle", "Duel", "Item",
+    static const char* const kinds[KIND_SPECIAL] = { "4=Player", "2 vs\x85 2", "1 vs\x85 3", "Battle", "Duel", "Item",
                                                      "Game Guy" };
     s32 all;
     s32 open = shelf_open(shelf, &all);

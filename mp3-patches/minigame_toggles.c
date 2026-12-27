@@ -489,9 +489,9 @@ static s32 games_all_on(void) {
 #define ROW_STEP 18
 #define ROWS_Y 80 // the first one's middle
 #define BOX_X 20
-#define BOX_Y 24
+#define BOX_Y 22
 #define BOX_W 280
-#define BOX_H 201
+#define BOX_H 204
 #define CAPTION_X 25
 #define CAPTION_Y 182
 #define CAPTION_W 214
@@ -649,12 +649,19 @@ static void piece_place(s32 piece, s32 x, s32 y, s32 w, s32 h) {
                   row == 1 ? (h - BOX_CORNER * 2) / 4.0f : 1.0f);
 }
 
+// How far the box has grown at each frame, of BOX_GROWN: slow at both ends. The port smooths between two frames by
+// pairing each picture with the nearest one of the last frame, and a small box that sets off fast has its middle paired
+// with its top edge, which comes apart from the corners.
+#define BOX_GROWN 160
+static const u8 box_grown[BOX_FRAMES + 1] = { 0, 3, 12, 28, 50, 80, 110, 132, 148, 157, 160 };
+
 // The box, step 0 the caption's own place and size, BOX_FRAMES the list's. Even sizes, for the pieces' middles.
 static void box_place(s32 step) {
-    s32 x = CAPTION_X + (BOX_X - CAPTION_X) * step / BOX_FRAMES;
-    s32 y = CAPTION_Y + (BOX_Y - CAPTION_Y) * step / BOX_FRAMES;
-    s32 w = (CAPTION_W + (BOX_W - CAPTION_W) * step / BOX_FRAMES + 1) & ~1;
-    s32 h = (CAPTION_H + (BOX_H - CAPTION_H) * step / BOX_FRAMES + 1) & ~1;
+    s32 grown = box_grown[step];
+    s32 x = CAPTION_X + (BOX_X - CAPTION_X) * grown / BOX_GROWN;
+    s32 y = CAPTION_Y + (BOX_Y - CAPTION_Y) * grown / BOX_GROWN;
+    s32 w = (CAPTION_W + (BOX_W - CAPTION_W) * grown / BOX_GROWN + 1) & ~1;
+    s32 h = (CAPTION_H + (BOX_H - CAPTION_H) * grown / BOX_GROWN + 1) & ~1;
     s32 i;
 
     for (i = 0; i < 9; i++) {

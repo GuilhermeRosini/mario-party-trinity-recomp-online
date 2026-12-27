@@ -688,7 +688,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   MP2's Mystery Land Wario, high, alone names his head as no other model of his does, so a copy names it as the
   others. A minigame that draws a character from files of its own (a car, a tank, a bowling pin, a rider) draws them as
   ever. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14 that costume in every scene, on any
-  board or none.
+  board or none, 15 to 19 an outfit (below).
 - **A costume from the coin bank** (issue 484, `docs/menus.md`). The one worn goes over the board's own on every board of
   all three games, for all four players, until it is taken off (`combined_boards_costume` in src/boards.cpp;
   `combined_bank::worn` is the bank's), on MP1's also with Costumes on Boards Off. The guests' boards make their pieces from it as from their own. MP3's boards make
@@ -697,6 +697,19 @@ minigame left the player, which the board, back, pays where it gives an Item min
   on, so `dress_mp2` puts the worn one in the place of the other four. The minigames, their explanation and results go by
   Costumes in Minigames, as with a board's own. In an online match it is the host's, a line of the files it sends
   ("C 2", `combined_own_files`). The Mini-Game Room keeps the usual clothes.
+- **The board outfits** (issue 556, `docs/decisions.md`, 88). Five more of the bank's costumes, numbered 5 to 9 after
+  MP2's: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each for sale once
+  a party was finished on its board. Only a costume from the bank is ever one: no board puts its own on. An outfit is
+  the character's own model with other colours, no new shape or picture: `combined_outfit` in src/costumes.cpp turns the
+  colours of a decoded model's materials, corners and palettes, one piece of clothing at a time (`DRESSERS`: the
+  colours each character's cap, sleeves, overalls, dress, fur or skin have in the three games) to the outfit's
+  (`OUTFIT_COLOURS`), light for light, so its shading stays; the letter on a cap stays as it is. The textures it changes
+  get names of their own, as Waluigi's and Daisy's costumes' do, but a face's, which MP2 looks up by name. Yoshi's and
+  DK's face pictures hold their skin and fur too, so those are dressed beside the model (`combined_outfit_face`): MP3's
+  files 0xA3 to 0xAB and MP2's 0xDE to 0xEB of their dirs. All are made as the ROMs load, from each game's own models:
+  for the board view after the files of each character's dir in MP3's image of the ROMs (`combined_mp2_board_costumes`,
+  which answers with every costume's file, `CombinedCostumeFiles`), and for MP2's, MP3's and MP1's scenes and minigames
+  where their costumes are (`append_mp2`, `append_mp3`, `append_costumes`).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

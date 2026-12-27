@@ -7,8 +7,8 @@
 // being its own, but has Backtrack's page from the start, as Duel has the board (decision 38).
 //
 // The green one, the parties' results, has the coin bank's page after MP3's (src/bank.cpp): its coins and the Stars that
-// came in, and from there its costumes, MP2's five to buy and put on for any board. An online match has no such page, a
-// bank being each PC's own.
+// came in, and from there its costumes, MP2's five and five outfits themed on a board, to buy and put on for any board.
+// An online match has no such page, a bank being each PC's own.
 //
 // A guest's records are its own game's, kept by src/combined.cpp (minigame_records.txt), a line for each minigame that
 // keeps one, hidden as MP3 hides its own until the minigame has come up. Its boards' games and wins are kept by
@@ -37,8 +37,9 @@ __asm__(".globl combined_board_counts\n combined_board_counts = 0x8F000FB8\n");
 s32 combined_bank_coins(void);
 s32 combined_bank_stars(void);
 __asm__(".globl combined_bank_stars\n combined_bank_stars = 0x8F000FD8\n");
-// The costumes bought, a bit each, and from bit 8 the one worn + 1, -1 where there are none to sell; and one put on,
-// bought first if it isn't yet, or taken off if it is worn, 0 with too few coins.
+// The costumes bought, a bit each, from bit 10 those not for sale yet, their board not played, a bit each, and from bit
+// 20 the one worn + 1, -1 where there are none to sell; and one put on, bought first if it isn't yet, or taken off if
+// it is worn, 0 with too few coins.
 s32 combined_bank_costumes(void);
 s32 combined_bank_costume(s32 costume, s32 price);
 __asm__(".globl combined_bank_costumes\n combined_bank_costumes = 0x8F000FEC\n"
@@ -550,42 +551,58 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
     return count;
 }
 
-// The bank's costumes, on the same sheet: MP2's five, each with its price until it is bought, then whether it is worn.
-// The glove picks one: A asks before it buys one, which puts it on, and puts a bought one on or takes it off. All four
-// players wear it, on every board (src/boards.cpp's combined_boards_costume).
-#define COSTUMES 5 // src/boards.cpp's board_costume's numbers
+// The bank's costumes, on the same sheet: MP2's five and a line to the second page, the five outfits themed on a board
+// (src/costumes.h's numbers), each with its price until it is bought, then whether it is worn. An outfit's board has to
+// be played first. The glove picks one: A asks before it buys one, which puts it on, and puts a bought one on or takes
+// it off. All four players wear it, on every board (src/boards.cpp's combined_boards_costume).
+#define COSTUME_ROWS 5 // a page's, of its own numbers
 #define COSTUME_PRICE 500
 #define COSTUMES_TOP 36
 #define COSTUME_H 14 // a window's line
-#define COSTUMES_H 84 // all five lines: MP3 turns the page after four in one of 74
+#define COSTUMES_H 98 // all six lines: MP3 turns the page after four in one of 74
 #define SOUND_YES 2
 #define SOUND_NO 4
 #define SOUND_BOUGHT 0x105 // minigame_room.c's
 #define ROW_INDENT "\x1A\x1A" // the glove's room
 #define ROW(name) ROW_INDENT "\x0C" name "\x0D"
 
-static const char* const costume_names[COSTUMES] = { "Cowboy", "Pirate", "Wizard", "Space", "Explorer" };
+static const char* const costume_names[2 * COSTUME_ROWS] = { "Cowboy", "Pirate", "Wizard", "Space", "Explorer",
+    "Birthday Cake", "Battle Canyon", "Bowser Land", "Chilly Waters", "Creepy Cavern" };
+static const char* const outfit_boards[COSTUME_ROWS] = { "Peach\\s Birthday Cake", "Wario\\s Battle Canyon",
+    "Bowser Land", "Chilly Waters", "Creepy Cavern" };
 static char costume_text[160] __attribute__((aligned(8)));
 
+// What the list says for a costume that can't be bought, until A or B.
+static void costume_refuse(s16 list) {
+    HuAudFXPlay(SOUND_NO);
+    func_8005B43C_main(list, (s32)(u32)costume_text, -1, -1);
+    do {
+        HuPrcVSleep();
+    } while ((PRESSED & (BUTTON_A | BUTTON_B)) == 0);
+}
+
 // What an unbought one's A says and asks, in the list's place; whether to buy it.
-static s32 costume_ask(s16 list, s32 costume, s32 coins) {
+static s32 costume_ask(s16 list, s32 costume, s32 coins, s32 locked) {
     char* at = text_add(costume_text, "\x0B");
 
+    if (locked) {
+        at = text_add(at, "Finish a party on\x0A");
+        at = text_add(at, outfit_boards[costume - COSTUME_ROWS]);
+        text_add(at, "\x0A" "to have this outfit for sale\x85");
+        costume_refuse(list);
+        return 0;
+    }
     if (coins < COSTUME_PRICE) {
-        HuAudFXPlay(SOUND_NO);
         at = text_add(at, "That takes ");
         at = number_add(at, COSTUME_PRICE - coins);
         text_add(at, " more coins\x85");
-        func_8005B43C_main(list, (s32)(u32)costume_text, -1, -1);
-        do {
-            HuPrcVSleep();
-        } while ((PRESSED & (BUTTON_A | BUTTON_B)) == 0);
+        costume_refuse(list);
         return 0;
     }
     HuAudFXPlay(SOUND_YES);
     at = text_add(at, "Buy the ");
     at = text_add(at, costume_names[costume]);
-    at = text_add(at, " costume for\x0A");
+    at = text_add(at, costume < COSTUME_ROWS ? " costume for\x0A" : " outfit for\x0A");
     at = number_add(at, COSTUME_PRICE);
     text_add(at, " coins\xC3 All four players\x0A" "wear it on every board\x85\x0A"
                  ROW("Yes") "\x0A" ROW("No"));
@@ -597,13 +614,21 @@ static s32 costume_ask(s16 list, s32 costume, s32 coins) {
 }
 
 static void costumes_page(s16 x, s16 y) {
+    static const char* const titles[2] = { "\x0B\x05" "Costumes\x08", "\x0B\x05" "Board Outfits\x08" };
+    static const char* const rows[2] = {
+        "\x0B" ROW("Cowboy") "\x0A" ROW("Pirate") "\x0A" ROW("Wizard") "\x0A" ROW("Space") "\x0A" ROW("Explorer") "\x0A"
+            ROW("Board Outfits\x85\x85\x85"),
+        "\x0B" ROW("Birthday Cake") "\x0A" ROW("Battle Canyon") "\x0A" ROW("Bowser Land") "\x0A" ROW("Chilly Waters") "\x0A"
+            ROW("Creepy Cavern"),
+    };
     s16 lines[4];
-    s16 values[1 + COSTUMES];
+    s16 values[1 + COSTUME_ROWS];
     s16 list;
+    s32 page = 0; // 1 the outfits
     s32 row = 0;
-    s32 i, state, coins, bought;
+    s32 i, state, coins, bought, costume;
 
-    lines[0] = text_window((s32)(u32)"\x0B\x05" "Costumes\x08", x, y, TEXT_W, TEXT_H);
+    lines[0] = text_window((s32)(u32)titles[page], x, y, TEXT_W, TEXT_H);
     lines[1] = text_window((s32)(u32)"\x0B" "Coins in the bank", x, y + 17, TEXT_W, TEXT_H);
     lines[2] = text_window(MSG_BACK, x, y + BACK_TOP, TEXT_W, TEXT_H);
     list = lines[3] = text_window((s32)(u32)"\x0B", x, y + COSTUMES_TOP, TEXT_W, COSTUMES_H);
@@ -612,34 +637,46 @@ static void costumes_page(s16 x, s16 y) {
         coins = combined_bank_coins();
         sprintf(line_text[0], "\x0B%d", (int)coins);
         values[0] = value_window(line_text[0], x, y + 17);
-        for (i = 0; i < COSTUMES; i++) {
-            if (state >> i & 1) {
-                sprintf(line_text[1 + i], state >> 8 == i + 1 ? "\x0B\x07On\x08" : "\x0B\x06" "Bought\x08");
+        for (i = 0; i < COSTUME_ROWS; i++) {
+            costume = page * COSTUME_ROWS + i;
+            if (state >> costume & 1) {
+                sprintf(line_text[1 + i], state >> 20 == costume + 1 ? "\x0B\x07On\x08" : "\x0B\x06" "Bought\x08");
+            } else if (state >> (10 + costume) & 1) {
+                sprintf(line_text[1 + i], "\x0B" "Not yet");
             } else {
                 sprintf(line_text[1 + i], "\x0B%d", COSTUME_PRICE);
             }
             values[1 + i] = value_window(line_text[1 + i], x, y + COSTUMES_TOP + i * COSTUME_H);
         }
-        func_8005B43C_main(list, (s32)(u32)("\x0B" ROW("Cowboy") "\x0A" ROW("Pirate") "\x0A" ROW("Wizard") "\x0A"
-                                             ROW("Space") "\x0A" ROW("Explorer")), -1, -1);
+        func_8005B43C_main(list, (s32)(u32)rows[page], -1, -1);
         while (func_8005E0C0_main(list) != 0) {
             HuPrcVSleep();
         }
         i = func_8005E1D8_main(list, row, 0);
-        if (i < 0) {
+        if (i < 0 && page == 0) {
             break;
         }
-        row = i;
-        bought = state >> row & 1;
-        if (!bought) {
-            windows_end(values + 1, COSTUMES);
+        if (i < 0 || i >= COSTUME_ROWS) { // the other page, B's from the second
+            HuAudFXPlay(SOUND_PAGE);
+            page ^= 1;
+            row = page == 0 ? COSTUME_ROWS : 0;
+            func_8005B43C_main(lines[0], (s32)(u32)titles[page], -1, -1);
+            windows_end(values, 1 + COSTUME_ROWS);
+            continue;
         }
-        if ((bought || costume_ask(list, row, coins)) && combined_bank_costume(row, COSTUME_PRICE)) {
+        row = i;
+        costume = page * COSTUME_ROWS + row;
+        bought = state >> costume & 1;
+        if (!bought) {
+            windows_end(values + 1, COSTUME_ROWS);
+        }
+        if ((bought || costume_ask(list, costume, coins, state >> (10 + costume) & 1)) &&
+            combined_bank_costume(costume, COSTUME_PRICE)) {
             HuAudFXPlay(bought ? SOUND_YES : SOUND_BOUGHT);
         }
-        windows_end(values, bought ? 1 + COSTUMES : 1);
+        windows_end(values, bought ? 1 + COSTUME_ROWS : 1);
     }
-    windows_end(values, 1 + COSTUMES);
+    windows_end(values, 1 + COSTUME_ROWS);
     windows_end(lines, ARRAY_COUNT(lines));
     HuPrcSleep(3);
 }

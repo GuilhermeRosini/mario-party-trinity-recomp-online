@@ -99,7 +99,7 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
   party has, is there from the start, its five courses each with their best time.
 - A coin bank keeps every party's coins, a Star as 50, and buys minigames not played yet in the Mini-Game Room.
   The green computer in MP3's Peach's Castle shows what is in it, and sells Mario Party 2's five costumes there, to
-  wear on any board.
+  wear on any board, and five outfits in a board's colours, each once you have played that board.
 - The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
   played and wins by character.
 - The Sound Room there plays the songs and sounds of all three games: MP2's play lists, MP1's Juke Box and its parrot.

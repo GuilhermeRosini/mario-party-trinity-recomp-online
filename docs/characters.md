@@ -368,7 +368,8 @@ minigames go by all three. So a costume there (`combined_mp1_costume` in src/cos
 joints' order, names and turns kept, with the costume's meshes, textures and joints' places; what is coloured by its
 material alone gets a texture of that colour, as Daisy's hair does (`textured_colours`). Daisy's and Waluigi's are
 MP3's model in the costume, as on MP2's boards, a copy a slot with that slot's names (`append_costumes`). They are made
-as MP1's ROM loads, and stand in the character's dir at 0x9E and 0x9F while the scene runs (`dress_costume`).
+as MP1's ROM loads, and stand in the character's dir at 0x9E and 0x9F while the scene runs (`dress_costume`). The coin
+bank's board outfits (docs/boards.md) go the same way, from MP2's own model of the character in the outfit's colours.
 
 ## A head on something else, found by its name
 

@@ -63,6 +63,7 @@
 #include "mainfs.h"
 #include "panel_names.h"
 #include "bank.h"
+#include "costumes.h"
 #include "board_records.h"
 #include "music_room.h"
 #include "room_books.h"
@@ -83,11 +84,10 @@ extern "C" void mp1_func_8007F54C(uint8_t* rdram, recomp_context* ctx);
 // src/combined.cpp's: Waluigi's and Daisy's MP1 pot signs, for the board view's pots, made in rom (MP3's image of the
 // ROMs, MP1's file system at fs): their data numbers in fs, 0 for one not made.
 std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint32_t fs);
-// Its other: their costumes for MP2's five costume boards, MP2's file system at fs: each one's first of ten (a low and a
-// high model a board, in MP2's order), 0 for none.
-std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
+// Its other: every costume's models of the eight characters, those not in MP2's ROM made there, MP2's file system at fs.
+CombinedCostumeFiles combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
 bool combined_board_costumes_on(); // src/settings.cpp: Costumes on Boards on the Graphics tab
-void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const std::array<uint32_t, 2>& made); // the same's
+void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const CombinedCostumeFiles& files); // the same's
 
 namespace {
     // A guest game (US): its ROM, its place in MP3's cartridge space, and where in it are its file system, its
@@ -298,7 +298,7 @@ namespace {
 
     bool mapped = false;
     std::array<uint32_t, 2> mp1_signs{}; // Waluigi's and Daisy's MP1 pot signs in MP1's file system (combined_mp1_board_signs)
-    std::array<uint32_t, 2> mp2_costumes{}; // Waluigi's and Daisy's first in MP2's (combined_mp2_board_costumes)
+    CombinedCostumeFiles costume_files{}; // combined_mp2_board_costumes'
     int chosen = 0; // the guest board, 1-based (0: MP3's own)
     bool forced = false; // chosen by COMBINED_BOARD, which board select doesn't change
 
@@ -1938,8 +1938,8 @@ void combined_boards_map_roms() {
     mp1_backgrounds(rom);
     if (!guests[G_MP1].rom.empty()) mp1_signs = combined_mp1_board_signs(rom, guests[G_MP1].base + guests[G_MP1].mainfs);
     if (!guests[G_MP2].rom.empty()) {
-        mp2_costumes = combined_mp2_board_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs);
-        combined_mp3_party_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs, mp2_costumes);
+        costume_files = combined_mp2_board_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs);
+        combined_mp3_party_costumes(rom, guests[G_MP2].base + guests[G_MP2].mainfs, costume_files);
     }
     recomp::set_rom_contents(std::move(rom));
 
@@ -2099,8 +2099,8 @@ bool combined_boards_costumes() {
     return !guests[G_MP2].rom.empty();
 }
 
-// The costume bought from the coin bank and put on there, in board_costume's numbers, -1 none: it goes over the board's
-// own, on every board (docs/decisions.md, 82).
+// The costume bought from the coin bank and put on there, in board_costume's numbers and after them the outfits' (5 to 9,
+// src/costumes.h), -1 none: it goes over the board's own, on every board (docs/decisions.md, 82).
 static int bought_costume() {
     return combined_boards_costumes() ? combined_bank::worn() : -1;
 }
@@ -2134,27 +2134,18 @@ bool combined_boards_costume_bought(uint8_t* rdram) {
 
 // combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
 // board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate): the bought one or board_costume's, a low and a high
-// model in each character's directory in MP2, files 0xD4 to 0xDD, a pair a costume. MP2's six are MP3's first six;
-// Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's table's at
-// 0x800CD438 (ROM 0xCE038, 0x18 bytes a character, dir << 16 at 4), and the model the high one where Character Models
-// is High Detail, as MP2's own swap reads it (lib/mario-party-2-recomp's src/game/character_models.cpp).
+// model each (costume_files), the high one where Character Models is High Detail, as MP2's own swap reads its
+// costumes' (lib/mario-party-2-recomp's src/game/character_models.cpp).
 extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int id = (int)(int32_t)ctx->r4;
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
-    if (!playable(id) || chr < 0 || chr >= 8) return;
+    if (!playable(id) || chr < 0 || chr >= (int)costume_files.size()) return;
     const int bought = bought_costume();
     const int costume = bought >= 0 ? bought : board_costume(boards[id - 1]);
     if (costume < 0) return;
-    const uint32_t file = costume * 2 + (mp_character_models::high() ? 1 : 0);
-    if (chr >= 6) {
-        const uint32_t first = mp2_costumes[chr - 6];
-        ctx->r2 = first == 0 ? 0 : (gpr)(int32_t)(first + file);
-        return;
-    }
-    const uint32_t dir = word(guests[G_MP2], 0xCE038 + chr * 0x18 + 4) & 0xFFFF0000;
-    if (dir != 0) ctx->r2 = (gpr)(int32_t)(dir | (0xD4 + file));
+    ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + (mp_character_models::high() ? 1 : 0)];
 }
 
 // src/board_records.cpp's: a guest board's name in the program's files, by its number, and back.

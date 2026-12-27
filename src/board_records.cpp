@@ -122,6 +122,11 @@ bool combined_board_records::use_line(const std::string& line) {
     return line.rfind("B ", 0) == 0 && read_line(line.substr(2), kept());
 }
 
+int combined_board_records::games(const std::string& board) {
+    const auto it = kept().find(combined_board_by_file_name(board));
+    return it != kept().end() ? it->second[0] : 0;
+}
+
 // combined_board_count(guest, chr): a party on that guest board is over, won by MP3's character chr.
 extern "C" void combined_board_count(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;

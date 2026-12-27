@@ -123,6 +123,7 @@
 #include "librecomp/rsp.hpp"
 #include "roms.h"
 #include "board_records.h"
+#include "minigame_toggles.h"
 #include "room_books.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
@@ -9598,7 +9599,8 @@ void combined_boot_guests(uint8_t* rdram) {
 // The program's own files a game reads, for an online match's save (src/online.cpp: the engine sends them after the
 // host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
 // found online too, which its save may not have yet), and the guest boards' records ("B mp2-horror-land 3 1 0 0 2 0 0 0 0",
-// src/board_records.cpp). This player's own, after a match by another host's as well.
+// src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp).
+// This player's own, after a match by another host's as well.
 std::vector<uint8_t> combined_own_files() {
     std::string text;
     char line[48];
@@ -9611,6 +9613,7 @@ std::vector<uint8_t> combined_own_files() {
         text += line;
     }
     text += combined_board_records::own_lines();
+    text += combined_minigame_toggles::own_lines();
     return std::vector<uint8_t>(text.begin(), text.end());
 }
 
@@ -9625,12 +9628,17 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
     records::kept().clear();
     played_minigames().clear();
     combined_board_records::use_hosts();
+    combined_minigame_toggles::use_hosts();
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     std::string line;
     int records_taken = 0, played_taken = 0, boards_taken = 0;
     while (std::getline(in, line)) {
         if (combined_board_records::use_line(line)) {
             boards_taken++;
+            continue;
+        }
+        if (combined_minigame_toggles::use_line(line)) {
+            fprintf(stderr, "[combined] the host's choice of minigames: %s\n", line.substr(2, 9).c_str());
             continue;
         }
         std::istringstream words(line);

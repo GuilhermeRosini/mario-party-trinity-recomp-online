@@ -50,8 +50,8 @@ string(JSON launcher SET "${launcher}" system linux minimum [=[{
     "os": "glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later)",
     "gpu": "A Vulkan driver"
 }]=])
-# The settings, with See-Through Models and the program's own Mini-Game Room Pictures (src/settings.cpp, the same words)
-# after Input Lag, as on the tab (launchers show them in this order).
+# The settings, with See-Through Models and the program's own Mini-Game Room Pictures and Costumes in Minigames
+# (src/settings.cpp, the same words) after Input Lag, as on the tab (launchers show them in this order).
 function(launcher_setting from id out)
     string(JSON last LENGTH "${from}" settings)
     math(EXPR last "${last} - 1")
@@ -80,6 +80,18 @@ set(room_pictures [=[{
     ],
     "defaults": { "room_pictures": "\"On\"" }
 }]=])
+set(minigame_costumes [=[{
+    "id": "minigame_costumes",
+    "label": "Costumes in Minigames",
+    "help": "What the players wear in the minigames of a party on one of Mario Party 2's boards with costumes: Western, Pirate, Horror, Space and Mystery Land. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
+    "in": "graphics",
+    "group": "Graphics",
+    "choices": [
+        { "label": "Off", "set": { "minigame_costumes": "\"Off\"" } },
+        { "label": "On", "set": { "minigame_costumes": "\"On\"" } }
+    ],
+    "defaults": { "minigame_costumes": "\"Off\"" }
+}]=])
 launcher_setting("${launcher}" input_lag input_lag)
 set(settings "[]")
 string(JSON last LENGTH "${launcher}" settings)
@@ -93,6 +105,8 @@ foreach(i RANGE ${last})
         string(JSON settings SET "${settings}" ${at} "${see_through}")
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${room_pictures}")
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${minigame_costumes}")
     endif()
 endforeach()
 string(JSON launcher SET "${launcher}" settings "${settings}")

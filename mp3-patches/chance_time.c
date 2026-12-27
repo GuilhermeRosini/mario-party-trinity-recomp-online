@@ -241,10 +241,11 @@ __asm__(".globl combined_mp2_opening\n combined_mp2_opening = 0x8F000F70\n");
 // A guest board's party opening, its own game's (game 1 MP2's, 2 MP1's, as GuestBoard's): MP1's overlay 0x62 (the
 // board's logo, Koopa's welcome, the dice blocks for the turn order) or MP2's 0x55, from MP3's party opening's process
 // (mp3-patches/boards.c) with MP3's screen black, which it leaves black: MP3's players put in the turn order the guest's
-// dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. 0 if it was not played, and nothing changed.
+// dice picked, GwPlayer's entries swapped as MP3's own opening swaps them. Both games' openings give everyone 10 coins,
+// which are not taken over: the caller gives MP3's 10. 0 if it was not played, and nothing changed.
 s32 combined_guest_opening(s32 game) {
     s16 changes[8];
-    s32 played, i, j, k, w, want, stars;
+    s32 played, i, j, k, w, want;
     s32 at[4]; // MP3's index, before, of the player at each place
     u32* a;
     u32* b;
@@ -254,11 +255,6 @@ s32 combined_guest_opening(s32 game) {
                        : combined_mp2_opening(changes);
     if (!played) {
         return 0;
-    }
-    for (i = 0; i < 4; i++) {
-        MBPlayerCoinAdd(i, changes[i]);
-        stars = GwPlayer[i].star + changes[4 + i];
-        GwPlayer[i].star = stars < 0 ? 0 : stars > 99 ? 99 : stars;
     }
     if (played & 0x2000) {
         for (i = 0; i < 4; i++) {

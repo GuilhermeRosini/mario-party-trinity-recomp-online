@@ -38,7 +38,7 @@ s32 combined_music_room(s32 which, s32 page, GuestPage* out);
 __asm__(".globl combined_music_room\n combined_music_room = 0x8F000FC0\n");
 
 // mp3-patches/records.c's: the games with pages, their tabs, and the one L or R goes to.
-extern s32 castle_games[3];
+extern s32 castle_games[4];
 extern s32 castle_game_count;
 void castle_tabs(s32 page, s32 y);
 void castle_tabs_end(void);

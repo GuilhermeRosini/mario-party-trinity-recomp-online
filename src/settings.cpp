@@ -17,7 +17,7 @@
 // src/combined.cpp). Off, as the games themselves have it. Also in cmake/inject.cmake, and a setting an online match's
 // players must share (src/online.cpp), as the models are in the game's memory.
 //
-// Costumes on MP1's Boards: whether a party on one of the six MP1 boards with a costume wears it (board_costume in
+// Costumes on Boards: whether a party on one of the six MP1 boards with a costume wears it (board_costume in
 // src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as Costumes in Minigames.
 #include <atomic>
 #include <string>
@@ -68,18 +68,18 @@ namespace {
     constexpr MinigameCostumes minigame_costumes_default = MinigameCostumes::Off;
     std::atomic<bool> minigame_costumes{minigame_costumes_default == MinigameCostumes::On};
 
-    enum class Mp1BoardCostumes : uint32_t {
+    enum class BoardCostumes : uint32_t {
         Off,
         On,
         OptionCount
     };
-    const std::vector<recomp::config::ConfigOptionEnumOption> mp1_board_costumes_options = {
-        {Mp1BoardCostumes::Off, "Off", "Off"},
-        {Mp1BoardCostumes::On, "On", "On"},
+    const std::vector<recomp::config::ConfigOptionEnumOption> board_costumes_options = {
+        {BoardCostumes::Off, "Off", "Off"},
+        {BoardCostumes::On, "On", "On"},
     };
-    const std::string mp1_board_costumes_option = "mp1_board_costumes";
-    constexpr Mp1BoardCostumes mp1_board_costumes_default = Mp1BoardCostumes::On;
-    std::atomic<bool> mp1_board_costumes{mp1_board_costumes_default == Mp1BoardCostumes::On};
+    const std::string board_costumes_option = "board_costumes";
+    constexpr BoardCostumes board_costumes_default = BoardCostumes::On;
+    std::atomic<bool> board_costumes{board_costumes_default == BoardCostumes::On};
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -99,8 +99,8 @@ bool combined_minigame_costumes_on() {
     return minigame_costumes.load(std::memory_order_relaxed);
 }
 
-bool combined_mp1_board_costumes_on() {
-    return mp1_board_costumes.load(std::memory_order_relaxed);
+bool combined_board_costumes_on() {
+    return board_costumes.load(std::memory_order_relaxed);
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {
@@ -148,24 +148,25 @@ void combined_graphics_options(recomp::config::Config& graphics) {
             }
         });
     graphics.add_enum_option(
-        mp1_board_costumes_option,
-        "Costumes on MP1's Boards",
+        board_costumes_option,
+        "Costumes on Boards",
         "What the players wear in a party on one of Mario Party 1's boards that has a costume: DK's Jungle Adventure, "
         "Yoshi's Tropical Island, Mario's Rainbow Castle, Wario's Battle Canyon, Eternal Star and Bowser's Magma "
         "Mountain."
         "<br/>"
         "<b>On:</b> a costume from Mario Party 2 that fits the board. "
         "<b>Off:</b> their usual clothes, as in Mario Party 1, in the minigames too. "
-        "It changes the next time the board loads, such as after a minigame.",
-        mp1_board_costumes_options,
-        mp1_board_costumes_default
+        "It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes "
+        "always have them.",
+        board_costumes_options,
+        board_costumes_default
     );
-    graphics.add_option_change_callback(mp1_board_costumes_option,
+    graphics.add_option_change_callback(board_costumes_option,
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
            recomp::config::OptionChangeContext change_context) {
             if (change_context != recomp::config::OptionChangeContext::Temporary) {
-                mp1_board_costumes.store(
-                    static_cast<Mp1BoardCostumes>(std::get<uint32_t>(cur_value)) == Mp1BoardCostumes::On,
+                board_costumes.store(
+                    static_cast<BoardCostumes>(std::get<uint32_t>(cur_value)) == BoardCostumes::On,
                     std::memory_order_relaxed);
             }
         });

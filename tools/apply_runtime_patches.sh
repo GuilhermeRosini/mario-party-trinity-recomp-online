@@ -23,7 +23,11 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
         echo "$2: in already"
     else
         # A checkout kept from an earlier build may hold the patch as it was then: that file back to its commit first.
-        [ $# -lt 3 ] || git -C "$1" checkout -q -- "${@:3}"
+        # Only where the patch doesn't go on as the file is, since that drops a change being tried in the same file.
+        if [ $# -ge 3 ] && ! git -C "$1" apply --check "$patch" 2> /dev/null; then
+            echo "$2: doesn't go on as ${*:3} is, so that is put back to its commit first"
+            git -C "$1" checkout -q -- "${@:3}"
+        fi
         git -C "$1" apply --whitespace=nowarn "$patch"
         echo "$2: applied"
     fi

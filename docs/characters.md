@@ -320,7 +320,8 @@ pictures at 8 bits a pixel in dir 0x0A, LZSS, over the box's frame 0xA001F. The 
 scene reads, so its face showed: Yoshi's for Daisy. mp1_guest_dirs (`append_faces`) makes one for each from MP3's
 status box of theirs (dir 0x13, 0x10D and 0x10E): the 30x30 square inside its frame (the colours that are not those
 of its top and bottom four rows), in Mario's face's header, clear where his is clear and black where his is drawn and
-MP3's square has its rim. Dir 0x0A is written again after MP1's ROM with the two as files of its own (none
+MP3's square has its rim: the greys joined to the box's edge, bevel and all, since the frame's white is also that of
+their eyes, teeth and Waluigi's hat, which went black with it (issue #495). Dir 0x0A is written again after MP1's ROM with the two as files of its own (none
 compressed), the file system pointing at it, and while a scene plays the stand-in's entry of the table names theirs
 (`dress`, put back by `undress`).
 

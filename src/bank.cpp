@@ -5,12 +5,12 @@
 // castle's green computer (mp3-patches/records.c). The costumes bought are there as bits ("costumes 5": 0 and 2), in
 // src/costumes.h's numbers, and the one worn ("worn 2"), which all four players wear on every board of a party until it
 // is taken off. They are MP2's five, for sale from the start, and five outfits themed on a board, each once a party was
-// finished on it.
+// finished on it. Yoshi's colours (src/yoshi.cpp) are there the same way ("yoshis 5" and "yoshi 2").
 //
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
 // own_files_online), the same on every PC, and a bank is not. The costume worn there is the host's ("C 2" among the
-// files it sends), so that every PC has the same models.
+// files it sends), and so is Yoshi's colour ("Y 2"), so that every PC has the same models.
 //
 // Rewind and save states put it back with the games, and the played list with it (src/combined.cpp): a party taken back
 // and played on again pays in once, and a minigame's coins never come back with it left open.
@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -30,6 +31,7 @@
 #include "board_records.h"
 #include "costumes.h"
 #include "rewind_state.h"
+#include "yoshi.h"
 
 // src/combined.cpp's: whether the room goes by an online match's host's files, and a minigame opened in this player's
 // room (its game, 1 to 3, and its ID; MP3's index from 0) as one that came up in a party is.
@@ -52,6 +54,8 @@ namespace {
         int32_t stars = 0; // ever put in
         int32_t costumes = 0; // bought, a bit each
         int32_t worn = -1;    // one of those, -1 none
+        int32_t yoshis = 0;   // his colours bought, a bit each
+        int32_t yoshi = -1;   // the one put on, -1 his own green
 
         bool operator==(const Bank&) const = default;
     };
@@ -72,9 +76,18 @@ namespace {
                 else if (word == "worn") {
                     read.worn = value;
                 }
+                else if (word == "yoshis") {
+                    read.yoshis = value & ((1 << COMBINED_YOSHIS) - 1);
+                }
+                else if (word == "yoshi") {
+                    read.yoshi = value;
+                }
             }
             if (read.worn < 0 || read.worn >= COSTUMES || (read.costumes >> read.worn & 1) == 0) {
                 read.worn = -1;
+            }
+            if (read.yoshi < 0 || read.yoshi >= COMBINED_YOSHIS || (read.yoshis >> read.yoshi & 1) == 0) {
+                read.yoshi = -1;
             }
             return read;
         }();
@@ -96,6 +109,12 @@ namespace {
             if (value.worn >= 0) {
                 out << "worn " << value.worn << '\n';
             }
+            if (value.yoshis != 0) {
+                out << "yoshis " << value.yoshis << '\n';
+            }
+            if (value.yoshi >= 0) {
+                out << "yoshi " << value.yoshi << '\n';
+            }
             out.close();
             if (!out) {
                 ec = std::make_error_code(std::errc::io_error);
@@ -113,7 +132,7 @@ namespace {
 
     KeptRecords<Bank> bank_kept(bank, [] { save(bank()); });
 
-    int hosts_worn = -1; // an online match's
+    int hosts_worn = -1, hosts_yoshi = -1; // an online match's
 
     // Whether a costume is for sale: MP2's are, an outfit once its board was played, a party finished there. The guest
     // boards' are counted here (src/board_records.cpp), MP3's in its save, nine bytes a board in RAM, the games first.
@@ -136,20 +155,29 @@ int combined_bank::worn() {
     return combined_room_online() ? hosts_worn : bank().worn;
 }
 
+int combined_bank::yoshi() {
+    // For a test, a colour whatever the bank has.
+    static const char* tested = std::getenv("COMBINED_YOSHI");
+    return tested != nullptr ? std::atoi(tested) : combined_room_online() ? hosts_yoshi : bank().yoshi;
+}
+
 std::string combined_bank::own_lines() {
-    return bank().worn < 0 ? "" : "C " + std::to_string(bank().worn) + '\n';
+    return (bank().worn < 0 ? "" : "C " + std::to_string(bank().worn) + '\n')
+        + (bank().yoshi < 0 ? "" : "Y " + std::to_string(bank().yoshi) + '\n');
 }
 
 void combined_bank::use_hosts() {
-    hosts_worn = -1;
+    hosts_worn = hosts_yoshi = -1;
 }
 
 bool combined_bank::use_line(const std::string& line) {
-    if (line.size() != 3 || line.rfind("C ", 0) != 0 || line[2] < '0' || line[2] >= '0' + COSTUMES) {
+    const bool colour = line.rfind("Y ", 0) == 0;
+    if (line.size() != 3 || (!colour && line.rfind("C ", 0) != 0) || line[2] < '0'
+        || line[2] >= '0' + (colour ? COMBINED_YOSHIS : COSTUMES)) {
         return false;
     }
-    hosts_worn = line[2] - '0';
-    fprintf(stderr, "[combined] the host's costume: %d\n", hosts_worn);
+    (colour ? hosts_yoshi : hosts_worn) = line[2] - '0';
+    fprintf(stderr, "[combined] the host's %s: %c\n", colour ? "colour of Yoshi" : "costume", line[2]);
     return true;
 }
 
@@ -239,5 +267,38 @@ extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
     bank() = after;
     fprintf(stderr, "[combined] the coin bank: costume %d %s, %d coins left\n", costume,
         !bought ? "bought and put on" : after.worn < 0 ? "taken off" : "put on", after.coins);
+    ctx->r2 = 1;
+}
+
+// combined_bank_yoshis(): Yoshi's colours bought, a bit each, and from bit 20 the one put on + 1, 0 his own green; -1 where
+// nothing is sold (an online match).
+extern "C" void combined_bank_yoshis(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = combined_room_online() ? -1 : bank().yoshis | (bank().yoshi + 1) << 20;
+}
+
+// combined_bank_yoshi(colour, price): that colour put on Yoshi, bought first if it isn't yet, or, if he has it on, his own
+// green again; 0 where the bank has too few coins, or could not be written.
+extern "C" void combined_bank_yoshi(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int colour = (int32_t)ctx->r4;
+    const int32_t price = (int32_t)ctx->r5;
+    ctx->r2 = 0;
+    if (combined_room_online() || colour < 0 || colour >= COMBINED_YOSHIS || price < 0) {
+        return;
+    }
+    Bank after = bank();
+    const bool bought = (after.yoshis >> colour & 1) != 0;
+    if (!bought) {
+        after.coins -= price;
+        after.yoshis |= 1 << colour;
+    }
+    after.yoshi = bought && after.yoshi == colour ? -1 : colour;
+    if (after.coins < 0 || !save(after)) {
+        return;
+    }
+    bank() = after;
+    fprintf(stderr, "[combined] the coin bank: Yoshi's colour %d %s, %d coins left\n", colour,
+        !bought ? "bought and put on" : after.yoshi < 0 ? "taken off" : "put on", after.coins);
     ctx->r2 = 1;
 }

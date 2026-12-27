@@ -371,6 +371,30 @@ MP3's model in the costume, as on MP2's boards, a copy a slot with that slot's n
 as MP1's ROM loads, and stand in the character's dir at 0x9E and 0x9F while the scene runs (`dress_costume`). The coin
 bank's board outfits (docs/boards.md) go the same way, from MP2's own model of the character in the outfit's colours.
 
+## Yoshi's colours
+
+The coin bank sells ten colours for Yoshi (issue 556, `docs/decisions.md`, 89; the shop is in `docs/menus.md`). The one
+put on is his in all three games, in every scene, whatever Costumes in Minigames says. No scene knows of it: each game
+unpacks every file it reads from its ROM in one function (`DecodeData` in MP2 and MP3, `DecodeFile` in MP1), and a patch
+of that (`mp1-patches/yoshi.c` and its fellows) hands the unpacked file to `combined_yoshi_file(file, length)`, which
+recolours what is his where it lies (`combined_yoshi_recolour`, src/yoshi.cpp). A colour put on or taken off counts from
+the next file read. With none on, nothing is looked at.
+
+- **How a file is known.** A model by the names of his textures (c003...), as in all three games. What has no such name,
+  the portraits, icons, pictures and the things in his colours (cars, a boat, shells), by a hash of the file
+  (`src/yoshi_files.h`). Waluigi's and Daisy's models that stand in for his in MP2's and MP1's scenes bear his face
+  textures' names, but have no green in them, and are left alone.
+- **What changes.** Colours only: palettes, materials' and corners' colours, pixels. Never a size, a name or an
+  attribute, since MP3's loader looks up every texture an attribute names and hangs on one that is not there. A colour
+  is taken as a grey with a hue over it, and only the hue is replaced, so the shading and the soft edges stay. His
+  greens take the skin's colour. His shoes, saddle and spines share one red in his textures and take the shoes' colour.
+- **What stays.** The small reds of the portraits and icons (saddle, tongue), and the saddle of the low-detail models,
+  whose red is his mouth's too. The Yoshis who are not the player: MP1's of other colours, and the one whose tongue is
+  the rope of a minigame there. The stone faces.
+- **Online** it is the host's, as the costumes are, a line of the files the host sends ("Y 2").
+
+`COMBINED_YOSHI=<n>` in the environment puts one on without buying it, for a look: 0 to 9 in src/yoshi.cpp's order.
+
 ## A head on something else, found by its name
 
 Some of MP1's and MP2's minigames put a player's head on another model: Tug o' War's Bowser suit (MP1's overlay

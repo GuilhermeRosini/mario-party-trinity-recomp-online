@@ -2456,6 +2456,12 @@ namespace {
             }
         }
 
+        // Whether that is Yoshi in a colour of the bank's (src/yoshi.cpp) while the party has an outfit on: his colour
+        // stays, and the outfit, which has one of its own for him, is not on him.
+        bool own_yoshi(int character, int costume) {
+            return character == YOSHI && costume >= MP2_COSTUMES && combined_bank::yoshi() >= 0;
+        }
+
         // MP2's dir of its character `slot` (a stand-in's own, guest_dirs) with costume `costume` for its models, by
         // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after).
         template <typename Write>
@@ -2478,14 +2484,15 @@ namespace {
             if (guest_dirs::be32(rom, table) != guest_dirs::DIR_FILES) {
                 return;
             }
-            const int outfit = costume - MP2_COSTUMES; // below 0 one of MP2's own
+            const bool own = own_yoshi(character, costume);
+            const int outfit = own ? -1 : costume - MP2_COSTUMES; // below 0 one of MP2's own
             if (outfit >= 0 && (outfits[2 * outfit] == 0 || outfits[2 * outfit + 1] == 0)) {
                 return;
             }
             const uint32_t low = outfit >= 0 ? outfits[2 * outfit] - table
-                : guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume));
+                : guest_dirs::be32(rom, table + 4 + 4 * (own ? guest_dirs::OWN_MODELS[0] : FIRST + 2 * costume));
             uint32_t high = outfit >= 0 ? outfits[2 * outfit + 1] - table
-                : guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume + 1));
+                : guest_dirs::be32(rom, table + 4 + 4 * (own ? guest_dirs::OWN_MODELS[1] : FIRST + 2 * costume + 1));
             if (character == WARIO && costume == MYSTERY && mp2_wario != 0) {
                 high = mp2_wario - table;
             }
@@ -2608,7 +2615,7 @@ namespace {
                     continue;
                 }
                 const uint32_t own = guest_dirs::be32(rom, guest_dirs::MP3_FS + 4 + 4 * (size_t)dir);
-                const uint32_t to = plays[c] && mp3_dirs[c][costume] != 0 ? mp3_dirs[c][costume] : own;
+                const uint32_t to = plays[c] && !own_yoshi(c, costume) && mp3_dirs[c][costume] != 0 ? mp3_dirs[c][costume] : own;
                 if ((uint32_t)MEM_W(4 * dir, table) != to) {
                     MEM_W(4 * dir, table) = (int32_t)to;
                 }
@@ -6675,7 +6682,8 @@ namespace {
         // MP1's character `slot`, played by MP3's `character` (its own, or a guest, dressed already), in costume
         // `costume` (party_costumes): the models of its dir, a guest's own one there.
         void dress_costume(uint8_t* rdram, int slot, int character, int costume) {
-            if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr) {
+            if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr
+                || party_costumes::own_yoshi(character, costume)) {
                 return;
             }
             const uint32_t* made = costumes[slot];

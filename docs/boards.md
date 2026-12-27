@@ -76,7 +76,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
-| 0x8F000F98 | `combined_board_costume(guest, chr)`: on a guest board with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board. |
+| 0x8F000F98 | `combined_board_costume(guest, chr)`: on a guest board with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board, and for Yoshi where a board outfit is worn and he has a colour of the coin bank's on. |
 | 0x8F000FA0 | `combined_board_fast()`: 1 when the Board Movement option is Fast, which walks MBMain at the pause menu's Fast whatever it says (an MP1 board's walk, What the patch does with it below). |
 | 0x8F000FA8 | `recomp_model_leapt(slot)`: the engine's own (mario-party-engine's `src/model_ids.cpp`): a model put elsewhere at once, so no frame between the game's draws it on the way (the target of Wario's Battle Canyon's cannons, `wbc_target`). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
@@ -97,7 +97,8 @@ played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_l
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
-0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC and 0x8F000FF0 the coin bank's, and
+0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8 and
+0x8F000FFC the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
 
@@ -710,6 +711,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   for the board view after the files of each character's dir in MP3's image of the ROMs (`combined_mp2_board_costumes`,
   which answers with every costume's file, `CombinedCostumeFiles`), and for MP2's, MP3's and MP1's scenes and minigames
   where their costumes are (`append_mp2`, `append_mp3`, `append_costumes`).
+- **Yoshi's colour** (`docs/characters.md`) goes over these. In one of MP2's five he has the costume on over his skin in
+  that colour; in a board outfit, which would colour his skin itself, he keeps his usual clothes instead
+  (`combined_board_costume`, and `own_yoshi` in src/combined.cpp).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

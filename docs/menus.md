@@ -130,9 +130,10 @@ has come up in a party.
   played before the program took them, or Driver's Ed never played) shows its name and rules across the whole window. In an online match no guest
   book shows a picture: the room is part of the match, the same on every PC, and the pictures are each player's own.
   None is taken in one either: the copied frames are each PC's own, in memory the match compares between the PCs.
-  Mini-Game Room Pictures on the Graphics tab (src/settings.cpp), On unless set, turns all of it off: no frame is
-  copied, no file written, and no guest book shows a picture, nor does "Want to play again?", which has the game's logo
-  then. The files already there stay, for when it is On again.
+  Mini-Game Room Pictures on the Graphics tab (src/settings.cpp) is On unless set. At Show Only no frame is copied and
+  no file written, so the files already there stay as they are, and the books and "Want to play again?" show them; a
+  minigame with none has only its words. Off does the same and shows none either: "Want to play again?" has the game's
+  logo then.
   One of the easy set (roulette.c's `easy`, the lists a party's Mini-Game option draws from) has MP3's "EASY SET" along
   its picture's bottom edge, the sprite MP3's own easy books show, and none where it has no picture to be on.
 - **The castle's computers.** The two in MP3's Peach's Castle (its option overlay, 0x7B) have a page for each game,

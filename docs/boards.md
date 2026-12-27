@@ -83,7 +83,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F50 | `combined_board_pick(guest)`: board select's pick. |
 | 0x8F000F88 | `combined_board_picture(game, slot, dst)`: that board's picture, as an MP3 sprite file. |
 | 0x8F000F7C | `combined_results_picture(frame, dst)`: the thumbnail of the guest board played on the end-of-game Results (`mp3-patches/results.c`), its board select picture in the frame of MP3's thumbnail at frame, as an MP3 sprite file. |
-| 0x8F000FBC | `combined_board_name_picture(guest, dst)`: a guest board's name as file select's Party Mode panel shows a suspended party's (`mp3-patches/file_select.c`, `docs/menus.md`), as an MP3 sprite file. |
+| 0x8F000FBC | `combined_board_name_picture(guest, dst)`: a guest board's name as file select's and the Party Mode hub's panels show a suspended party's (`mp3-patches/file_select.c`, `mp3-patches/hub_saved_games.c`, `docs/menus.md`), as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it. |
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, or MP1's FX ID fx with 0x10000 set (0x10000 alone: 0 if MP1's are merged), -1 if it isn't merged. |
 | 0x8F000F74 | `combined_boards_map()`: the guest ROMs mapped and their songs and effects merged, from MP3's boot as it sets up its sound driver (`func_80000EA8_main`), before the driver reads them. |
@@ -336,6 +336,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   MP1 does the same with its `func_8003E174` (the same routine again); `guest_moving` has it for the MP1 models in
   `mp1_moving`, so far Yoshi's Tropical Island's two Yoshis (0x72, 0x73) and its whirlpools (0x75), and Eternal
   Star's keepers (0x79).
+  A motion that runs can still show nothing: MP3, as MP2, passes over a motion's track whose half-word at 4 (from the
+  file) is negative, and MP1 never looks at it. Two of MP1's models have it so in all their tracks, Peach's Piranha
+  Plant (0xA00A6) and the Warp Block (0xA0001), so `mp1_motion_whole` clears it on MP1's models as they are made (#496).
 - **An MP1 board's figures** (`mp1_figures`), the ones every MP1 board's own setup makes, each MP1's model where MP1
   puts it, unturned as MP1 leaves them: Koopa with his flag at the start (0x39; not on Eternal Star), MP1's Boo at each Boo place (0x6A, its `boos_at` spaces, 0.6 the size, 0.8 on Yoshi's island, and marked on
   the map as MP3's Boo is), and Bowser at his place on DK's (space 112), Peach's (67) and Luigi's
@@ -879,7 +882,8 @@ played in MP1, as on DK's.
   pot and its coins, on the second-last only when the richest rival is 40 coins behind it or 50 ahead, on the last
   never). Landing on another player's plant, the plant takes one of the lander's stars and gives it to its
   owner, in MP1's own scene (0x4C: the plant bites, and the Star goes to the owner), or on the board without MP1. On one's own plant, or with no stars, nothing happens. The owners are kept 3 bits a pot (from bit 3 * pot) in bytes 10 to 15
-  (the player plus one, 0 for none), and the plants are shown again when the board is set up. Each plant's sign stands
+  (the player plus one, 0 for none), and the plants are shown again when the board is set up. Each plant rocks in its
+  own motion from the frame MP1's table gives its spot (`peach_flower_start`), so they don't rock in step. Each plant's sign stands
   as MP1's does, towards the camera (not the ? space: it can be seen from its front only), leaned back 30 degrees and to
   its side by MP1's table (`peach_plant_lean`), and has
   its owner's face, MP1's own sign models (0x1D-0x22); Waluigi's and Daisy's, which MP1 hasn't, are made from Mario's with

@@ -3,6 +3,7 @@
 # release is built where the three games' ROMs are (README, Building) and holds nothing from them: the player's
 # launcher asks for theirs.
 #
+#     tools/release.sh notes     # moves the lines in releases/next/ to releases/v<version>.md (after the version bump)
 #     tools/release.sh windows   # in the Windows cross-build image: tools/build_windows.sh, out/<name>-windows-x64.zip
 #     tools/release.sh linux     # in MP3's Linux build image: tools/build.sh, out/<name>-linux-x64.tar.gz
 #     tools/release.sh boot windows [program args...]   # Git Bash on Windows: the zip booted from a new folder by
@@ -11,15 +12,18 @@
 #                                               # signed in), marked a prerelease with --prerelease
 #
 # The version is COMBINED_VERSION in cmake/inject.cmake, the name <program id>-v<version>. One release carries every
-# change merged since the last: each change adds what the player gets to releases/next.md, and a release is a commit
-# of main that bumps COMBINED_VERSION and moves releases/next.md to releases/v<version>.md, its notes. Both builds and
-# the publish run on that commit, with a clean tree and the submodules on their pins: each build records the commit
-# it was built from (out/<archive>.commit), and publish refuses archives from another one, a commit not on
-# origin/main or still holding releases/next.md, a version with no notes, a tag that exists, or a zip that hasn't
-# booted as it is (its .booted, the zip's SHA-256). The builds refuse a release commit that left releases/next.md
-# beside releases/v<version>.md (next.md last changed no later than the commit that added the version's notes), so a
-# leftover is caught before the builds and the boot, not after them; a change's own test build, where next.md came
-# after the last release's notes, builds as before.
+# change merged since the last: each change adds what the player gets as a file of its own, releases/next/<change>.md
+# (while all wrote to one file, most merges of two changes conflicted in it), and a release is a commit of main that
+# bumps COMBINED_VERSION and moves those files' lines to releases/v<version>.md, its notes. `notes` moves them, oldest
+# change first, to the end of the version's notes, making that file if there is none; run it again for a change that
+# landed meanwhile. A releases/next.md, the one file from before, is moved the same way. Both builds and the publish
+# run on that commit, with a clean tree and the submodules on their pins: each build records the commit it was built
+# from (out/<archive>.commit), and publish refuses archives from another one, a commit not on origin/main or still
+# holding a change's file, a version with no notes, a tag that exists, or a zip that hasn't booted as it is (its
+# .booted, the zip's SHA-256). The builds refuse a release commit that left a change's file beside
+# releases/v<version>.md (last changed no later than the commit that added the version's notes), so a leftover is
+# caught before the builds and the boot, not after them; a change's own test build, whose file came after the last
+# release's notes, builds as before.
 #
 # boot windows runs BOOT_RELEASE (<archive> <rom> <game id> <dir> [program args...], as the games' own recomps' release
 # steps run it) on the zip: MP3's ROM as the program's own (marioparty3.n64.us.1.0) and MP2's and MP1's beside it as
@@ -44,18 +48,35 @@ clean() {
     ! git submodule status | grep -q '^[^ ]' || { echo "a submodule is not on its pin (git submodule update)" >&2; exit 1; }
 }
 
+# The files of the changes no release carries yet.
+pending() { git ls-files -- releases/next releases/next.md; }
+
 notes_moved() {
-    # A release commit adds releases/<tag>.md; a releases/next.md it left behind last changed no later than that.
-    [ -e releases/next.md ] && [ -f "releases/$tag.md" ] || return 0
-    local notes next
+    # A release commit adds releases/<tag>.md; a change's file it left behind last changed no later than that.
+    [ -f "releases/$tag.md" ] || return 0
+    local notes f
     notes=$(git log -1 --format=%H --diff-filter=A -- "releases/$tag.md")
-    next=$(git log -1 --format=%H -- releases/next.md)
-    [ -n "$notes" ] && [ -n "$next" ] || return 0
-    ! git merge-base --is-ancestor "$next" "$notes" ||
-        { echo "releases/next.md is still here beside releases/$tag.md: move its lines there and delete it" >&2; exit 1; }
+    [ -n "$notes" ] || return 0
+    while IFS= read -r f; do
+        ! git merge-base --is-ancestor "$(git log -1 --format=%H -- "$f")" "$notes" ||
+            { echo "$f is still here beside releases/$tag.md: run tools/release.sh notes" >&2; exit 1; }
+    done < <(pending)
 }
 
 case "${1:-}" in
+notes)
+    [ -n "$(pending)" ] || { echo "releases/next/ holds nothing" >&2; exit 1; }
+    ! gh release view "$tag" > /dev/null 2>&1 || { echo "release $tag exists: bump COMBINED_VERSION first" >&2; exit 1; }
+    while IFS=' ' read -r _ f; do
+        sed -e '$a\' "$f" >> "releases/$tag.md"   # $a\ ends a last line that has no newline
+        git rm -qf -- "$f"
+        echo "$f -> releases/$tag.md"
+    done < <(pending | while IFS= read -r f; do
+        landed=$(git log -1 --format=%ct -- "$f")
+        echo "${landed:-9999999999} $f"   # one not committed yet is the newest
+    done | sort -n)
+    git add "releases/$tag.md"
+    ;;
 windows)
     clean
     notes_moved
@@ -109,7 +130,7 @@ publish)
     done
     [ "$(cat "${files[0]}.booted" 2> /dev/null)" = "$(sha256sum "${files[0]}" | cut -d' ' -f1)" ] ||
         { echo "${files[0]} hasn't booted as it is now: run tools/release.sh boot windows first" >&2; exit 1; }
-    [ ! -e releases/next.md ] || { echo "releases/next.md is still here: move it to releases/$tag.md" >&2; exit 1; }
+    [ -z "$(pending)" ] || { echo "not in the notes yet, run tools/release.sh notes:" $(pending) >&2; exit 1; }
     [ -f "releases/$tag.md" ] || { echo "no releases/$tag.md" >&2; exit 1; }
     git fetch -q origin main
     git merge-base --is-ancestor "$commit" origin/main || { echo "$commit is not on origin/main" >&2; exit 1; }
@@ -118,7 +139,7 @@ publish)
         --notes-file "releases/$tag.md" "${files[@]}"
     ;;
 *)
-    sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set /s/^# \{0,1\}//p' "$0"
     exit 1
     ;;
 esac

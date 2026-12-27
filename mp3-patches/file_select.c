@@ -1,7 +1,8 @@
 // The combined program's: the board of a suspended party in MP3's file select (its filesel overlay). A file's Party
 // Mode panel names the board of the party saved in it with a picture, one for each MP3 board, by GwSystem's
 // current_board_index; a party on a guest board is played on MP3's host (Chilly Waters, 0), so every one of them was
-// named Chilly Waters (issue 422). Which board it plays is in its save (mp3-patches/boards.c's GUEST_SAVE_BYTE).
+// named Chilly Waters (issue 422). Which board it plays is in its save (mp3-patches/boards.c's GUEST_SAVE_BYTE). The
+// Party Mode hub has a panel like it, which mp3-patches/hub_saved_games.c does with this file's two functions.
 //
 // File select unpacks each file's party into GwSystem once, one file after the other, and keeps what the panel shows
 // (func_80111E78_filesel), so the guest board is kept there too. The panel is made anew each time it opens, all of its
@@ -64,9 +65,32 @@ static s32 capped(s32 v) {
     return v < 100 ? v : 99;
 }
 
+// The guest board of the party just unpacked into GwSystem, 0 for one on MP3's own. The hub's too
+// (mp3-patches/hub_saved_games.c), as is guest_name_picture.
+s32 suspended_guest(void) {
+    u8 saved = GwSystem.boardData.bytes[GUEST_SAVE_BYTE];
+
+    return GwSystem.current_board_index == 0 && (saved & GUEST_SAVED) ? saved & ~GUEST_SAVED : 0;
+}
+
+// A guest board's name made a sprite's picture: its height, 0 if there is none.
+s32 guest_name_picture(s32 guest, s16* picture) {
+    void* data;
+    s32 size = combined_board_name_picture(guest, NULL);
+    s32 height;
+
+    if (size <= 0 || (data = HuMemMemoryAllocTemp(size)) == NULL) {
+        return 0;
+    }
+    combined_board_name_picture(guest, data);
+    height = ((u16*)data)[0x16 / 2];
+    *picture = func_80055810_main(data);
+    HuMemMemoryFreeTemp(data);
+    return height;
+}
+
 RECOMP_PATCH void func_80111E78_filesel(s32 file) {
     s32 i;
-    u8 saved;
 
     FILE_WORD(file, 0x6C) = 0;
     FILE_WORD(file, 0x70) = 0;
@@ -88,26 +112,22 @@ RECOMP_PATCH void func_80111E78_filesel(s32 file) {
     FILE_WORD(file, 0x74) = GwSystem.current_turn < 4 ? ((s8*)&GwSystem)[4] : 3;
     FILE_WORD(file, 0x78) = capped(GwSystem.current_turn);
     FILE_WORD(file, 0x7C) = capped(GwSystem.total_turns);
-    saved = GwSystem.boardData.bytes[GUEST_SAVE_BYTE];
-    if ((u32)file < FILE_COUNT && GwSystem.current_board_index == 0 && (saved & GUEST_SAVED)) {
-        file_guest[file] = saved & ~GUEST_SAVED;
+    if ((u32)file < FILE_COUNT) {
+        file_guest[file] = suspended_guest();
     }
 }
 
 // The name's sprite made again with the guest board's name.
 static void guest_name(s32 guest) {
-    void* data;
-    s32 size = combined_board_name_picture(guest, NULL);
-    s32 height, slot;
+    s16 picture;
+    s32 height = guest_name_picture(guest, &picture);
+    s32 slot;
 
-    if (size <= 0 || (data = HuMemMemoryAllocTemp(size)) == NULL) {
+    if (height == 0) {
         return;
     }
-    combined_board_name_picture(guest, data);
-    height = ((u16*)data)[0x16 / 2];
     func_80105EC0_filesel(NAME);
-    PICTURES[NAME] = func_80055810_main(data);
-    HuMemMemoryFreeTemp(data);
+    PICTURES[NAME] = picture;
     func_80105D70_filesel(NAME, NAME);
     func_80106134_filesel(NAME, 5);
     // The first line stays where a name of one line is.

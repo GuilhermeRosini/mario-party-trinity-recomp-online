@@ -1,11 +1,15 @@
 // The coin bank: what a party's four players end with goes in, a Star as 50 coins (mp3-patches/boards.c's party_over),
-// and it buys minigames not yet played in the Mini-Game Room (mp3-patches/minigame_room.c). It is this player's, for
+// and it buys minigames not yet played in the Mini-Game Room (mp3-patches/minigame_room.c) and MP2's five costumes, to
+// wear on any board (mp3-patches/records.c's bank page). It is this player's, for
 // every save file, as the played list is, in a file beside the launcher's ROMs ("coins 523"). The Stars that came in
-// are counted too ("stars 12"), only to be shown on the castle's green computer (mp3-patches/records.c).
+// are counted too ("stars 12"), only to be shown on the castle's green computer (mp3-patches/records.c). The costumes
+// bought are there as bits ("costumes 5": 0 and 2), in src/boards.cpp's board_costume's numbers, and the one worn
+// ("worn 2"), which all four players wear on every board of a party until it is taken off.
 //
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
-// own_files_online), the same on every PC, and a bank is not.
+// own_files_online), the same on every PC, and a bank is not. The costume worn there is the host's ("C 2" among the
+// files it sends), so that every PC has the same models.
 //
 // Rewind and save states put it back with the games, and the played list with it (src/combined.cpp): a party taken back
 // and played on again pays in once, and a minigame's coins never come back with it left open.
@@ -21,16 +25,20 @@
 #include "recomp.h"
 #include "librecomp/game.hpp"
 
+#include "bank.h"
 #include "rewind_state.h"
 
 // src/combined.cpp's: whether the room goes by an online match's host's files, and a minigame opened in this player's
 // room (its game, 1 to 3, and its ID; MP3's index from 0) as one that came up in a party is.
 bool combined_room_online();
 void combined_room_open(int game, int id);
+// src/boards.cpp's: whether there are costumes to wear, MP2's ROM being there.
+bool combined_boards_costumes();
 
 namespace {
     constexpr int32_t MOST = 99999;
     constexpr int32_t STAR = 50;
+    constexpr int COSTUMES = 5;
 
     std::filesystem::path path() {
         return recomp::get_config_path() / "coin_bank.txt";
@@ -39,6 +47,8 @@ namespace {
     struct Bank {
         int32_t coins = 0; // to spend
         int32_t stars = 0; // ever put in
+        int32_t costumes = 0; // bought, a bit each
+        int32_t worn = -1;    // one of those, -1 none
 
         bool operator==(const Bank&) const = default;
     };
@@ -53,6 +63,15 @@ namespace {
                 if (word == "coins" || word == "stars") {
                     (word == "coins" ? read.coins : read.stars) = std::clamp<int32_t>(value, 0, MOST);
                 }
+                else if (word == "costumes") {
+                    read.costumes = value & ((1 << COSTUMES) - 1);
+                }
+                else if (word == "worn") {
+                    read.worn = value;
+                }
+            }
+            if (read.worn < 0 || read.worn >= COSTUMES || (read.costumes >> read.worn & 1) == 0) {
+                read.worn = -1;
             }
             return read;
         }();
@@ -68,6 +87,12 @@ namespace {
         {
             std::ofstream out(next, std::ios::trunc);
             out << "coins " << value.coins << "\nstars " << value.stars << '\n';
+            if (value.costumes != 0) {
+                out << "costumes " << value.costumes << '\n';
+            }
+            if (value.worn >= 0) {
+                out << "worn " << value.worn << '\n';
+            }
             out.close();
             if (!out) {
                 ec = std::make_error_code(std::errc::io_error);
@@ -84,6 +109,29 @@ namespace {
     }
 
     KeptRecords<Bank> bank_kept(bank, [] { save(bank()); });
+
+    int hosts_worn = -1; // an online match's
+}
+
+int combined_bank::worn() {
+    return combined_room_online() ? hosts_worn : bank().worn;
+}
+
+std::string combined_bank::own_lines() {
+    return bank().worn < 0 ? "" : "C " + std::to_string(bank().worn) + '\n';
+}
+
+void combined_bank::use_hosts() {
+    hosts_worn = -1;
+}
+
+bool combined_bank::use_line(const std::string& line) {
+    if (line.size() != 3 || line.rfind("C ", 0) != 0 || line[2] < '0' || line[2] >= '0' + COSTUMES) {
+        return false;
+    }
+    hosts_worn = line[2] - '0';
+    fprintf(stderr, "[combined] the host's costume: %d\n", hosts_worn);
+    return true;
 }
 
 // combined_bank_coins(): the coins in the bank, -1 where nothing is sold (an online match).
@@ -118,13 +166,48 @@ extern "C" void combined_bank_buy(uint8_t* rdram, recomp_context* ctx) {
     const int game = (int32_t)ctx->r4;
     const int id = (int32_t)ctx->r5;
     const int32_t price = (int32_t)ctx->r6;
-    if (combined_room_online() || price < 0 || bank().coins < price || !save({ bank().coins - price, bank().stars })) {
+    Bank after = bank();
+    after.coins -= price;
+    if (combined_room_online() || price < 0 || after.coins < 0 || !save(after)) {
         ctx->r2 = 0;
         return;
     }
-    bank().coins -= price;
+    bank() = after;
     fprintf(stderr, "[combined] the coin bank: MP%d's minigame 0x%02X bought for %d, %d coins left\n", game, id, price,
         bank().coins);
     combined_room_open(game, id);
+    ctx->r2 = 1;
+}
+
+// combined_bank_costumes(): the costumes bought, a bit each, and from bit 8 the one worn + 1, 0 none; -1 where there are
+// none to sell (an online match, or no MP2).
+extern "C" void combined_bank_costumes(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = combined_room_online() || !combined_boards_costumes() ? -1 : bank().costumes | (bank().worn + 1) << 8;
+}
+
+// combined_bank_costume(costume, price): that costume put on, bought first if it isn't yet, or taken off if it is the one
+// worn; 0 where the bank has too few coins, or could not be written.
+extern "C" void combined_bank_costume(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int costume = (int32_t)ctx->r4;
+    const int32_t price = (int32_t)ctx->r5;
+    ctx->r2 = 0;
+    if (combined_room_online() || costume < 0 || costume >= COSTUMES || price < 0) {
+        return;
+    }
+    Bank after = bank();
+    const bool bought = (after.costumes >> costume & 1) != 0;
+    if (!bought) {
+        after.coins -= price;
+        after.costumes |= 1 << costume;
+    }
+    after.worn = bought && after.worn == costume ? -1 : costume;
+    if (after.coins < 0 || !save(after)) {
+        return;
+    }
+    bank() = after;
+    fprintf(stderr, "[combined] the coin bank: costume %d %s, %d coins left\n", costume,
+        !bought ? "bought and put on" : after.worn < 0 ? "taken off" : "put on", after.coins);
     ctx->r2 = 1;
 }

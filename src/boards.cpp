@@ -62,6 +62,7 @@
 #include "librecomp/game.hpp"
 #include "mainfs.h"
 #include "panel_names.h"
+#include "bank.h"
 #include "board_records.h"
 #include "music_room.h"
 #include "room_books.h"
@@ -2091,26 +2092,46 @@ static int board_costume(const BoardEntry& board) {
     return -1;
 }
 
-// The costume of the guest board MP3 plays now (party_board), as board_costume's; -1 none.
+// Whether there are costumes to wear.
+bool combined_boards_costumes() {
+    return !guests[G_MP2].rom.empty();
+}
+
+// The costume bought from the coin bank and put on there, in board_costume's numbers, -1 none: it goes over the board's
+// own, on every board (docs/decisions.md, 82).
+static int bought_costume() {
+    return combined_boards_costumes() ? combined_bank::worn() : -1;
+}
+
+// The costume of the board MP3 plays now (party_board), one of its own only a bought one; -1 none, as in Duel and
+// Story Mode, whose boards are MP3's too.
 int combined_boards_costume(uint8_t* rdram) {
+    constexpr gpr PLAY_MODE = (gpr)(int32_t)0x800CD058; // GwSystem's, bit 1 Duel mode, bit 2 Story Mode
+    if ((MEM_B(0, PLAY_MODE) & 6) != 0) return -1;
+    const int bought = bought_costume();
     const int id = party_board(rdram);
-    return id == 0 ? -1 : board_costume(boards[id - 1]);
+    return bought >= 0 || id == 0 ? bought : board_costume(boards[id - 1]);
+}
+
+// Whether that is a bought one, which MP2's and MP3's own scenes have no other way to know of.
+bool combined_boards_costume_bought(uint8_t* rdram) {
+    return bought_costume() >= 0 && combined_boards_costume(rdram) >= 0;
 }
 
 // combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
-// board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate): board_costume's, a low and a high model in each
-// character's directory in MP2, files 0xD4 to 0xDD, a pair a costume. MP2's six are MP3's first
-// six; Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's
-// table's at 0x800CD438 (ROM 0xCE038, 0x18 bytes a character, dir << 16 at 4), and the model the high one where
-// Character Models is High Detail, as MP2's own swap reads it (lib/mario-party-2-recomp's
-// src/game/character_models.cpp).
+// board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate): the bought one or board_costume's, a low and a high
+// model in each character's directory in MP2, files 0xD4 to 0xDD, a pair a costume. MP2's six are MP3's first six;
+// Waluigi's and Daisy's (6, 7) are made from Luigi's and Peach's (src/costumes.cpp). The directory is MP2's table's at
+// 0x800CD438 (ROM 0xCE038, 0x18 bytes a character, dir << 16 at 4), and the model the high one where Character Models
+// is High Detail, as MP2's own swap reads it (lib/mario-party-2-recomp's src/game/character_models.cpp).
 extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int id = (int)(int32_t)ctx->r4;
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
     if (!playable(id) || chr < 0 || chr >= 8) return;
-    const int costume = board_costume(boards[id - 1]);
+    const int bought = bought_costume();
+    const int costume = bought >= 0 ? bought : board_costume(boards[id - 1]);
     if (costume < 0) return;
     const uint32_t file = costume * 2 + (mp_character_models::high() ? 1 : 0);
     if (chr >= 6) {

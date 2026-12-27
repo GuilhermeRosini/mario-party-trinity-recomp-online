@@ -579,7 +579,7 @@ static s32 normal_draws_all(void) {
 #define LIST_TEXT_PRIORITY 0x110
 // The switch at the box's top right, over the title's arrow: its text and, under it, its pill.
 #define NORMAL_TEXT_W 112 // at full size, the text wraps past it
-#define NORMAL_TEXT_X 251
+#define NORMAL_TEXT_X 257 // ends where its pill does
 #define NORMAL_TEXT_Y 31
 #define NORMAL_PILL_Y 44
 #define ON_NORMAL -1 // the row chosen, above the page's first

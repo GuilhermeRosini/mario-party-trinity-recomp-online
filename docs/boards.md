@@ -697,8 +697,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   stacks them at the left.
 - **Practice on MP1's rules screen** (`mp1-patches/practice.c`, decision 67). R on the rules (overlay 0x6F) turns
   the text window to a page of practice's own, as MP2's and MP3's does, and back; its process (`func_800F7C58`) is in C
-  for it. START there calls the
-  minigame with the rules themselves under it in the overlays' history, as MP1's boards have their results there: every
+  for it. START there calls the minigame with the rules themselves under it in the overlays' history, as MP1's boards have their results there: every
   MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The players, `GwCommon` and `GwSystem` are
   kept as the practice starts and put back in the rules' set-up (`func_80060088`, before it reads which minigame it is
   for), so its coins and records are gone, and the trip from MP3, still under way, sees only the real game. R in a

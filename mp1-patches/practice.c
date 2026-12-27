@@ -76,9 +76,10 @@ TextWindow* func_8006DD60(s16 window);
 #define MINIGAME_ADVICE(minigame) ((s16*)&MINIGAMES[minigame][3]) // its one or two texts of advice, 0 none
 // The window's page: 0 the controls, 1 the rules, 2 the advice, or 3 and 4 where there are two of it.
 #define RULES_PAGE (*(s16*)0x8010F4EA)
-// The window's sprites its title is: the bar, its two arrows and the words, the first four put in it.
-#define TITLE_FIRST 12
-#define TITLE_LAST 15
+// The window's sprites on its title's bar: the two arrows and the words. Before them are the window's speech bubble's
+// two and the bar itself.
+#define TITLE_FIRST 15
+#define TITLE_LAST 17
 #define FOR_BOWSER 0x2B                       // flags: whose the minigame is, and whether it was one already
 #define FOR_BOWSER_ALREADY 0x2D
 #define FOR_BOARD_A 0x2C

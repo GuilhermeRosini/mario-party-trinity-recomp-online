@@ -124,6 +124,7 @@
 #include "roms.h"
 #include "board_records.h"
 #include "room_books.h"
+#include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 
 extern "C" void mp2_register_overlays();
@@ -1045,6 +1046,7 @@ namespace {
     // MP2's ROM as the runtime has it: the buffer set_rom_contents takes over, and the slot switches swap without moving.
     uint8_t* mp2_rom = nullptr;
     size_t mp2_rom_size = 0;
+    KeptRom mp2_rom_kept(mp2_rom, mp2_rom_size); // told of each write
     // The stand-ins' name pictures, by MP3 character: as dir 0's file offsets (from the dir's start), 0 none.
     uint32_t name_picture[8]{};
     // And their names as the board's text draws them (mp2::WINDOW_NAMES): dir 0's file offsets, 0 none, and widths.
@@ -4781,6 +4783,7 @@ namespace {
     // MP1's ROM as the runtime has it, as mp2_rom.
     uint8_t* mp1_rom = nullptr;
     size_t mp1_rom_size = 0;
+    KeptRom mp1_rom_kept(mp1_rom, mp1_rom_size); // told of each write
 
     // Daisy and Waluigi in MP1's minigames, as in MP2's (guest_dirs): a dir each, appended to MP1's ROM as it is
     // loaded, a copy of Peach's (dir 6) or Luigi's (dir 2), with its two models MP3's Daisy's or Waluigi's, and the
@@ -5964,6 +5967,7 @@ namespace {
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.
         void put_entry(uint8_t* rdram, uint32_t dir, uint32_t file, uint32_t entry) {
+            mp1_rom_kept.writes(MP1_FS + dir + 4 + 4 * file, 4);
             put_u32(&mp1_rom[MP1_FS + dir + 4 + 4 * file], entry);
             if ((uint32_t)MEM_W(0, KEPT_DIR) == (uint32_t)MEM_W(0, FS_BASE) + dir
                 && file < (uint32_t)MEM_W(0, KEPT_COUNT)) {
@@ -6041,6 +6045,7 @@ namespace {
                 }
                 for (uint32_t i = 0; i < 4; i++) {
                     const uint32_t at = FLAG_HANDS + 4 * (uint32_t)stand_in + i;
+                    mp1_rom_kept.writes(at);
                     rom_kept.push_back({ at, mp1_rom[at] });
                     mp1_rom[at] = FLAG_HANDS_BYTES[4 * source + i];
                 }
@@ -6122,6 +6127,7 @@ namespace {
                 }
                 const int guest = (int)(&g - guests);
                 if (icon_dir != 0 && scene && mp1_rom != nullptr) {
+                    mp1_rom_kept.writes(icon_at[stand_in], chance_icons::SIZE * chance_icons::SIZE);
                     for (int i = 0; i < chance_icons::SIZE * chance_icons::SIZE; i++) {
                         mp1_rom[icon_at[stand_in] + i] = icons[guest][i];
                     }
@@ -6189,6 +6195,7 @@ namespace {
             dressed.clear();
             undress_files(rdram);
             for (auto k = rom_kept.rbegin(); k != rom_kept.rend(); ++k) {
+                mp1_rom_kept.writes(k->first);
                 mp1_rom[k->first] = k->second;
             }
             rom_kept.clear();
@@ -6200,6 +6207,7 @@ namespace {
                 MEM_W(ICON_DIR * 4, table) = (int32_t)icon_entry;
                 move_file_table(rdram, icon_dir, icon_entry);
                 for (int i = 0; i < chance_icons::FRAMES; i++) {
+                    mp1_rom_kept.writes(icon_at[i], chance_icons::SIZE * chance_icons::SIZE);
                     std::copy_n(icon_frames.begin() + i * chance_icons::SIZE * chance_icons::SIZE,
                         chance_icons::SIZE * chance_icons::SIZE, mp1_rom + icon_at[i]);
                 }
@@ -7074,6 +7082,7 @@ namespace {
     enum class Guest { Off, Booting, Parked, Playing };
     Guest mp2_state = Guest::Off;
     Guest mp1_state = Guest::Off;
+    int32_t mp2_playing = -1; // MP2's minigame's overlay (mp2_goto_hook)
     // MP1 sent on from its boot's trip, parked there (mp1_goto_hook), where it set its sound set for where it went, and
     // its boot then set the title's over it (mp1::SOUND_SET), loaded it, and called it loaded, all in the frame its
     // overlay changes in, which so has nothing to reload. So the trip marks the loaded size stale (mp1::SOUND_SIZE_LOADED)
@@ -7128,7 +7137,7 @@ namespace {
         return wide + '\0';
     }
     // MP2's own names (mp2::NAMES) where a stand-in's are written while it plays, to be put back when it ends.
-    std::string mp2_names[mp2::CHARACTERS];
+    std::array<std::string, mp2::CHARACTERS> mp2_names;
     long frames[ultramodern::slots::max_slots]{};
     std::chrono::steady_clock::time_point mark;
     long mark_frame = 0;
@@ -7407,6 +7416,7 @@ namespace {
                 }
                 const std::string name = name_of(character, o.upper, false);
                 for (int i = 0; i < NAME_SIZE; i++) {
+                    mp1_rom_kept.writes(at + i);
                     rom_kept.push_back({ at + i, mp1_rom[at + i] });
                     mp1_rom[at + i] = (uint8_t)name[i];
                 }
@@ -7421,10 +7431,12 @@ namespace {
                     uint8_t to[4];
                     put_u32(to, VRAM + (slot - ROM));
                     for (int i = 0; i < 4; i++) {
+                        mp1_rom_kept.writes(pointer + i);
                         rom_kept.push_back({ pointer + i, mp1_rom[pointer + i] });
                         mp1_rom[pointer + i] = to[i];
                     }
                     for (size_t i = 0; i < wide.size(); i++) {
+                        mp1_rom_kept.writes(slot + (uint32_t)i);
                         rom_kept.push_back({ slot + (uint32_t)i, mp1_rom[slot + i] });
                         mp1_rom[slot + i] = (uint8_t)wide[i];
                     }
@@ -7437,6 +7449,7 @@ namespace {
                         uint8_t to[4];
                         put_u32(to, MARIO_GLOVE + source);
                         for (int i = 0; i < 4; i++) {
+                            mp1_rom_kept.writes(glove + i);
                             rom_kept.push_back({ glove + i, mp1_rom[glove + i] });
                             mp1_rom[glove + i] = to[i];
                         }
@@ -7451,6 +7464,7 @@ namespace {
                 uint8_t to[4];
                 put_u32(to, pictures[character]);
                 for (int i = 0; i < 4; i++) {
+                    mp1_rom_kept.writes(entry + i);
                     rom_kept.push_back({ entry + i, mp1_rom[entry + i] });
                     mp1_rom[entry + i] = to[i];
                 }
@@ -7482,6 +7496,7 @@ namespace {
                 MEM_B(0, k->first) = k->second;
             }
             for (auto k = rom_kept.rbegin(); k != rom_kept.rend(); ++k) {
+                mp1_rom_kept.writes(k->first);
                 mp1_rom[k->first] = k->second;
             }
             if (!rom_kept.empty()) {
@@ -7761,6 +7776,7 @@ namespace {
         }
         if (!theirs) {
             for (auto at = rom_kept.rbegin(); at != rom_kept.rend(); at++) {
+                mp2_rom_kept.writes(at->first);
                 mp2_rom[at->first] = at->second;
             }
             rom_kept.clear();
@@ -7771,6 +7787,7 @@ namespace {
         }
         auto write = [](uint32_t at, uint8_t value) {
             if (at < mp2_rom_size) {
+                mp2_rom_kept.writes(at);
                 rom_kept.push_back({ at, mp2_rom[at] });
                 mp2_rom[at] = value;
             }
@@ -8352,7 +8369,6 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     mp2_survey_goto(rdram, overlay, event, stat);
     const int32_t to = (int32_t)*overlay;
     const int32_t from = (int32_t)MEM_W(0, mp2::OMOVL);
-    static int32_t playing = -1; // the minigame's overlay
     if (mp2_state == Guest::Booting) {
         fprintf(stderr, "[combined] %.3f s: MP2 booted in %.1f ms, %ld frames, its first trip to 0x%02X: parked there\n",
             seconds(), ms_since(mark), frames[1], to);
@@ -8361,20 +8377,20 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
              to == mp2::CHANCE_TIME) {
         // Bowser's roulette landed on his Chance Time: the trip goes on to it, as MP2's board would, and ends with it.
         minigame.outcome = (int32_t)MEM_W(0, mp2::BOWSER_OUTCOME);
-        playing = mp2::CHANCE_TIME;
+        mp2_playing = mp2::CHANCE_TIME;
         fprintf(stderr, "[combined] %.3f s: MP2's Bowser space (outcome %d) on to his Chance Time (0x%02X)\n", seconds(),
             minigame.outcome, to);
         return;
     }
-    else if (mp2_state == Guest::Playing && minigame.kind == Kind::Ending && from == playing && to != from &&
+    else if (mp2_state == Guest::Playing && minigame.kind == Kind::Ending && from == mp2_playing && to != from &&
              to != mp2::RESULTS) {
         // The party's end goes on past its bonus Stars (mp2::ENDING) to the board's story and its Superstar: the trip
         // follows, and ends where the Superstar leaves for its results.
-        playing = to;
+        mp2_playing = to;
         fprintf(stderr, "[combined] %.3f s: MP2's party end: 0x%02X on to 0x%02X\n", seconds(), from, to);
         return;
     }
-    else if (mp2_state == Guest::Playing && from == playing && to == mp2::explanation(minigame.id) &&
+    else if (mp2_state == Guest::Playing && from == mp2_playing && to == mp2::explanation(minigame.id) &&
              flag_set(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_PRACTICE)) {
         // A practice, played out or quit: MP2 goes back to the explanation, where the minigame itself is started, so
         // the trip goes on. What the practice gave is taken back, as the trip started without any.
@@ -8387,7 +8403,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             " (0x%02X)\n", seconds(), minigame.id, from, to);
         return;
     }
-    else if (mp2_state == Guest::Playing && from == playing) {
+    else if (mp2_state == Guest::Playing && from == mp2_playing) {
         // Its outcome, as MP2's own board would read it: a Battle's places and an Item minigame's item are in
         // coins_mg_bonus, the Battle's results (0x6F) not yet run; a Duel's winner is the duel's own.
         for (int i = 0; i < 4; i++) {
@@ -8480,16 +8496,16 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     // The roulette's pools hold MP2's minigames of each kind alone: one of another kind is a wrong list there.
     const gpr row = mp2::MINIGAME_TABLE + (minigame.id - 1) * mp2::MINIGAME_SIZE;
     if (minigame.kind == Kind::ChanceTime) {
-        playing = mp2::CHANCE_TIME;
+        mp2_playing = mp2::CHANCE_TIME;
     }
     else if (minigame.kind == Kind::BowserSpace) {
-        playing = mp2::BOWSER_SPACE;
+        mp2_playing = mp2::BOWSER_SPACE;
     }
     else if (minigame.kind == Kind::Scene) {
-        playing = minigame.id == mp2::LAST5 ? mp2::LAST5 : mp2::OPENING;
+        mp2_playing = minigame.id == mp2::LAST5 ? mp2::LAST5 : mp2::OPENING;
     }
     else if (minigame.kind == Kind::Ending) {
-        playing = mp2::ENDING;
+        mp2_playing = mp2::ENDING;
     }
     else if (minigame.id < 1 || minigame.id > 0x48 || mp2::kind(MEM_B(4, row)) != minigame.kind) {
         fprintf(stderr, "[combined] MP2's minigame 0x%02X is not a %s one: mp3-patches/roulette.c's pools are wrong\n",
@@ -8497,7 +8513,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         std::abort();
     }
     else {
-        playing = (int32_t)MEM_W(0, row);
+        mp2_playing = (int32_t)MEM_W(0, row);
     }
 
     int characters[4];
@@ -8562,13 +8578,13 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         // Not every duel sets these before it is decided: one that ends without (a reset's way out) is a draw.
         MEM_W(0, mp2::DUEL_WINNER) = -1;
         MEM_W(0, mp2::DUEL_LOSER) = -1;
-        *overlay = playing;
+        *overlay = mp2_playing;
         *stat = mp2::DUEL_STAT;
         break;
     case Kind::ChanceTime:
         // No explanation: straight to the scene, Bowser hosting his own.
         set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, minigame.bowser);
-        *overlay = playing;
+        *overlay = mp2_playing;
         *stat = mp2::CHANCE_TIME_STAT;
         break;
     case Kind::BowserSpace:
@@ -8576,7 +8592,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_H(0, mp2::CURRENT_PLAYER) = (int16_t)minigame.player;
         set_flag(rdram, mp2::FLAGS_ARRAY, mp2::FLAG_BOWSER_CHANCE_TIME, false);
         MEM_H(0, mp2::APPEARING_ACT) = 0;
-        *overlay = playing;
+        *overlay = mp2_playing;
         *stat = mp2::BOWSER_SPACE_STAT;
         break;
     case Kind::Scene:
@@ -8626,7 +8642,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *stat = mp2::EXPLANATION_STAT;
     }
     fprintf(stderr, "[combined] %.3f s: MP2 resumed %.1f ms after MP3 asked, for its %s minigame 0x%02X (overlay 0x%02X), to"
-        " 0x%02X%s\n", seconds(), resumed_ms, kind_names[(int)minigame.kind], minigame.id, playing, (int)*overlay,
+        " 0x%02X%s\n", seconds(), resumed_ms, kind_names[(int)minigame.kind], minigame.id, mp2_playing, (int)*overlay,
         minigame.skip_rules ? ", its rules hidden" : "");
 }
 
@@ -10001,4 +10017,33 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
         fprintf(stderr, "[combined] %.3f s: the party's end's bonus Stars %+d %+d %+d %+d\n", seconds(), stars[0],
             stars[1], stars[2], stars[3]);
     }
+}
+
+// What rewind puts back with the games (rewind_keep.h in MP3's engine): which game plays what for whom, what of a guest
+// is changed for its stand-ins, and the records its minigames made. The sound queued across a switch goes on as it is
+// (sound_join), as does what is only for the log.
+namespace {
+    mp_rewind::Keep keep(mp2_state, mp2_boot_sound_set, mp2_playing, minigame, landed_game, landed, item_coins_player,
+        item_coins, room_game, room_id, stand_in, mp2_names, rom_kept, ram_kept, guest_voices::pointed,
+        guest_dirs::dressed, records::before, records::put);
+    KeptRecords records_kept(records::kept, records::save);
+#if COMBINED_WITH_MP1
+    mp_rewind::Keep mp1_keep(mp1_state, mp1_boot_sound_set, mp1_guest_dirs::dressed, mp1_guest_dirs::faces,
+        mp1_guest_dirs::riders, mp1_guest_dirs::rom_kept, mp1_guest_dirs::icon_entry, mp1_names::ram_kept,
+        mp1_names::words_kept, mp1_names::rom_kept, mp1_voices::pointed);
+    mp_rewind::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
+        mp3_music::goes_on, mp3_music::song_over, mp3_music::song, mp3_music::made, mp3_music::read_at,
+        mp3_music::level, mp3_music::level_was, mp3_music::fade);
+#endif
+
+    // Whose scene words a crash report reads: the game's put back, which may not be the one that ran.
+    class KeptScenes final : public mp_rewind::Kept {
+    public:
+        std::shared_ptr<const void> copy() const override {
+            return std::make_shared<const int>(ultramodern::slots::active());
+        }
+        void put_back(const void* copy) override {
+            report_scenes(*static_cast<const int*>(copy));
+        }
+    } scenes_kept;
 }

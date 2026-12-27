@@ -13480,8 +13480,8 @@ static s32 bl_bomb_held(void) {
 }
 
 // Bowser's Item Shop (passed, MP2's 80111EDC): an item at random, for its price or all the player has, or free with
-// no coins; no second Bowser Bomb on the board, and none in a party that has it off. Bowser is handed one of his own, free. MP3's hand holds three: a full
-// one is turned away, as MP2's one item is.
+// no coins; no second Bowser Bomb on the board, and none in a party that has it off. Bowser is handed one of his own,
+// free. MP3's hand holds three: a full one is turned away, as MP2's one item is.
 static void BlItemShop(void) {
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];

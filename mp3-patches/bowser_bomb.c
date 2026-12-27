@@ -2,7 +2,8 @@
 // the combined program only.
 //
 // The Bomb is MP3's item 20 (0 to 18 are MP3's, 19 the Item Bag's place in its tables), won from an MP2 Item minigame
-// (src/combined.cpp's mp3::ITEMS) and moved by a Plunder Chest or Barter Box as any item. As in MP2 it is never used
+// (src/combined.cpp's mp3::ITEMS), unless the party's setup turned it off (mp1_options.c, boards.c's NO_BOMB), and moved
+// by a Plunder Chest or Barter Box as any item. As in MP2 it is never used
 // from the item menu: it goes off by itself at the end of the turn (MP3's round end, MBMasuEventCall(-3, 7)) where
 // Baby Bowser stands. Baby Bowser turns into Bowser, who rolls three dice and walks the board as MP3's fifth player
 // (GwPlayer[4], the dice's and MBKSuitCreate's own fifth, remnants of MP2's), junctions at random and passing no

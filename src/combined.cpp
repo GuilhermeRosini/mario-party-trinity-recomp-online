@@ -555,8 +555,8 @@ namespace {
         constexpr gpr FLY_GUY_MAP = addr(0x800F807C);
         constexpr int16_t FLY_GUY_PATH = 3;
         // Its party's opening (ovl_62_BoardIntro): the board's logo, Koopa's welcome and the dice blocks that pick the
-        // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives no coins (the party's setup
-        // does) and leaves by omOvlReturnEx(1) to the board.
+        // turn order, which swap the players' GwPlayer entries (func_800F6660). It gives everyone 10 coins, which
+        // MP3 gives itself (combined_guest_opening), and leaves by omOvlReturnEx(1) to the board.
         constexpr int32_t BOARD_INTRO = 0x62;
         constexpr gpr START_PASSES = addr(0x800ED192);   // s16, GwCommon's boardWork[31]: the start's passes, everyone's
         constexpr int FLAG_KOOPA_ALT = 0x2C;             // Koopa's other model and look, which MP1's boards clear

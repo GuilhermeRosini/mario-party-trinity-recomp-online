@@ -223,7 +223,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (`func_80108B3C_opboard`, `mp3-patches/boards.c`) calls `combined_guest_opening` (`mp3-patches/chance_time.c`).
   The guest's dice move its players' whole structs into the turn order; `guest_turn_order` (`src/combined.cpp`) says
   whose each is by their characters, and the patch swaps MP3's `GwPlayer` entries the same way. MP3 gives its own 10
-  starting coins (MP2's opening gives them too, in MP2, and they don't come back). Where the guest isn't there to
+  starting coins (both guests' openings give them too, in their own game, and they aren't taken over). Where the guest isn't there to
   play it, MP3's own opening plays. MP3's screen stays closed from the scene before (its own opening, which opens it,
   never runs), so opboard's watcher (`func_80108C0C_opboard`, patched) leaves for the board without its star-grid wipe
   out: a wipe out starts from an open screen, and showed the board without its players at full brightness first.

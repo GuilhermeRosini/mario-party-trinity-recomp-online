@@ -104,6 +104,7 @@ Blocks.
 
 - All eight of MP3's characters play everything. Daisy and Waluigi, whom MP1 and MP2 never had, play those games'
   minigames as themselves, with their own models, faces, names and voices.
+- Daisy and Waluigi can be played in MP3's Story Mode too, where Luigi, Peach and Wario take the parts they leave open.
 - MP2's Bowser Bomb is an item here, on MP2's boards. At the end of the round, Bowser comes from Baby Bowser's place,
   rolls three dice and takes every coin of each player he passes.
 
@@ -131,7 +132,7 @@ looks wrong, open one with the release's version, the board or minigame and a pi
   change that makes a design call adds it there.
 - `docs/boards.md`: how another game's board is rebuilt in MP3, and how to test one.
 - `docs/menus.md`: MP3's menus and how they hold every board and minigame.
-- `docs/characters.md`: Daisy and Waluigi in the guest games.
+- `docs/characters.md`: Daisy and Waluigi in the guest games and in Story Mode.
 - `docs/mods.md`: installing mods, making them for Trinity, and porting an MP3 mod.
 
 ## Building

@@ -4992,7 +4992,7 @@ namespace {
         }
     }
 
-    // Shell Shocked's shells left, in the corner of each player's view (MP2's, dir 0x32 file 0x14): one picture of 28
+    // Shell Shocked's hits left, as shells in the corner of each player's view (MP2's, dir 0x32 file 0x14): a picture of 28
     // frames, 40x32 each at 8 bits a pixel in one palette, four of each character (1 to 4 shells, Mario's to DK's by
     // the player's character) and of Bowser's. Waluigi's and Daisy's are Mario's with his red turned to the colours of
     // their shells in the 3D view (guest_files). The palette has no room for more (254 colours), so they go where the
@@ -5096,7 +5096,7 @@ namespace {
             const std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
             uint32_t at[KINDS * EACH]{};
             if (dir == 0 || !make(f, at)) {
-                fprintf(stderr, "[combined] MP2: Shell Shocked's shells left are not as expected: a stand-in's show\n");
+                fprintf(stderr, "[combined] MP2: Shell Shocked's hits left are not as expected: a stand-in's show\n");
                 return;
             }
             rom.resize((rom.size() + 15) & ~(size_t)15);

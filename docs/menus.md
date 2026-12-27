@@ -220,8 +220,9 @@ to. Leaving board select, a board picked or B, turns it back to MP3's: the setup
 
 A party has MP1's options (decisions 37 and 78): the Event Block and the Speed and Slow blocks, the Warp, Plus and
 Minus blocks (MP1's No Koopa and No Boo are left out), all on by default on an MP1 board and all off on MP2's and
-MP3's. An MP1 board has one more, Item Shop, off by default, which puts MP3's item shops on it (decision 25;
-docs/boards.md's "An MP1 board's item shops"); the others have shops of their own. MP1 switches its extras in its
+MP3's. An MP1 board has two more, off by default: Item Shop, which puts MP3's item shops on it (decision 25;
+docs/boards.md's "An MP1 board's item shops"), and Battle Spaces, which makes a few of its spaces MP2's and MP3's
+Battle spaces (docs/boards.md's "An MP1 board's battle spaces"); the others have their own. MP1 switches its extras in its
 village's item room; here they stay rows in MP3's choice window, so the setup reads as MP3's. They are kept in the
 party's `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `src/boards.cpp`'s `mp1_options`) and played as
 docs/boards.md's "MP1's party options" says.
@@ -233,7 +234,7 @@ They are rows on the party's setup, after Bonus, whichever game's board was pick
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask
 them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the six
-(seven on an MP1 board), each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
+(eight on an MP1 board), each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
 to Bonus. Without MP1's ROM there are no rows: Bonus goes straight to "Are these settings OK?". Duel's setup, whose
 steps are others, and Story Mode have none. The rows keep their choice for the next party in `src/boards.cpp`
 (`combined_mp1_options`, 0x8F000F78), an MP1 board's apart from MP2's and MP3's, and `mp1_options` starts from it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).

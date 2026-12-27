@@ -269,6 +269,31 @@ namespace {
         { "mp1-eternal-star", { { 61, 150, 0, 182 }, { -1 } } },
     };
 
+    // The spaces of an MP1 board that are battle spaces where its party asks for them (party setup's Battle Spaces, off
+    // at first), as MP2's boards have three to eight: three or four of its Mini-Game and Mushroom spaces, well apart,
+    // with more than half of the two kinds left as they are.
+    const struct {
+        const char* name;
+        int16_t spaces[4]; // -1 none
+    } mp1_battles[] = {
+        { "mp1-dk-jungle-adventure", { 18, 42, 55, 84 } },
+        { "mp1-peachs-birthday-cake", { 5, 10, 35, -1 } },
+        { "mp1-yoshis-tropical-island", { 9, 22, 36, -1 } },
+        { "mp1-warios-battle-canyon", { 24, 31, 46, 50 } },
+        { "mp1-luigis-engine-room", { 1, 21, 38, -1 } },
+        { "mp1-bowsers-magma-mountain", { 19, 38, 52, -1 } },
+        { "mp1-marios-rainbow-castle", { 30, 41, 47, -1 } },
+        { "mp1-eternal-star", { 18, 30, 56, -1 } },
+    };
+
+    const int16_t* battles_of(const char* board) {
+        static const int16_t none[4] = { -1, -1, -1, -1 };
+        for (const auto& battles : mp1_battles) {
+            if (std::strcmp(battles.name, board) == 0) return battles.spaces;
+        }
+        return none;
+    }
+
     bool mapped = false;
     std::array<uint32_t, 2> mp1_signs{}; // Waluigi's and Daisy's MP1 pot signs in MP1's file system (combined_mp1_board_signs)
     std::array<uint32_t, 2> mp2_costumes{}; // Waluigi's and Daisy's first in MP2's (combined_mp2_board_costumes)
@@ -1982,6 +2007,13 @@ int combined_boards_mp1_board(uint8_t* rdram) {
     return -1;
 }
 
+// That board's battle spaces, four with -1 for none: none unless the party asked for them (boardData.bytes[8],
+// mp3-patches/boards.c's MP1_OPTIONS and MP1_BATTLE_SPACES), for the scenes MP1 draws the board in.
+const int16_t* combined_boards_mp1_battles(uint8_t* rdram) {
+    const bool asked = combined_boards_mp1_board(rdram) >= 0 && (MEM_B(0, (gpr)(int32_t)0x800CD09E) & 0x80) != 0;
+    return battles_of(asked ? boards[party_board(rdram) - 1].name : "");
+}
+
 // The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
 // 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
 int combined_boards_mp2_board(uint8_t* rdram) {
@@ -2372,13 +2404,14 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c), kept for the next party:
-// on an MP1 board MP1's six blocks on and the item shops, which MP1 hadn't, off (0x40) until they are changed; on MP2's
-// and MP3's, whose games haven't the blocks and whose boards have shops of their own, the blocks alone, all off.
+// on an MP1 board MP1's six blocks on and the item shops and battle spaces, which MP1 hadn't, off (0x40, 0x80) until
+// they are changed; on MP2's and MP3's, whose games haven't the blocks and whose boards have shops and battle spaces of
+// their own, the blocks alone, all off.
 static int mp1_chosen = 0x3F;
 static int other_chosen = 0;
 constexpr int MP1_BLOCK_BITS = 0x3F;
-constexpr int MP1_SHOP_BIT = 0x40;
-constexpr int MP1_SHOP_ROW = 0x80; // with them for the rows: the board has the item shops' row
+constexpr int MP1_BOARD_BITS = 0xFF; // an MP1 board's: the item shops and battle spaces too
+constexpr int MP1_ALL_ROWS = 0x100; // with them for the rows: the board has all of theirs, an MP1 board
 
 static mp_rewind::Keep keep(chosen, mp1_chosen, other_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
 
@@ -2392,11 +2425,11 @@ static int& options_of(int id) {
 }
 
 static int option_bits(int id) {
-    return mp1_board(id) ? MP1_BLOCK_BITS | MP1_SHOP_BIT : MP1_BLOCK_BITS;
+    return mp1_board(id) ? MP1_BOARD_BITS : MP1_BLOCK_BITS;
 }
 
 // combined_mp1_options(set): the MP1 party options party setup shows for the board picked, set to set first where set
-// is 0 or more, with MP1_SHOP_ROW where it has that row; -1, and nothing set, without MP1's ROM, whose blocks they are.
+// is 0 or more, with MP1_ALL_ROWS on an MP1 board; -1, and nothing set, without MP1's ROM, whose blocks they are.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
@@ -2411,18 +2444,18 @@ extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
         fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup, on %s board\n", options,
             &options == &mp1_chosen ? "an MP1" : "an MP2 or MP3");
     }
-    ctx->r2 = (gpr)(options | ((bits & MP1_SHOP_BIT) ? MP1_SHOP_ROW : 0));
+    ctx->r2 = (gpr)(options | (bits == MP1_BOARD_BITS ? MP1_ALL_ROWS : 0));
 }
 
 // The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
 // Block (0x01), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, and on an
-// MP1 board the item shops (0x40, mp1_shops), as party setup's rows have them (options_of). A test's
-// (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus and shop, each with a - before it to turn it
-// off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block found at every landing, with
-// that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or
+// MP1 board the item shops (0x40, mp1_shops) and battle spaces (0x80, mp1_battles), as party setup's rows have them
+// (options_of). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus, minus, shop and battle, each
+// with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
+// found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and COMBINED_MP1_BLOCK (plus, minus, speed, slow or
 // warp) makes every roll that block, where the options have it (its number, 1 to 5, at 0x800).
 static int mp1_options(int id) {
-    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop" };
+    static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus", "shop", "battle" };
     if (guests[G_MP1].rom.empty()) return 0;
     int options = options_of(id);
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
@@ -2434,7 +2467,7 @@ static int mp1_options(int id) {
             std::string name = list.substr(at, end - at);
             const bool off = !name.empty() && name[0] == '-';
             if (off) name.erase(0, 1);
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < 8; i++) {
                 if (name == names[i]) options = off ? options & ~(1 << i) : options | (1 << i);
             }
             at = end + 1;
@@ -2541,6 +2574,9 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         }
         h(0x670, (int16_t)n);
     }
+    const bool mp2_pictures = !guests[G_MP2].rom.empty(); // a battle space's picture is MP2's
+    for (int i = 0; i < 4; i++) h(0x690 + i * 2, battles_of(mp2_pictures ? b.name : "")[i]);
+    MEM_W(0x698, out) = mp2_pictures ? guests[G_MP2].base + guests[G_MP2].mainfs : 0;
     h(0x46, (int16_t)events.size());
     int counts[9]{};
     for (size_t i = 0; i < events.size(); i++) {

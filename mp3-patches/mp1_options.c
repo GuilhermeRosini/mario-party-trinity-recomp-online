@@ -16,24 +16,25 @@ extern s16 D_8011A948_msetup; // the pad setting up the party
 void HuPrcVSleep(void);
 void func_8010B82C_msetup(s32 message);
 
-// The native (src/boards.cpp): the options the rows show, set to set first where set is 0 or more, with SHOP_ROW on a
-// board that has the item shops' row; -1 without MP1.
+// The native (src/boards.cpp): the options the rows show, set to set first where set is 0 or more, with ALL_ROWS on an
+// MP1 board, which has the item shops' and battle spaces' rows too; -1 without MP1.
 s32 combined_mp1_options(s32 set);
 __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
 
 #define MODE_BONUS 7
-#define ROWS 7 // MP1_OPTIONS's bits, in their order
-#define SHOP_ROW 0x80
+#define ROWS 8 // MP1_OPTIONS's bits, in their order
+#define BLOCK_ROWS 6 // the first of them, a row on any board
+#define ALL_ROWS 0x100
 #define ROWS_X 0x24
-#define ROWS_Y(n) (0x06 + (ROWS - (n)) * 6)
+#define ROWS_Y(n) (0x02 + (ROWS - (n)) * 5)
 #define ROWS_W 0x74
 #define ROWS_H(n) (((n) + 2) * 14)
 
-// Each option's row: MP1's blocks by MP1's names, then, on an MP1 board only, MP3's item shops, which none had (off at
-// first): MP2's and MP3's boards have shops of their own.
+// Each option's row: MP1's blocks by MP1's names, then, on an MP1 board only, MP3's item shops and MP2's
+// battle spaces, which none had (off at first): MP2's and MP3's boards have those of their own.
 static const char* const row_names[ROWS] = { "Event Block", "Speed Block", "Slow Block",
                                              "Warp Block",  "Plus Block",  "Minus Block",
-                                             "Item Shop" };
+                                             "Item Shop",   "Battle Spaces" };
 // Tumble's: MP3's text (0x05 0x0F to 0x16 0x19 its colour, 0x5C an apostrophe, 0x85 a full stop).
 static const char ask_text[] __attribute__((aligned(8))) =
     "\x0B" "Choose this board\\s\n\x05\x0F" "Mario Party\x16\x19 options\x85";
@@ -68,7 +69,7 @@ static void rows_write(s32 options, s32 rows) {
 // The rows' step: 0 on OK, -1 on B. Nothing (0) without MP1.
 static s32 mp1_rows(void) {
     s32 options = combined_mp1_options(-1);
-    s32 rows = (options & SHOP_ROW) ? ROWS : ROWS - 1;
+    s32 rows = (options & ALL_ROWS) ? ROWS : BLOCK_ROWS;
     s32 row = 0;
     s16 window;
 

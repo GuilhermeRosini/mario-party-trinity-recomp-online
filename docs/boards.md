@@ -201,7 +201,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (`MBTelopMgTypeCreate`: 56 over the camera's point), the item space's Toad or Baby Bowser, his light and the item's
   ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
   `MBBattleKuriboStart`: 30 over the player), whose calls the battle space's routine
-  (`func_800FB624`) is patched to make too, in place of its own copies. Those two bob at a height of their own, which MP3 has at 0, as its
+  (`func_800FB624`) is patched to make too, in place of its own copies. The Magic Lamp and the Lucky Lamp
+  (`MB1Ev_ItemMajinLamp`, `MB1Ev_ItemStarYoke`: down from 100 to 30 over the player, their smoke, and the Lucky Lamp's
+  star, which flies at the camera and takes the Star away) are sized there too. The Toad, the Goomba and the lamps bob at a height of their own, which MP3 has at 0, as its
   spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece of MP3's on a guest board
   with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
   boards: it takes every step in the walk speed option's 5, 10 or 15 frames, its spaces being about evenly apart, where

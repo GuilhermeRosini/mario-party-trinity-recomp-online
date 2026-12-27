@@ -13,7 +13,9 @@
 #include "overlays/ovl_80_shared_board/101840.h"
 #include "overlays/ovl_80_shared_board/105D50.h"
 #include "overlays/ovl_80_shared_board/10C230.h"
+#include "overlays/ovl_80_shared_board/113520.h"
 #include "overlays/ovl_80_shared_board/EAB00.h"
+#include "overlays/ovl_80_shared_board/EC3B0.h"
 #include "overlays/ovl_80_shared_board/F5070.h"
 #include "overlays/ovl_80_shared_board/FA250.h"
 
@@ -1721,4 +1723,270 @@ RECOMP_PATCH s32 func_800FB624_shared_board_0010F244(GW_PLAYER* arg0) {
     } else {
         return 1;
     }
+}
+
+// The Magic Lamp (MB1Ev_ItemMajinLamp) and the Lucky Lamp (MB1Ev_ItemStarYoke). Each comes down from 100 to 30 over
+// the player, bobs there by 2 and smokes, heights MP3 has over 0, as its spaces are: on an MP1 board the lamp came down
+// into the player's body (issue 577). The Lucky Lamp's star then rises at the camera, comes down by the Star's place and
+// takes the Star there up with it, at speeds and distances of the same kind.
+
+extern s16 mb1ev_StarMasu[];
+extern s16 mb1ev_StarGuideMasu[];
+extern Object* D_8011FA78_ChillyWaters[];  // the Star of each place
+extern Process* D_8011FA98_ChillyWaters[8]; // their bobbing
+extern s16 D_800CDBC8_main;                 // the board's song
+void func_8010FE54_ChillyWaters(void);      // the item used: its icon gone from the player's panel
+omObjData* func_8010F088_ChillyWaters(Vec* pos, f32 grow, f32 fade, s16 kill, Vec* velocity, s32 kind);
+
+static f32 lamp_floor;
+
+static void lamp_height_set(Object* lamp, f32 height) {
+    lamp->coords.y = lamp_floor + height * combined_board_scale();
+}
+
+static Object* lamp_create(s32 model, GW_PLAYER* player) {
+    Object* lamp = MBModelCreate(model, NULL);
+
+    Hu3DModelScaleSet(lamp->omObj1->model[0], 0.0f, 0.0f, 0.0f);
+    HuVecCopy3F(&lamp->coords, &player->player_obj->coords);
+    lamp_floor = popup_floor(player);
+    return lamp;
+}
+
+static void lamp_come_down(Object* lamp) {
+    f32 height = 100.0f;
+
+    while (height > 30.0f) {
+        height -= 1.0f;
+        lamp_height_set(lamp, height);
+        HuPrcVSleep();
+    }
+}
+
+// A frame of the rubbed lamp: its bob, and every other frame a puff from its spout.
+static void lamp_rubbed(Object* lamp, s32 angle, s32 frame, s32 kind) {
+    static const s8 ways[8][3] = {
+        { 1, 1, 1 }, { 1, 2, 1 }, { 0, 2, 1 }, { -1, 1, 1 }, { -1, -1, 1 }, { 0, -1, 1 }, { -1, 2, 1 }, { 1, -1, 1 },
+    };
+    f32 k = combined_board_scale();
+    const s8* way = ways[(frame / 2) & 7];
+    Vec pos;
+    Vec velocity;
+
+    lamp_height_set(lamp, 2.0f * sindf(angle) + 30.0f);
+    if (frame & 1) {
+        HuVecCopyXYZ(&pos, lamp->coords.x - 15.0f * k, lamp->coords.y + 15.0f * k, lamp->coords.z);
+        HuVecCopyXYZ(&velocity, way[0] * k, way[1] * k, way[2] * k);
+        func_8010F088_ChillyWaters(&pos, 0.1f, 2.0f, 1, &velocity, kind); // its size is a board model's, scaled by MP3
+    }
+}
+
+RECOMP_PATCH void MB1Ev_ItemMajinLamp(void) {
+    GW_SYSTEM* system = &GwSystem;
+    GW_PLAYER* player = MBPlayerGet(CUR_PLAYER);
+    UnkVibrateProcess* vib;
+    Object* lamp;
+    s8 link;
+    s8 idx;
+    s32 angle;
+    s32 i;
+
+    func_8010FE54_ChillyWaters();
+    lamp = lamp_create(0x24, player);
+    lamp_come_down(lamp);
+
+    HuAudFXPlay(0x127);
+    func_8004A7C4_main(0xB4);
+    vib = MBPlayerVibrateObjCreate(CUR_PLAYER, 4, 5);
+    for (angle = 0xB4, i = 0; angle < 0x438; angle += 0x14, i++) {
+        lamp_rubbed(lamp, angle, i, 0);
+        HuPrcVSleep();
+    }
+
+    MBPlayerVibrateObjKill(vib);
+    WipeColorSet(0xFF, 0xFF, 0xFF);
+    func_800EB24C_shared_board(mb1ev_StarMasu[system->star_spawn_indices[system->current_star_spawn]], &link, &idx);
+    player->clink = link;
+    player->cidx = idx;
+    player->nlink = link;
+    player->nidx = idx + 1;
+    player->blink = link;
+    player->bidx = idx - 1;
+    player->rev &= ~FLAG_REV;
+
+    func_800FC9E0_shared_board();
+    HuAudFXPlay(0x128);
+    func_8004A0E0_main();
+    while (1) {
+        lamp_rubbed(lamp, angle, i, 0);
+        i++;
+        HuPrcVSleep();
+        angle += 0x14;
+        if (angle == 0x500) {
+            func_80003A70_main(0);
+        }
+    }
+}
+
+RECOMP_PATCH void MB1Ev_ItemStarYoke(void) {
+    GW_SYSTEM* system = &GwSystem;
+    GW_PLAYER* player = MBPlayerGet(CUR_PLAYER);
+    f32 k = combined_board_scale();
+    s32 place = system->star_spawn_indices[system->current_star_spawn];
+    UnkVibrateProcess* vib;
+    Process* shake;
+    Object* star;
+    Object* lamp;
+    Object* taken;
+    SpaceData* guideSpace;
+    SpaceData* starSpace;
+    Vec dir;
+    Vec starPos;
+    f32 scale;
+    f32 spin;
+    s32 alpha;
+    s32 angle;
+    s32 wiped;
+    s32 left;
+    s32 i;
+
+    star = MBModelCreate(0x3C, NULL);
+    MBMotionSet(star, -1, 1);
+    Hu3DModelScaleSet(star->omObj1->model[0], 0.0f, 0.0f, 0.0f);
+    HuVecCopy3F(&star->coords, &player->player_obj->coords);
+    star->velocity.x = 30.0f * k;
+    star->flags |= 1;
+    HuVecCopyXYZ(&star->scale, 0.0f, 0.0f, 0.0f);
+    MBModelDispOff(star);
+
+    func_8010FE54_ChillyWaters();
+    GwPlayer[system->current_player_index].itemNo[MBItemFind(CUR_PLAYER, ITEM_LUCKY_LAMP)] = ITEM_NONE;
+    MBItemRemoveEmpty(system->current_player_index);
+
+    lamp = lamp_create(0x3D, player);
+    func_8001FA68_main(lamp->omObj1->model[0]);
+    func_8001F9E4_main(lamp->omObj1->model[0], 0xFF);
+    lamp_come_down(lamp);
+
+    HuAudFXPlay(0x127);
+    func_800039A4_main(D_800CDBC8_main, 0xB4);
+    vib = MBPlayerVibrateObjCreate(CUR_PLAYER, 3, 5);
+    for (angle = 0xB4, i = 0; angle < 0x438; angle += 0x14, i++) {
+        lamp_rubbed(lamp, angle, i, 1);
+        HuPrcVSleep();
+    }
+
+    // The lamp fades and its star grows in its place.
+    for (alpha = 0xFF, scale = 0.0f;; i++) {
+        lamp_rubbed(lamp, angle, i, 1);
+        if (alpha <= 0) {
+            MBModelDispOff(lamp);
+            func_800D9A40_shared_board(star);
+            scale += 0.1f;
+            HuVecCopyXYZ(&star->scale, scale, scale, scale);
+            if (scale > 1.0f) {
+                HuAudSeqPlay(0x3D);
+                break;
+            }
+        } else {
+            func_8001F9E4_main(lamp->omObj1->model[0], alpha);
+            alpha -= 0xC;
+        }
+        HuPrcVSleep();
+    }
+    HuVecCopyXYZ(&star->scale, 1.0f, 1.0f, 1.0f);
+    shake = func_800EDB98_shared_board(star, 3.0f, 2.0f * k);
+    MBPlayerVibrateObjKill(vib);
+    HuPrcSleep(30);
+    MBDlgWinExec(0x3C, 0x3A2F);
+    omDelPrcObj(shake);
+
+    // At the camera, past it, into white.
+    star->coords.y -= star->velocity.x;
+    HuVecSubtract(&dir, &gCameraList->pos, &star->coords);
+    MBVecNormalize(&dir);
+    star->coords.y += star->velocity.x;
+    for (wiped = 0; star->velocity.x < 1800.0f * k;) {
+        star->coords.x += dir.x * 40.2f * k;
+        star->velocity.x += dir.y * 40.0f * k;
+        star->coords.z += dir.z * 40.2f * k;
+        if (star->velocity.x > 300.0f * k && !wiped) {
+            wiped = 1;
+            WipeColorSet(0xFF, 0xFF, 0xFF);
+            WipeCreateOut(0xB, 0x32);
+            HuAudFXPlay(0x128);
+        }
+        HuPrcVSleep();
+    }
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+
+    // Down by the Star's place.
+    starSpace = MBMasuGet(mb1ev_StarMasu[place]);
+    guideSpace = MBMasuGet(mb1ev_StarGuideMasu[place]);
+    HuVecCopy3F(&starPos, &starSpace->coords);
+    MBCameraPos3DSet(&starPos);
+    MBCameraFocusModeSet(4);
+    MBCameraFocusVecSet(&starPos);
+    star->flags &= ~1;
+    HuVecCopy3F(&star->coords, &starSpace->coords);
+    HuVecSubtract(&dir, &guideSpace->coords, &starSpace->coords);
+    MBVecNormalize(&dir);
+    star->coords.x -= dir.x * 20.0f * k;
+    star->coords.z -= dir.z * 20.0f * k;
+    HuAudFXPlay(0x129);
+    WipeCreateIn(0xB, 0x32);
+    for (star->velocity.x = 100.0f * k; star->velocity.x > 30.0f * k; star->velocity.x -= 3.0f * k) {
+        HuPrcVSleep();
+    }
+    while (WipeStatGet() != 0) {
+        HuPrcVSleep();
+    }
+
+    HuPrcChildLink(HuPrcCurrentGet(), func_800ED128_shared_board(&star->rot, &dir, &star->rot, 0x10));
+    HuPrcChildWait();
+    shake = func_800EDB98_shared_board(star, 3.0f, 2.0f * k);
+    MBDlgWinExec(0x3C, 0x3A30);
+    HuAudFXPlay(0x12C);
+    MBMotionSet(star, -1, 0);
+    HuPrcSleep(20);
+
+    // The Star there comes away with it.
+    for (i = 0; i < 8; i++) {
+        if (D_8011FA98_ChillyWaters[i] != NULL) {
+            omDelPrcObj(D_8011FA98_ChillyWaters[i]);
+            D_8011FA98_ChillyWaters[i] = NULL;
+        }
+    }
+    taken = D_8011FA78_ChillyWaters[place];
+    HuAudSeqFadeOut(0x5A);
+    for (spin = 0.0f, left = 0; taken->velocity.x < 400.0f * k;) {
+        taken->velocity.x += 3.0f * k;
+        taken->coords.x += dir.x * 3.0f * k;
+        taken->coords.z += dir.z * 3.0f * k;
+        taken->rot.x = -sindf(spin);
+        taken->rot.z = cosdf(spin);
+        spin += 45.0f;
+        if (spin > 360.0f) {
+            spin -= 360.0f;
+        }
+        if (taken->velocity.x > 50.0f * k && !left) {
+            left = 1;
+            if (func_800DEB2C_shared_board(system->current_player_index) == 3) {
+                GWBoardFlagSet(0x17);
+            } else {
+                GWBoardFlagClear(0x17);
+            }
+            WipeColorSet(0, 0, 0);
+            omDelPrcObj(shake);
+            func_800EDA58_shared_board();
+            func_800FC8A4_shared_board();
+            func_800FF7F0_shared_board(2);
+            func_800FCA14_shared_board();
+            func_8004A0E0_main();
+        }
+        HuPrcVSleep();
+    }
+    HuPrcSleep(-1);
 }

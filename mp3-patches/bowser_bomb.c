@@ -1283,6 +1283,8 @@ RECOMP_PATCH s32 MBComItemDecide(void) {
 event_list_entry* board_space_events(s16 space, s16 activation);
 // boards.c's: MP1's Event Block, found where a player lands on its space (after the space's own events, as MP1's).
 void mp1_event_block_land(s16 space);
+// boards.c's: a player's turn begins, for MP1's blocks where the party has them.
+void mp1_turn_start(void);
 // boards.c's: what MP1's block a roll was does, after the roll and before the walk.
 void mp1_block_after(void);
 // boards.c's: a guest board's own at the round's start, before the board's own events then.
@@ -1310,6 +1312,7 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     }
     if (arg0 == -5 && arg1 == 7) {
         guest_turn_start();
+        mp1_turn_start();
     }
 
     switch (arg0) {

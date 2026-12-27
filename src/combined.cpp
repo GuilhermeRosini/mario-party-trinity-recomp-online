@@ -10141,8 +10141,8 @@ extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
 // for FLY_GUY_WARIO, the targets | the Star's place << 1 | the steps left << 5 | each player on path 3 << 8 | 1 << 12
 // for its second menu).
 // 0 if
-// it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
-// Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
+// it was not played (no MP1, or not on an MP1 board, but for the Event Block's three), else 0x100,
+// with 0x200 where the Bowser space went on to Chance Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
 // lottery as it left it, as it came in), 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
 // after it), the Whomp was paid (its WHOMP_PLACES turned), the door switch was (DOOR_PAID) or a Thwomp (THWOMP_PAID,
@@ -10158,7 +10158,12 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 #if COMBINED_WITH_MP1
     const int32_t overlay = (int32_t)ctx->r4;
-    const int board = combined_boards_mp1_board(rdram);
+    int board = combined_boards_mp1_board(rdram);
+    // The Event Block's three, which are no board's own, are played from MP2's and MP3's boards too, where the party has
+    // the block: as on MP1's first board, DK's Jungle Adventure.
+    if (board < 0 && (overlay == mp1::KOOPA || overlay == mp1::BOO || overlay == mp1::BOWSER)) {
+        board = 0;
+    }
     const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
         overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :

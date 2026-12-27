@@ -1,0 +1,1 @@
+- **The item shop sells what its menu says.** On boards with no gate for a Skeleton Key, such as all of Mario Party 1's with Item Shop on, the key was still on the menu but not in the shop, so each line below it bought the item under it, at that item's price. The menu now leaves the key out, and the shop's Item Bag no longer gives one there. Thanks to clintosfan for the report.

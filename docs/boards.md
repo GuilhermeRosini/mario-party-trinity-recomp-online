@@ -657,7 +657,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   part is fitted by a size of its own (Waluigi's longer arms and legs), the hat moved onto their head in place of
   their cap or crown (on Space Land, where MP2's have only their own, they keep theirs), and the colours turned:
   Luigi's green to violet, his blue overalls to near black, his L to a Γ (its picture flipped along whichever of its
-  sides runs up the hat), Peach's pinks to yellow and orange. Neither game draws a face from its back, so what the
+  sides runs up the hat), Peach's pinks to yellow and orange. The
+  wizard's robe and hat are violet on Wario, so Waluigi's robe is near black, his hat a deeper violet than Wario's (its
+  texture is the hat's own, `WIZARD_HAT`) and his shoes violet (#549). Neither game draws a face from its back, so what the
   other character's shape leaves open shows the sky: Waluigi's head, open where his cap was, is closed with a forehead
   and hair from that edge up (`close_head`), a hat's faces are there a second time turned inwards (`line`), and his
   body is wider at the shoulders, to meet his arms. The
@@ -778,9 +780,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   turns the text window to a page of practice's own, as MP2's and MP3's does, and back; its process (`func_800F7C58`)
   is in C for it. START there calls the minigame with the rules themselves under it in the overlays' history, as MP1's
   boards have their results there: every MP1 minigame leaves by `omOvlReturnEx(1)`, so each comes back on its own. The
-  players, `GwCommon` and `GwSystem` are kept as the practice starts and put back in the rules' set-up
-  (`func_80060088`, before it reads which minigame it is for), so its coins and records are gone, and the trip from
-  MP3, still under way, sees only the real game. R in a practice is read from the pads as they were read (0x800ECE08),
+  players, `GwCommon` and `GwSystem` are kept in the rules' set-up (`func_80060088`, before it reads which minigame it
+  is for) and put back there after a practice, so its coins and records are gone, and the trip from MP3, still under
+  way, sees only the real game. They are kept from before the rules set the players up, not as the practice starts:
+  Deep Sea Divers' (overlay 0x30) turn the teams, 0 and 1, into places, 0 to 3 (0x800FA0E4), and done twice left one
+  player with place 4, out of the minigame, and player 1 in it twice (#542). R in a practice is read from the pads as they were read (0x800ECE08),
   as many minigames clear the buttons of a player who waits, by the object of the messages over a minigame, which each
   of them has. The "PRACTICE R" button, the page's "QUIT R" and its title are MP2's pictures (`FROM_MP2` over their
   numbers, `combined_panel_file`), "QUIT R" over a minigame MP3's.

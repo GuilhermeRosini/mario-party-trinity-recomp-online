@@ -234,7 +234,7 @@ mkdir -p $host/bin
 if [ -n "${CCACHE_DIR:-}" ]; then
     export DXC_CACHE="${CCACHE_DIR%/}-dxc"
     mkdir -p "$DXC_CACHE"
-    find "$DXC_CACHE" -type f -mtime +30 -delete
+    find "$DXC_CACHE" -ignore_readdir_race -type f -mtime +30 -delete
 fi
 export CCACHE_DIR="${CCACHE_DIR%/}-windows" CCACHE_MAXSIZE=30G MIPS_CC=clang MIPS_LD=ld.lld
 export CCACHE_BASEDIR="${CCACHE_BASEDIR:-$root}" CCACHE_NOHASHDIR=1

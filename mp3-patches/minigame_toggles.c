@@ -287,6 +287,63 @@ static void sprite_show(s16 group, s16 member, s32 shown) {
     }
 }
 
+// A text drawn smaller than its size. Message Box Text at Hide During Animation (MP3's patches/window_text.c) hides a
+// window's text while the window is under its full height, as one that opens or closes is, and a text that stays small
+// would never show. So a small text's window is noted here, its scale is set past the function the option watches, and
+// its text is shown as the game shows it without the option.
+#define WINDOW_SPRITES 22
+#define WINDOW_TEXT 1 // the sprite the text is
+extern s32 D_800A1EA0_main; // sprman.c's: set when a sprite is shown or hidden
+static u16 small_windows; // a bit each
+
+static s32 text_is_small(s16 group) {
+    s32 i;
+
+    for (i = 0; small_windows >> i != 0; i++) {
+        if ((small_windows >> i & 1) && D_800CC69C_main[i].unk_6C == group) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+void mp3_HuSprAttrReset(s16 group, s16 member, s32 attr); // MP3's patch, which this one stands before
+
+RECOMP_PATCH void HuSprAttrReset(s16 group, s16 member, s32 attr) {
+    if (small_windows != 0 && member == WINDOW_TEXT && text_is_small(group)) {
+        HuSprite* sprite = HuSprGrpData[group]->members[member];
+
+        if (sprite->unk_5C & attr & 0xC000) {
+            D_800A1EA0_main = 1;
+        }
+        sprite->unk_5C &= ~attr;
+        sprite->unk_24 = sprite->unk_5C;
+        return;
+    }
+    mp3_HuSprAttrReset(group, member, attr);
+}
+
+static void text_scale(s16 window, f32 scale) {
+    TextWindow* win = &D_800CC69C_main[window];
+    s32 i;
+
+    if (scale < 1.0f) {
+        small_windows |= 1 << window;
+    }
+    *(f32*)((u8*)win + 0xEC) = scale;
+    *(f32*)((u8*)win + 0xF0) = scale;
+    for (i = 0; i < WINDOW_SPRITES; i++) {
+        HuSprScaleSet(win->unk_6C, i, scale, scale);
+    }
+}
+
+static void text_close(s16 window) {
+    if (window != -1) {
+        small_windows &= ~(1 << window);
+        func_8005F364_main(window);
+    }
+}
+
 // Text alone, no window behind it, its middle at (x, y).
 // In the caption's own colours: a plain window has no outline and other colours, so its palette and the outline's place
 // in it (byte 0x33) are the caption's here.
@@ -295,7 +352,7 @@ static s16 text_make(s32 x, s32 y, s32 w, s32 h, f32 scale, s32 priority) {
 
     if (window != -1) {
         func_8005BEE0_main(window, 0);
-        func_8005BB18_main(window, scale, scale);
+        text_scale(window, scale);
         func_8005BE30_main(window, priority);
         bcopy(&D_800CC69C_main[D_8011A890_msetup], &D_800CC69C_main[window], 0x20);
         ((u8*)&D_800CC69C_main[window])[0x33] = 7;
@@ -380,9 +437,7 @@ static void buttons_focus(s32 focus) {
     }
     for (i = 0; i < 2; i++) {
         if (button_texts[i] != -1) {
-            f32 scale = focus == 0 ? 0.9f : 0.8f;
-
-            func_8005BB18_main(button_texts[i], scale, scale);
+            text_scale(button_texts[i], focus == 0 ? 0.9f : 0.8f);
         }
     }
 }
@@ -401,10 +456,8 @@ static void buttons_hide(void) {
         }
     }
     for (i = 0; i < 2; i++) {
-        if (button_texts[i] != -1) {
-            func_8005F364_main(button_texts[i]);
-            button_texts[i] = -1;
-        }
+        text_close(button_texts[i]);
+        button_texts[i] = -1;
     }
     button_count = 0;
 }
@@ -1026,16 +1079,10 @@ static void menu_run(void) {
         choices_keep();
         HuAudFXPlay(SOUND_CLOSE);
         menu_marks_hide();
-        if (menu_title != -1) {
-            func_8005F364_main(menu_title);
-        }
-        if (menu_normal != -1) {
-            func_8005F364_main(menu_normal);
-        }
+        text_close(menu_title);
+        text_close(menu_normal);
         for (i = 0; i < ROWS; i++) {
-            if (menu_names[i] != -1) {
-                func_8005F364_main(menu_names[i]);
-            }
+            text_close(menu_names[i]);
         }
         box_move(BOX_FRAMES, 0);
         HuSprGrpKill(menu_group);

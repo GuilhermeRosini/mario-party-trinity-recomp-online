@@ -4992,6 +4992,156 @@ namespace {
         }
     }
 
+    // Shell Shocked's hits left, as shells in the corner of each player's view (MP2's, dir 0x32 file 0x14): a picture of 28
+    // frames, 40x32 each at 8 bits a pixel in one palette, four of each character (1 to 4 shells, Mario's to DK's by
+    // the player's character) and of Bowser's. Waluigi's and Daisy's are Mario's with his red turned to the colours of
+    // their shells in the 3D view (guest_files). The palette has no room for more (254 colours), so they go where the
+    // slot's own frames alone have theirs, and no other's change. As chance_icons: the file goes after MP2's ROM
+    // uncompressed, and its bytes and the dir's entry are a stand-in's while one plays.
+    namespace shell_icons {
+        constexpr uint32_t DIR = 0x32, FILE = 0x14;
+        constexpr int EACH = 4, KINDS = mp2::CHARACTERS + 1, W = 40, H = 32, PIXELS = EACH * W * H;
+        // The shells' own (WALUIGI_SHELL_HUES, DAISY_SHELL_HUES), of a wider span: the picture's red has browns in it.
+        constexpr guest_files::Hue HUES[2] = { { 0, -20, 32, 262, 1.0f, 0.95f }, { 0, -20, 32, 35, 1.15f, 1.3f } };
+        struct Dress {
+            std::vector<uint8_t> pixels;                      // the slot's four frames, one after the other
+            std::vector<std::pair<uint8_t, uint16_t>> colours; // the palette's entries it changes
+        };
+        uint32_t entry = 0;                 // the copy, its offset from the dir's start; 0 none
+        size_t palette_at = 0;              // its palette in the ROM
+        size_t frame_at[KINDS * EACH]{};    // each frame's pixels in the ROM
+        Dress dresses[2][mp2::CHARACTERS];  // Waluigi's, Daisy's, in each slot
+
+        // The dresses of the file `f` (decoded), each frame's pixels' offset in `at`. False if it is not as expected.
+        bool make(const std::vector<uint8_t>& f, uint32_t (&at)[KINDS * EACH]) {
+            bool ok = f.size() >= 0x20 + 12 * KINDS * EACH && rom_u16(f, 0x10) == KINDS * EACH && rom_u16(f, 0x18) == 8;
+            const uint32_t palette = ok ? rom_u32(f, 0xC) : 0;
+            const int colours = ok ? f[0x1A] : 0;
+            ok = ok && palette + 2 * (size_t)colours <= f.size();
+            for (int i = 0; ok && i < KINDS * EACH; i++) {
+                at[i] = rom_u32(f, 0x20 + 12 * i);
+                ok = rom_u16(f, 0x24 + 12 * i) == W && rom_u16(f, 0x26 + 12 * i) == H
+                    && (size_t)at[i] + W * H <= palette;
+            }
+            if (!ok) {
+                return false;
+            }
+            int used[KINDS][256]{}; // how many pixels of each character's have each colour
+            for (int i = 0; i < KINDS * EACH; i++) {
+                for (int p = 0; p < W * H; p++) {
+                    used[i / EACH][f[at[i] + p]]++;
+                }
+            }
+            auto only = [&](int kind, int colour) { // whether that character's frames alone have it
+                for (int k = 0; k < KINDS; k++) {
+                    if ((used[k][colour] != 0) != (k == kind)) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            for (int g = 0; g < 2; g++) {
+                // Mario's colours that turn, and those his frames alone have (his slot may be the other guest's).
+                std::vector<guest_files::Colour> turned;
+                int place[256];
+                std::fill(std::begin(place), std::end(place), -1);
+                for (int i = 0; i < colours; i++) {
+                    if (used[0][i] == 0) {
+                        continue;
+                    }
+                    const uint16_t c = rom_u16(f, palette + 2 * i);
+                    uint8_t rgb[3] = { (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
+                        (uint8_t)((c >> 1 & 31) * 255 / 31) };
+                    const uint8_t was[3] = { rgb[0], rgb[1], rgb[2] };
+                    if ((c & 1) != 0) {
+                        guest_files::turn(rgb, HUES[g]);
+                    }
+                    if (memcmp(rgb, was, 3) != 0 || only(0, i)) {
+                        place[i] = (int)turned.size();
+                        turned.push_back({ rgb[0], rgb[1], rgb[2], (c & 1) * 255, used[0][i] });
+                    }
+                }
+                for (int slot = 0; slot < mp2::CHARACTERS; slot++) {
+                    std::vector<uint8_t> room;
+                    for (int i = 0; i < colours; i++) {
+                        if (only(slot, i)) {
+                            room.push_back((uint8_t)i);
+                        }
+                    }
+                    if (room.empty() || turned.empty()) {
+                        return false;
+                    }
+                    std::vector<guest_files::Colour> fit = turned;
+                    guest_files::merge(fit, room.size());
+                    Dress& d = dresses[g][slot];
+                    d = {};
+                    for (size_t i = 0; i < fit.size(); i++) {
+                        const guest_files::Colour& k = fit[i];
+                        d.colours.push_back({ room[i], (uint16_t)((k.r * 31 + 127) / 255 << 11
+                            | (k.g * 31 + 127) / 255 << 6 | (k.b * 31 + 127) / 255 << 1 | (k.a >= 128)) });
+                    }
+                    for (int i = 0; i < PIXELS; i++) {
+                        const uint8_t p = f[at[i / (W * H)] + i % (W * H)];
+                        d.pixels.push_back(place[p] < 0 ? p : room[guest_files::nearest(fit, turned[place[p]])]);
+                    }
+                }
+            }
+            return true;
+        }
+
+        // MP2's ROM as it is loaded: the copy after it.
+        void append(std::vector<uint8_t>& rom) {
+            entry = 0;
+            const size_t dir = guest_dirs::dir_range(rom, mp2::FS, DIR).first;
+            const std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
+            uint32_t at[KINDS * EACH]{};
+            if (dir == 0 || !make(f, at)) {
+                fprintf(stderr, "[combined] MP2: Shell Shocked's hits left are not as expected: a stand-in's show\n");
+                return;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            entry = (uint32_t)(rom.size() - dir);
+            palette_at = rom.size() + 8 + rom_u32(f, 0xC);
+            for (int i = 0; i < KINDS * EACH; i++) {
+                frame_at[i] = rom.size() + 8 + at[i];
+            }
+            std::vector<uint8_t> head(8);
+            put_u32(&head[0], (uint32_t)f.size());
+            rom.insert(rom.end(), head.begin(), head.end());
+            rom.insert(rom.end(), f.begin(), f.end());
+        }
+
+        // The slots stand-ins play, their frames and colours their guests' and the dir's entry the copy (by `write`).
+        template <typename Write> void dress(const int (&stand_in)[mp2::CHARACTERS], Write write) {
+            if (entry == 0) {
+                return;
+            }
+            bool any = false;
+            for (int c = 0; c < mp2::CHARACTERS; c++) {
+                const int g = stand_in[c] - 6;
+                if (g < 0 || g > 1) {
+                    continue;
+                }
+                const Dress& d = dresses[g][c];
+                for (int i = 0; i < PIXELS; i++) {
+                    write((uint32_t)(frame_at[EACH * c + i / (W * H)] + i % (W * H)), d.pixels[i]);
+                }
+                for (const auto& [i, colour] : d.colours) {
+                    write((uint32_t)(palette_at + 2 * i), (uint8_t)(colour >> 8));
+                    write((uint32_t)(palette_at + 2 * i + 1), (uint8_t)colour);
+                }
+                any = true;
+            }
+            if (any) {
+                const std::span<const uint8_t> rom(mp2_rom, mp2_rom_size);
+                const uint32_t dir = mp2::FS + guest_dirs::be32(rom, mp2::FS + 4 + 4 * DIR);
+                for (int i = 0; i < 4; i++) {
+                    write(dir + 4 + 4 * FILE + i, (uint8_t)(entry >> (24 - 8 * i)));
+                }
+            }
+        }
+    }
+
 #if COMBINED_WITH_MP1
     // MP1's ROM as the runtime has it, as mp2_rom.
     uint8_t* mp1_rom = nullptr;
@@ -6722,6 +6872,7 @@ namespace {
         guest_dirs::append_panels(rom);
         guest_files::append(rom);
         chance_icons::append(rom);
+        shell_icons::append(rom);
         party_costumes::append_mp2(rom);
         mp2_rom = rom.data();
         mp2_rom_size = rom.size();
@@ -8070,6 +8221,7 @@ namespace {
         if (theirs) {
             guest_files::dress(stand_in, write);
             chance_icons::dress(stand_in, write);
+            shell_icons::dress(stand_in, write);
         }
         if (theirs && minigame.kind == Kind::OneVsThree && minigame.id == BOWL_OVER) {
             bowl_over_heads(rdram, write);

@@ -184,7 +184,8 @@ typedef struct GuestBoard {
     /* 0x678 */ Vec addedShopAt[2];    // and where it stands, in the units of the board's file
     /* 0x690 */ s16 battleSpaces[4];   // an MP1 board's Mini-Game and Mushroom spaces that are battle spaces while the
                                        // party's Battle Spaces option is on (MP1_BATTLE_SPACES), -1 none
-    /* 0x698 */ u32 battlePicFs;       // MP2's file system, for the picture of them (MP1 has none), 0 without MP2
+    /* 0x698 */ u32 mp2Fs; // MP2's file system, whichever game's the board is, 0 without MP2: the players' costumes'
+                           // (COSTUME_DATA), and an MP1 board's battle spaces' picture's
 } GuestBoard; // size 0x69C
 
 #define GAME_MP2 1
@@ -386,8 +387,10 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
 }
 
 // ---- The guest's own models: its files by its data numbers, made as MP3's own are (MBModelCreate's table), for its
-// board's own pieces (Western Land's train, DK's Whomps). A data number with GUEST_DATA set is the guest's.
+// board's own pieces (Western Land's train, DK's Whomps). A data number with GUEST_DATA set is the guest's; with
+// COSTUME_DATA too, a player's costume's, in MP2's file system whichever game's the board is.
 #define GUEST_DATA 0x40000000
+#define COSTUME_DATA 0x20000000
 #define MP2_PORTRAITS 0xCE798 // MP2's speakers' portraits in its ROM, a data number each (as MP3's D_800A25D0_main)
 
 // ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
@@ -521,7 +524,8 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     u16 model;
 
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
-        return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
+        return Hu3DModelCreate(guest_file((arg0 & COSTUME_DATA) ? g->mp2Fs : g->fs, (arg0 >> 16) & 0x1FFF,
+                                          arg0 & 0xFFFF), arg1);
     }
     if (arg0 != MENU_BACKDROP) {
         s32 file = combined_story_file(arg0);
@@ -693,9 +697,9 @@ static Object* guest_model(s32 index) {
     return guest_model_as(index, 0);
 }
 
-// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, the players wear the
-// board's (combined_board_costume), as in MP2, which puts its players in them for the whole party; MP3 made them in
-// MP3's own models, so they wore their costumes in MP2's opening and lost them as play began. The costume models share
+// A player's piece on the board (MP3's shared board, 105D50.c): on a guest board with costumes, the players wear the
+// board's (combined_board_costume): on MP2's as in MP2, which puts its players in them for the whole party, and on six
+// of MP1's the one of MP2's five that fits it. MP3 made them in MP3's own models. The costume models share
 // the character's skeleton, so MP3's motions (arg1) play on them; made as MP3's piece is (its row of the board models'
 // table, D_80100850, for the shadow and scales). Waluigi's and Daisy's are made on their own MP3 models
 // (src/costumes.cpp). The Bowser Suit's pieces (arg2 1 and 2) are MP3's.
@@ -722,14 +726,11 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
 
     switch (arg2) {
         case 0:
-            costume = 0;
-            if (guest_board() != NULL && guest.game == GAME_MP2) {
-                costume = combined_board_costume(guest_read, chr);
-            }
+            costume = guest_board() != NULL ? combined_board_costume(guest_read, chr) : 0;
             if (costume != 0) {
                 row = &D_80100850_shared_board[D_80101754_shared_board[chr]];
-                player->player_obj = MBModelFileCreate(GUEST_DATA | costume, row->shadow, row->scale, row->shadowScale,
-                                                       arg1);
+                player->player_obj = MBModelFileCreate(GUEST_DATA | COSTUME_DATA | costume, row->shadow, row->scale,
+                                                       row->shadowScale, arg1);
                 player->player_obj->unk8 = D_80101754_shared_board[chr];
             } else {
                 player->player_obj = MBModelCreate(D_80101754_shared_board[chr], arg1);
@@ -977,7 +978,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     if (guest_pics_set != set || guest_pics_fs != g->fs) {
         guest_pics_free();
         for (i = 0; i < GUEST_PICS; i++) {
-            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->battlePicFs : 0;
+            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->mp2Fs : 0;
 
             if (guest_pic_files[game][set][i] != 0 && fs != 0) {
                 guest_pics[i] = guest_file(fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);

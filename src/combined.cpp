@@ -114,6 +114,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "chance_art.h"
 #include "costumes.h"
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
@@ -4469,23 +4470,21 @@ namespace {
     }
 
     // Chance Time's blocks (MP2's, dir 0x44 file 2): one picture of seven frames, 32x32 each at 8 bits a pixel in one
-    // palette, a flat icon of each character (Mario's to DK's, by the player's character) and Bowser's. MP3's blocks
-    // show its round faces, not icons of this kind, so Waluigi's is Luigi's turned violet and Daisy's Peach's turned
-    // orange, their colours added to the palette. The file goes after MP2's ROM uncompressed, and while a stand-in
-    // plays its frame there is its guest's and the dir's entry points at it; both are put back after (stand_in_rom).
+    // palette, a flat icon of each character (Mario's to DK's, by the player's character) and Bowser's. Waluigi's and
+    // Daisy's are drawn for them (chance_art.h), their colours added to the palette. The file goes after MP2's ROM
+    // uncompressed, and while a stand-in plays its frame there is its guest's and the dir's entry points at it; both
+    // are put back after (stand_in_rom).
     namespace chance_icons {
         constexpr uint32_t DIR = 0x44, FILE = 2;
-        constexpr int FRAMES = 7, SIZE = 32;
-        constexpr guest_files::Hue HUES[2] = { { 0, 90, 150, 278, 0.85f, 1.35f }, { 0, -40, 5, 28, 1.6f, 1.0f } };
-        constexpr int SOURCE[2] = { 1, 2 }; // Luigi's, Peach's
+        constexpr int FRAMES = 7, SIZE = chance_art::SIZE;
         uint32_t entry = 0;                 // the copy, its offset from the dir's start; 0 none
         size_t frame_at[FRAMES]{};          // each frame's pixels in the ROM
         std::vector<uint8_t> icon[2];       // Waluigi's, Daisy's pixels
 
-        // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with Waluigi's and Daisy's icons made in
-        // `icon` from the SOURCE frames turned by `hues`, their colours added to its palette, or once it is full (its
-        // count is a byte) the nearest of its colours; each frame's pixels' offset in `at`. False if it is not so.
-        bool make(std::vector<uint8_t>& f, const guest_files::Hue (&hues)[2], uint32_t (&at)[FRAMES],
+        // `f` (decoded: seven frames, 32x32 at 8 bits a pixel, in one palette) with the colours of Waluigi's and Daisy's
+        // icons (`art`) added to its palette, their pixels in `icon`; each frame's pixels' offset in `at`. False if it is
+        // not so, or its palette (its count is a byte) has no room for them.
+        bool make(std::vector<uint8_t>& f, const chance_art::Icon (&art)[2], uint32_t (&at)[FRAMES],
             std::vector<uint8_t> (&icon)[2]) {
             bool ok = f.size() >= 0x20 + 12 * FRAMES && rom_u16(f, 0x10) == FRAMES && rom_u16(f, 0x18) == 8;
             const uint32_t palette = ok ? rom_u32(f, 0xC) : 0;
@@ -4503,40 +4502,24 @@ namespace {
             for (int i = 0; i < colours; i++) {
                 all.push_back(rom_u16(f, palette + 2 * i));
             }
-            auto channels = [](uint16_t c) { return std::array<int, 3>{ c >> 11, c >> 6 & 31, c >> 1 & 31 }; };
             for (int g = 0; g < 2; g++) {
-                icon[g].assign(f.begin() + at[SOURCE[g]], f.begin() + at[SOURCE[g]] + SIZE * SIZE);
-                for (uint8_t& v : icon[g]) {
-                    const uint16_t c = v < colours ? all[v] : 0;
-                    if (!(c & 1)) {
-                        continue;
+                uint8_t place[chance_art::COLOURS]{}; // each of its colours' in the palette
+                for (int i = 0; i < chance_art::COLOURS && art[g].colours[i] != 0; i++) {
+                    auto c = std::find(all.begin(), all.end(), art[g].colours[i]);
+                    if (c == all.end()) {
+                        c = all.insert(all.end(), art[g].colours[i]);
                     }
-                    uint8_t rgb[3] = { (uint8_t)((c >> 11) * 255 / 31), (uint8_t)((c >> 6 & 31) * 255 / 31),
-                        (uint8_t)((c >> 1 & 31) * 255 / 31) };
-                    guest_files::turn(rgb, hues[g]);
-                    const uint16_t t = (uint16_t)((rgb[0] * 31 + 127) / 255 << 11 | (rgb[1] * 31 + 127) / 255 << 6
-                        | (rgb[2] * 31 + 127) / 255 << 1 | 1);
-                    if (t == c) {
-                        continue;
-                    }
-                    auto i = std::find(all.begin(), all.end(), t);
-                    if (i == all.end() && all.size() < 255) {
-                        i = all.insert(all.end(), t);
-                    }
-                    else if (i == all.end()) {
-                        const auto want = channels(t);
-                        int best = INT_MAX;
-                        for (auto j = all.begin(); j != all.end(); ++j) {
-                            const auto have = channels(*j);
-                            const int d = (*j & 1) == 0 ? INT_MAX : (have[0] - want[0]) * (have[0] - want[0])
-                                + (have[1] - want[1]) * (have[1] - want[1]) + (have[2] - want[2]) * (have[2] - want[2]);
-                            if (d < best) {
-                                best = d, i = j;
-                            }
-                        }
-                    }
-                    v = (uint8_t)(i - all.begin());
+                    place[i] = (uint8_t)(c - all.begin());
                 }
+                icon[g].clear();
+                for (const char* row : art[g].rows) {
+                    for (int x = 0; x < SIZE; x++) {
+                        icon[g].push_back(place[chance_art::INKS.find(row[x])]);
+                    }
+                }
+            }
+            if (all.size() > 255) {
+                return false;
             }
             for (size_t i = colours; i < all.size(); i++) {
                 f.push_back(all[i] >> 8);
@@ -4552,7 +4535,7 @@ namespace {
             const size_t dir = guest_dirs::dir_range(rom, mp2::FS, DIR).first;
             std::vector<uint8_t> f = mp2_file(rom, DIR, FILE);
             uint32_t at[FRAMES]{};
-            if (dir == 0 || !make(f, HUES, at, icon)) {
+            if (dir == 0 || !make(f, chance_art::MP2, at, icon)) {
                 fprintf(stderr, "[combined] MP2: Chance Time's block icons are not as expected: a stand-in's shows\n");
                 icon[0].clear();
                 icon[1].clear();
@@ -5542,13 +5525,11 @@ namespace {
         }
 
         // MP1's Chance Time's blocks (overlay 0x01, and Bowser's) show each player's character as a flat icon: dir 0x13
-        // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are made as
-        // MP2's are, Luigi's turned violet (his teal dither too) and Peach's a deep orange, which a pale one would not
-        // be on the orange block. MP1's ROM as it is loaded: dir 0x13 again after it with that file made so (none
-        // compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of dir 0x13
-        // the copy (dress); undress puts both back.
+        // file 4, seven frames in the layout of MP2's (chance_icons), Mario's to DK's and Bowser's. Theirs are MP1's
+        // own kind of drawing (chance_art.h). MP1's ROM as it is loaded: dir 0x13 again after it with that file made so
+        // (none compressed), and while a scene plays a stand-in's frame in it is its guest's and DataDirTbl's entry of
+        // dir 0x13 the copy (dress); undress puts both back.
         constexpr int ICON_DIR = 0x13, ICON_FILE = 4;
-        constexpr guest_files::Hue ICON_HUES[2] = { { 0, 70, 200, 278, 0.85f, 1.35f }, { 0, -40, 5, 25, 3.0f, 1.0f } };
         uint32_t icon_dir = 0;                       // the copy, from MP1's file system's start; 0 none
         size_t icon_at[chance_icons::FRAMES]{};      // each frame's pixels in the ROM
         std::vector<uint8_t> icons[2];               // Waluigi's, Daisy's pixels
@@ -5560,7 +5541,7 @@ namespace {
             const auto [start, end] = guest_dirs::dir_range(rom, MP1_FS, ICON_DIR);
             std::vector<uint8_t> f = decoded(guest_dirs::file_bytes(rom, MP1_FS, ICON_DIR, ICON_FILE));
             uint32_t at[FRAMES]{};
-            if (end == 0 || be32(rom, start) <= ICON_FILE || !chance_icons::make(f, ICON_HUES, at, icons)) {
+            if (end == 0 || be32(rom, start) <= ICON_FILE || !chance_icons::make(f, chance_art::MP1, at, icons)) {
                 fprintf(stderr, "[combined] MP1: Chance Time's block icons are not as expected: a stand-in's shows\n");
                 return;
             }

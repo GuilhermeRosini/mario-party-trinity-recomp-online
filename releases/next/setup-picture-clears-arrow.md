@@ -1,1 +1,0 @@
-- **The board picture no longer covers an arrow in the party setup.** On a Mario Party 1 board, the picture at the top right covered part of the right arrow while you chose the Mini-Game option and the bonuses. It now sits above the arrow.

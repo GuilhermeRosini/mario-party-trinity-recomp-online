@@ -1,1 +1,0 @@
-- **The Enable/Disable Mini-Games button keeps its text.** With Message Box Text set to Hide During Animation, the button on Easy Play was blank, and so was the line Apply to Normal Play in its list. Found by clintosfan ([#533](https://github.com/n64hub/mario-party-trinity-recomp/issues/533)).

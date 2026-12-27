@@ -1,10 +1,11 @@
-// The combined program's: MP1's party options at MP3's party setup (its msetup overlay, 0x78), on an MP1 board. MP3
+// The combined program's: MP1's party options at MP3's party setup (its msetup overlay, 0x78), on any board: all on on
+// an MP1 board, and on MP2's and MP3's, whose own games haven't them, all off until they are turned on. MP3
 // asks its rules one at a time, Tumble's window saying what each is (the number of turns, the Mini-Game option,
 // Bonus), each a step of func_80107FB4_msetup's table; Bonus's step (501C00.c's func_80107E48_msetup, its mode 7) is
-// patched here to ask MP1's options after it, where the board picked is an MP1 board: a window of rows, one for each
+// patched here to ask MP1's options after it: a window of rows, one for each
 // option with its state, and OK, as MP3's windows give a choice; A on a row turns it on or off, OK goes on to MP3's
-// "Are these settings OK?", B back to Bonus. src/boards.cpp keeps the rows' options (combined_mp1_options), which it
-// puts in the party's GuestBoard options and MB1_SaveInit in boardData byte 8 (mp3-patches/boards.c's MP1_OPTIONS).
+// "Are these settings OK?", B back to Bonus. src/boards.cpp keeps the rows' options (combined_mp1_options), an MP1
+// board's and the others' apart, and the party keeps them in its boardData (mp3-patches/boards.c's MP1_OPTIONS).
 
 #include "patches.h"
 
@@ -15,7 +16,7 @@ extern s16 D_8011A948_msetup; // the pad setting up the party
 void HuPrcVSleep(void);
 void func_8010B82C_msetup(s32 message);
 
-// The native (src/boards.cpp): the options the rows show, set to set first where set is 0 or more; -1 off an MP1 board.
+// The native (src/boards.cpp): the options the rows show, set to set first where set is 0 or more; -1 without MP1.
 s32 combined_mp1_options(s32 set);
 __asm__(".globl combined_mp1_options\n combined_mp1_options = 0x8F000F78\n");
 
@@ -61,7 +62,7 @@ static void rows_write(s32 options) {
     *at = 0;
 }
 
-// The rows' step: 0 on OK, -1 on B. Nothing (0) off an MP1 board.
+// The rows' step: 0 on OK, -1 on B. Nothing (0) without MP1.
 static s32 mp1_rows(void) {
     s32 options = combined_mp1_options(-1);
     s32 row = 0;
@@ -93,7 +94,7 @@ static s32 mp1_rows(void) {
     return row < 0 ? -1 : 0;
 }
 
-// Bonus's step, as MP3's (its mode, then its answer in D_8011AA43), then MP1's options on an MP1 board; B on them asks
+// Bonus's step, as MP3's (its mode, then its answer in D_8011AA43), then MP1's options; B on them asks
 // Bonus again. The next step's index, the one before on B.
 RECOMP_PATCH s16 func_80107E48_msetup(s16 step) {
     while (1) {

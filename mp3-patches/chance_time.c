@@ -43,7 +43,8 @@ __asm__(".globl combined_bowser_space\n combined_bowser_space = 0x8F000F60\n");
 // steps left << 8; for 0x4D, the Thwomp's index | its tolls << 1 and << 7; for 0x4E, Toad's island; for 0x4B, the
 // lottery as boards.c's PEACH_LOTTERY keeps it; for 0x50, the cannon | the targets << 2; for 0x51, the cannons' targets
 // before it; for 0x52, the targets | the Star's place << 1 | the steps left (7 at most) << 5 | who is on path 3 << 8 |
-// 1 << 12 to ask from its second menu). 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
+// 1 << 12 to ask from its second menu). The Event Block's three (0x60, 0x65, 0x45) are played on any party's board.
+// 0 if it was not played (MP1 not there, or not an MP1 board), else 0x100,
 // with 0x200 if the Bowser space went on to Bowser's Chance Time, 0x400 with MP1's minigame number in the low byte if
 // to his minigame, 0x800 if a roulette was won or the Whomp or the door switch paid (or the Thwomp, with its toll now in
 // the low byte; or the lottery's seed was the winner, with the lottery as it left it in the low byte; or the Fly Guy,
@@ -64,7 +65,7 @@ void wbc_bowser_back(void);
 void yti_scene_over(s32 scene, s32 played);
 void wbc_scene_over(s32 scene, s32 played);
 s32 scene_map_closed_take(void);
-#define MP1_WIPE(type) (43 + (type))
+#define MP1_WIPE(type) (0x40000000 | (43 + (type))) // read from MP1 on any board (boards.c's MP1_WIPE_PIC)
 #define MP2_WIPE(type) (20 + (type))
 #define WIPE_FRAMES 16
 #define MP1_MAP_WIPE 6
@@ -224,7 +225,8 @@ s32 combined_mp2_bowser_space(s32 player) {
     return guest_scene_play(1, player, 1);
 }
 
-// MP1's scene overlay for player, from a board process on an MP1 board: combined_mp1_scene's value.
+// MP1's scene overlay for player, from a board process on an MP1 board (the Event Block's, on any):
+// combined_mp1_scene's value.
 s32 combined_mp1_play(s32 overlay, s32 player) {
     return guest_scene_play(0x100 | overlay, player, 0);
 }

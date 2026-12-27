@@ -41,7 +41,7 @@
 //   COMBINED_BOARD_NIGHT  and on Horror Land, the party started at night (its day's two rounds past)
 //   COMBINED_BOARD_PARADE and on Bowser Land, Bowser's Parade at the first round's start (not the fifth's)
 //   COMBINED_BOARD_TRAP   and on Space Land, the Snifit Patrol's speed trap set on both roads
-//   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  an MP1 board's party options (mp1_options)
+//   COMBINED_MP1_OPTIONS, COMBINED_EVENT_BLOCK, COMBINED_MP1_BLOCK  the party's MP1 options, on any board (mp1_options)
 
 #include <algorithm>
 #include <array>
@@ -2288,18 +2288,20 @@ extern "C" void combined_board_name_picture(uint8_t* rdram, recomp_context* ctx)
 // id, an MP1 message's 0x11 is kept, MP3's insert 0 too (the caller gives the number MP1's code puts there). The board
 // is the party's (party_board), not board select's pick: a party continued after the program restarts has no pick, and
 // every line of its board's events was empty then (issue 210: Pirate Land's Thwomp asked nothing and let nobody by).
+// With 0x20000 the message is MP1's on any board, MP3's own too: the Event Block's words.
 extern "C" void combined_board_message(uint8_t* rdram, recomp_context* ctx) {
     const int id = (int)(int32_t)ctx->r4 & 0xFFFF;
     const bool insert = ((int32_t)ctx->r4 & 0x10000) != 0;
     const gpr text = ctx->r5;
     const int party = party_board(rdram);
     const int board = party != 0 ? party : chosen;
-    if (!playable(board)) {
+    const bool mp1 = ((int32_t)ctx->r4 & 0x20000) != 0;
+    if (mp1 ? guests[G_MP1].rom.empty() : !playable(board)) {
         MEM_B(0, text) = 0;
         ctx->r2 = 0;
         return;
     }
-    std::string s = guest_message(game_of(boards[board - 1]), id, insert);
+    std::string s = guest_message(mp1 ? guests[G_MP1] : game_of(boards[board - 1]), id, insert);
     if (s.size() > 255) s.resize(255);
     for (size_t i = 0; i < s.size(); i++) MEM_B(i, text) = (int8_t)s[i];
     MEM_B(s.size(), text) = 0;
@@ -2344,39 +2346,47 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c): all six on until they
-// are changed, and kept for the next party.
+// The player's MP1 party options, as party setup's rows set them (mp3-patches/mp1_options.c), kept for the next party:
+// on an MP1 board all six on until they are changed, on MP2's and MP3's, whose games haven't them, all off.
 static int mp1_chosen = 0x3F;
+static int other_chosen = 0;
 
-static mp_rewind::Keep keep(chosen, mp1_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
+static mp_rewind::Keep keep(chosen, mp1_chosen, other_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
 
-// combined_mp1_options(set): the MP1 party options party setup shows, set to set first where set is 0 or more; -1,
-// and nothing set, where the board picked is not an MP1 board.
+// Those of a board's kind: guest board id's (1-based), or MP3's own (0).
+static int& options_of(int id) {
+    return playable(id) && game_of(boards[id - 1]).game == combined_roms::MP1 ? mp1_chosen : other_chosen;
+}
+
+// combined_mp1_options(set): the MP1 party options party setup shows for the board picked, set to set first where set
+// is 0 or more; -1, and nothing set, without MP1's ROM, whose blocks they are.
 extern "C" void combined_mp1_options(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int set = (int)(int32_t)ctx->r4;
-    if (!playable(chosen) || game_of(boards[chosen - 1]).game != combined_roms::MP1) {
+    if (guests[G_MP1].rom.empty()) {
         ctx->r2 = (gpr)(int64_t)-1;
         return;
     }
-    if (set >= 0 && (set & 0x3F) != mp1_chosen) {
-        mp1_chosen = set & 0x3F;
-        fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup\n", mp1_chosen);
+    int& options = options_of(chosen);
+    if (set >= 0 && (set & 0x3F) != options) {
+        options = set & 0x3F;
+        fprintf(stderr, "[combined] boards: MP1's options set to 0x%X at party setup, on %s board\n", options,
+            &options == &mp1_chosen ? "an MP1" : "an MP2 or MP3");
     }
-    ctx->r2 = (gpr)mp1_chosen;
+    ctx->r2 = (gpr)options;
 }
 
-// An MP1 board's party options, as mp3-patches/boards.c's GuestBoard options: MP1's Event Block (0x01), its Speed
-// (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, as party setup's rows have them
-// (mp1_chosen: all on, until the player changes them). A test's (COMBINED_MP1_OPTIONS, names among event, speed,
-// slow, warp, plus and minus, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the Event Block
-// found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and
+// The party's MP1 options, for guest board id or MP3's own (0), as mp3-patches/boards.c's MP1_OPTIONS: MP1's Event
+// Block (0x01), its Speed (0x02) and Slow (0x04) blocks, Warp (0x08), Plus (0x10) and Minus (0x20) blocks, as party
+// setup's rows have them (options_of). A test's (COMBINED_MP1_OPTIONS, names among event, speed, slow, warp, plus and
+// minus, each with a - before it to turn it off) changes them, and COMBINED_EVENT_BLOCK (koopa, boo or bowser) has the
+// Event Block found at every landing, with that outcome (0x100, and the outcome's number, 1 to 3, at 0x200), and
 // COMBINED_MP1_BLOCK (plus, minus, speed, slow or warp) makes every roll that block, where the options have it (its
 // number, 1 to 5, at 0x800).
-static int mp1_options(bool mp1) {
+static int mp1_options(int id) {
     static const char* const names[] = { "event", "speed", "slow", "warp", "plus", "minus" };
-    if (!mp1) return 0;
-    int options = mp1_chosen;
+    if (guests[G_MP1].rom.empty()) return 0;
+    int options = options_of(id);
     if (const char* test = std::getenv("COMBINED_MP1_OPTIONS")) {
         std::string list(test);
         size_t at = 0;
@@ -2404,8 +2414,23 @@ static int mp1_options(bool mp1) {
             if (std::string(test) == blocks[i]) options |= (i + 1) << 11;
         }
     }
-    fprintf(stderr, "[combined] boards: MP1's options 0x%X\n", options);
+    static int said = -1; // asked at every landing and roll: a line when they change
+    if (options != said) {
+        fprintf(stderr, "[combined] boards: MP1's options 0x%X\n", options);
+        said = options;
+    }
     return options;
+}
+
+// combined_mp1_blocks(what): what MP1's blocks need on any board, MP3's own too (mp3-patches/boards.c): 0 the party's
+// options (mp1_options), a test's bits with them; 1 where MP1's own files are, 0 without its ROM.
+extern "C" void combined_mp1_blocks(uint8_t* rdram, recomp_context* ctx) {
+    const Guest& g = guests[G_MP1];
+    if ((int32_t)ctx->r4 == 1) {
+        ctx->r2 = g.rom.empty() ? 0 : (gpr)(int32_t)(g.base + g.mainfs);
+        return;
+    }
+    ctx->r2 = (gpr)mp1_options(party_board(rdram));
 }
 
 // combined_board_info(GuestBoard* out, guest): guest board guest's data (1-based, the one the party saved), in
@@ -2471,13 +2496,11 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
         counts[e.kind]++;
     }
     h(0x64C, g.game == combined_roms::MP1 ? 2 : 1);
-    h(0x64E, (int16_t)(mp1_options(g.game == combined_roms::MP1) |
-        (std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
+    h(0x64E, (int16_t)((std::getenv("COMBINED_BOARD_BONUS") != nullptr ? 0x4000 : 0) | // a test's: MP3's Bonus on
         (std::getenv("COMBINED_BOARD_TOADS") != nullptr ? 0x8000 : 0) | // and MP2's fake Toad
-        // and MP2's Baby Bowser (MP1's test bits share it, on an MP1 board alone)
+        // and MP2's Baby Bowser
         (g.game != combined_roms::MP1 && std::getenv("COMBINED_BOARD_BABY") != nullptr ? 0x1000 : 0) |
-        // and Horror Land's night, Bowser Land's parade at the first round or Space Land's speed traps (MP1's test
-        // bits share it, on an MP1 board alone)
+        // and Horror Land's night, Bowser Land's parade at the first round or Space Land's speed traps
         (g.game != combined_roms::MP1 && (std::getenv("COMBINED_BOARD_NIGHT") != nullptr ||
             std::getenv("COMBINED_BOARD_PARADE") != nullptr || std::getenv("COMBINED_BOARD_TRAP") != nullptr) ?
             0x2000 : 0)));

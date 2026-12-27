@@ -84,6 +84,7 @@ group.
 70. The Millennium Star's suggestion in the Party Mode hub can be any game's board: MP1's and MP2's are drawn with MP3's own, each board with the same chance, and the character with the most wins there is named from that board's own count (68) (`docs/menus.md`).
 71. MP2's Driver's Ed is in the Mini-Game Room, on the Item shelf, open from the start: the one exception to 63, as no party can bring it up (MP2 plays it from its own Mini-Game modes alone), so there is no way to earn it. Its five courses are five books, each with its own best time, as MP1's Bumper Ball Maze is three; those come up in a party, so they are earned like the rest. The party's Item roulette doesn't draw it (`docs/menus.md`, Pages and Unlocks).
 72. The Sound Room in Peach's Castle plays MP1's and MP2's songs and sounds too, on pages of their own turned with L and R as the castle's computers are, MP3's first and as it was. They are the guests' own Option Houses' lists, no more and no less, under their own names, and all open from the start: a guest sells its songs for coins or opens them for what was done in its own Option House, which isn't here (`docs/menus.md`).
+76. Which minigames a party draws from is chosen at party setup, on the Mini-Game option's own screen: Normal Play leaves out whole games, Easy Play has a list where any minigame can be on or off, starting from the easy set. All on is how it starts, and 13 holds among those left. A kind with none left draws from all of it (`docs/menus.md`) (#498).
 
 ## Characters
 

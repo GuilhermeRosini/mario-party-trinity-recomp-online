@@ -87,7 +87,7 @@ Blocks.
 
 - All six of MP3's roulettes (4-player, 1 vs 3, 2 vs 2, Item, Battle and Duel) draw from MP3's and MP2's minigames of
   their kind, and all but Battle and Duel, which MP1 has none of, from MP1's. Each is listed by its own name with its
-  game's logo beside it.
+  game's logo beside it. Party setup's Mini-Game option can leave a game's minigames out, or pick them one by one.
 - What a minigame pays goes back to the board: its coins, the Battle's pot, an item or the Duel's stakes.
 - The minigames MP2 remade from MP1 (Bumper Balls, Face Lift, Bobsled Run...) are in twice, each game's own version.
 - MP1's 1-player minigames (Memory Match, Ground Pound, Bumper Ball Maze...) are in the Item roulette, played alone for

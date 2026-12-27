@@ -204,7 +204,7 @@ item room; here they stay rows in MP3's choice window, so the setup reads as MP3
 fills) and played as docs/boards.md's "MP1's party options" says.
 
 MP3's Mini-Game option (all of them, or its easier set, flag 0x20) holds for the guests' minigames too: `mp3-patches/roulette.c`
-marks each of MP1's and MP2's as in the easier set or not, and draws again when the set is on and the pick isn't in it.
+marks each of MP1's and MP2's as in the easier set or not.
 
 They are rows on the party's setup, after Bonus, only where the board picked is an MP1 board. MP3 asks its rules one
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
@@ -215,3 +215,37 @@ to Bonus. On MP2's and MP3's boards there are no rows: Bonus goes straight to "A
 their choice in `src/boards.cpp` (`combined_mp1_options`, 0x8F000F78), which `mp1_options` starts from, and the
 board's `MB1_SaveInit` reads the board's data again (board select read it before the rows), so the party's
 `boardData` has it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
+
+## Party setup: which minigames a party draws from
+
+The Mini-Game option's star has buttons at its left (`mp3-patches/minigame_toggles.c`, #498). On ALL (Normal Play) there
+is one for each game, by its logo: one pressed off leaves that game's minigames out, its button grey, and ALL's picture
+turns grey while any game is out. On EASY one button opens a list of every minigame of the three games, each ON or OFF,
+which grows out of Tumble's caption and shrinks back into it. Up and Down go from the star to the buttons and on through
+them, A presses one, and Left, Right or B go back to the star, whose A and B are MP3's. In the list Up and Down move a
+row, Left and Right a page, L and R a game (each game's first line turns all of its own on or off), A switches a row and
+B closes it.
+
+- **Each choice is its own option's.** A Normal party draws from the games left on. An Easy party draws from the list,
+  which starts as the easy set and can have any minigame in it. Left alone, both draw as they did without the buttons.
+- **Something stays on.** The last game and the list's last minigame can't be turned off. Where a kind has none left (MP1
+  has no Battle or Duel ones, or a list has none of a kind), the roulette of that kind draws from all of it, as MP3 has
+  no way to go on without a minigame. With few left, one played lately may come again, and one may be on a list twice.
+- **Kept and online.** `src/minigame_toggles.cpp` keeps both choices from one party to the next in
+  `minigame_choices.txt` beside the launcher's ROMs, and only what differs from the start: a party continued draws by
+  what is kept then. Online every player has the host's from the match's start (the `T` lines of the files the host
+  sends, as the boards' records are) and player 1's changes come with the match's presses, so all draw alike; nobody's
+  own file is written.
+- Only a party's roulettes ask it (`minigame_allowed`, `mp3-patches/roulette.c`): not Story Mode, a duel or the Mini-Game
+  Room. `COMBINED_ROULETTE`'s entries come up whatever is off.
+
+How it is made: the option's screen is MP3's `func_801138F8_msetup`, which other options share, so
+`func_80113E88_msetup` runs a copy of it with the buttons for a party and MP3's own for a duel. The buttons, the ON and
+OFF marks and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FCC, `src/logos.cpp`), the
+box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it can be any size. ALL and EASY are 16-colour
+pictures of one palette, so ALL turns grey by the palette while its side shows. `combined_minigame_choices(choices, put)`
+is 0x8F000FC8. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board
+overlay, which isn't in memory at the setup.
+
+At the top right, the picked board's picture has no star behind it any more (`mp3-patches/board_select.c`): it stuck out
+under the picture. The number of turns keeps its own.

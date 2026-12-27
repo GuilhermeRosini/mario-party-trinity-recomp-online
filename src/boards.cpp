@@ -85,6 +85,7 @@ std::array<uint32_t, 2> combined_mp1_board_signs(std::vector<uint8_t>& rom, uint
 // Its other: their costumes for MP2's five costume boards, MP2's file system at fs: each one's first of ten (a low and a
 // high model a board, in MP2's order), 0 for none.
 std::array<uint32_t, 2> combined_mp2_board_costumes(std::vector<uint8_t>& rom, uint32_t fs);
+bool combined_mp1_board_costumes_on(); // src/settings.cpp: Costumes on MP1's Boards on the Graphics tab
 void combined_mp3_party_costumes(std::vector<uint8_t>& rom, uint32_t fs, const std::array<uint32_t, 2>& made); // the same's
 
 namespace {
@@ -2076,7 +2077,8 @@ namespace mp_character_models { bool high(); }
 // Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's explorer), -1 for their usual
 // clothes. The one place that says so: the board, its game's scenes and the minigames all ask here. MP2 dresses its
 // players so on its own five (Bowser Land has none); MP1 has no costumes, and six of its boards have the one that fits
-// them (docs/decisions.md, 79). They are MP2's files, so without its ROM there are none.
+// them (docs/decisions.md, 79), unless Costumes on MP1's Boards is Off. They are MP2's files, so without its ROM there
+// are none.
 static int board_costume(const BoardEntry& board) {
     static constexpr struct { const char* board; int costume; } worn[] = {
         { "mp2-western-land", 0 }, { "mp2-pirate-land", 1 }, { "mp2-horror-land", 2 }, { "mp2-space-land", 3 },
@@ -2085,6 +2087,7 @@ static int board_costume(const BoardEntry& board) {
         { "mp1-eternal-star", 3 }, { "mp1-dk-jungle-adventure", 4 }, { "mp1-bowsers-magma-mountain", 4 },
     };
     if (guests[G_MP2].rom.empty()) return -1;
+    if (board.game == G_MP1 && !combined_mp1_board_costumes_on()) return -1;
     for (const auto& w : worn) {
         if (std::strcmp(board.name, w.board) == 0) return w.costume;
     }

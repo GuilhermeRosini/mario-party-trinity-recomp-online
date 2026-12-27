@@ -619,7 +619,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   party's end) are dressed for the trip whatever the setting (`play_guest_scene`), in the models made
   for MP1's minigames (below). Bowser's minigame runs in the same trip as his scene: with Costumes in Minigames Off,
   `mp1_goto_hook` takes the costumes off as the scene leaves for its explanation and puts them back on as it returns to
-  him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players.
+  him. MP3's Last 5 Turns, which MP1's boards keep, shows its host and never the players. Costumes on MP1's Boards on
+  the Graphics tab (On from the start; an online match's players share the host's) Off, `board_costume` has none for
+  MP1's boards, so the players keep their usual clothes there, in the scenes and the minigames too.
 - **Waluigi's and Daisy's board costumes.** MP2 made none for them, so `src/costumes.cpp` makes them on the player's PC
   as the ROMs load: their own MP3 model of the level (joints, motion at rest, head) in the clothes of the MP2
   character of the same build, Waluigi in Luigi's and Daisy in Peach's, whose models have the same meshes by name. Each

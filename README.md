@@ -81,7 +81,7 @@ items work on every board, but for the few a board has no use for (no Koopa Kard
 | Bowser Land | Bowser's Parade, his bank and his Item Shop |
 
 On an MP1 board, the party setup also asks for MP1's extras: the Event Block and the Speed, Slow, Warp, Plus and Minus
-Blocks.
+Blocks. Item Shop there, off at first, puts MP3's item shops on the board, which MP1's boards never had.
 
 ### Minigames
 
@@ -95,6 +95,7 @@ Blocks.
 - MP3's Mini-Game Room holds the guests' minigames too, on pages of their own, MP1's 1-player ones on the Item shelf.
   One opens there once it has come up in a party, and its best times and distances are kept. MP2's Driver's Ed, which no
   party has, is there from the start, its five courses each with their best time.
+- A coin bank keeps every party's coins, a Star as 50, and buys minigames not played yet in the Mini-Game Room.
 - The computers in MP3's Peach's Castle have pages for all three games: the minigame records, and each board's games
   played and wins by character.
 - The Sound Room there plays the songs and sounds of all three games: MP2's play lists, MP1's Juke Box and its parrot.

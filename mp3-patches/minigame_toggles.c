@@ -31,10 +31,10 @@ typedef struct MinigameChoices {
     u8 easy[3][16]; // Easy Play's minigames, by game and ID
 } MinigameChoices;
 void combined_minigame_choices(MinigameChoices* choices, s32 put);
-__asm__(".globl combined_minigame_choices\n combined_minigame_choices = 0x8F000FC8\n");
+__asm__(".globl combined_minigame_choices\n combined_minigame_choices = 0x8F000FD4\n");
 // src/logos.cpp's: a picture as a sprite file at dst, its size (dst NULL: the size alone; 0: none).
 s32 combined_minigames_picture(s32 kind, void* dst, s32 look, s32 detail);
-__asm__(".globl combined_minigames_picture\n combined_minigames_picture = 0x8F000FCC\n");
+__asm__(".globl combined_minigames_picture\n combined_minigames_picture = 0x8F000FD8\n");
 s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
 s32 combined_room_unlocked(s32 game, s32 id); // -1 without the game (2 MP2, 1 MP1)
 const Mp2Minigame* mp2_room_pool(s32 kind, s32* count);

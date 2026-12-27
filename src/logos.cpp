@@ -1204,7 +1204,7 @@ namespace {
     }
 }
 
-// combined_minigames_picture(kind, dst, look, detail), a native at 0x8F000FCC (mp3-patches/minigame_toggles.c declares
+// combined_minigames_picture(kind, dst, look, detail), a native at 0x8F000FD8 (mp3-patches/minigame_toggles.c declares
 // it): one of its pictures as an MP3 sprite file, as combined_logo_tab's. kind 1 to 3 a game's button (look 1 on, 0
 // off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen), 6 the list's arrows (look 0 left, 1
 // right), 10 to 18 the box's pieces (look the caption's file, read), 20 one plain colour (look, as RGBA). Its size in

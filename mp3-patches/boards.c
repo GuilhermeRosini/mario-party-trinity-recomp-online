@@ -178,10 +178,18 @@ typedef struct GuestBoard {
     /* 0x666 */ s16 starSong; // the song its Star show plays (MB1Ev_StarMapView), -1 none
     /* 0x668 */ u32 signs[2];  // an MP1 board's Piranha Plant pot signs of Waluigi and Daisy (MP1 has neither), its sign
                                // model 0x1D's with their face: data numbers in fs, 0 none (peach_spot_show)
-} GuestBoard;
+    /* 0x670 */ s16 addedShops;       // the item shops an MP1 board has while the party's Item Shop option is on
+                                      // (MP1_ITEM_SHOP): MBMasuCreate puts them in shops and shopMasu then
+    /* 0x672 */ s16 addedShopSpace[2]; // each one's space, where a player passes it (its SHOP event's)
+    /* 0x678 */ Vec addedShopAt[2];    // and where it stands, in the units of the board's file
+} GuestBoard; // size 0x690
 
 #define GAME_MP2 1
 #define GAME_MP1 2
+
+// An MP1 board's party options, saved with the party (MP1's Event Block, below, has the rest of them).
+#define MP1_OPTIONS ((u8)GwSystem.boardData.bytes[8])
+#define MP1_ITEM_SHOP 0x40 // the board has item shops (addedShops), which MP1 never gave it: off unless asked for
 
 // The host: Chilly Waters, its board file and background.
 #define HOST_BOARD 0
@@ -1029,6 +1037,33 @@ RECOMP_PATCH void func_800EA694_shared_board(void) {
     guest_pics_free();
 }
 
+// The first space past the board's own and those host_event borrows: the first of the item shops' places.
+static s32 guest_added_spaces(void) {
+    return gTotalSpaces > HOST_BORROWED ? gTotalSpaces : HOST_BORROWED;
+}
+
+// An MP1 board's item shops, by the party's Item Shop option: the board has them (shops) or not, and each one's place
+// is a space of no kind past the board's own, made as those are.
+static void guest_shops_set(GuestBoard* g) {
+    s32 i;
+
+    if (g->game != GAME_MP1) {
+        return;
+    }
+    g->shops = (MP1_OPTIONS & MP1_ITEM_SHOP) ? g->addedShops : 0;
+    for (i = 0; i < g->shops; i++) {
+        SpaceData* space = &D_80105214_shared_board[guest_added_spaces() + i];
+        f32 scale = MBBackMdlScaleGet();
+
+        g->shopMasu[i] = guest_added_spaces() + i;
+        space->unk_00 = 1;
+        space->coords.x = g->addedShopAt[i].x * 5.0f * scale;
+        space->coords.y = g->addedShopAt[i].y * 5.0f * scale;
+        space->coords.z = g->addedShopAt[i].z * 5.0f * scale;
+        space->rot.x = space->rot.y = space->rot.z = scale;
+    }
+}
+
 RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     SpaceData* space;
     LinkData* link;
@@ -1039,7 +1074,8 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
     s32 i;
     s32 j;
 
-    if (((arg0 << 16) | (arg1 & 0xFFFF)) == HOST_SPACES && (g = guest_board()) != NULL) {
+    g = ((arg0 << 16) | (arg1 & 0xFFFF)) == HOST_SPACES ? guest_board() : NULL;
+    if (g != NULL) {
         D_801012C0_shared_board = guest_file(g->fs, g->spacesDir, g->spacesFile);
         if (D_801012C0_shared_board != NULL) {
             guest_space_types(g, D_801012C0_shared_board);
@@ -1058,7 +1094,9 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
         // Room for Chilly's spaces that the bank, shop and Boo borrow by number (host_event) too, past a smaller
         // board's own: Mystery Land's 113 spaces end before the bank's 0x71 and the Boo's 0x92. The spaces past the
         // board's are blank, of no kind, and nothing reads them but a swap.
-        j = gTotalSpaces > HOST_BORROWED ? gTotalSpaces : HOST_BORROWED;
+        // Then room for the places of the item shops an MP1 board has by the party's option, which its file has no
+        // spaces for (guest_shops_set).
+        j = guest_added_spaces() + ARRAY_COUNT(g->shopMasu);
         D_80105214_shared_board = HuMemMemoryAllocTemp(j * 0x24);
         for (i = gTotalSpaces; i < j; i++) {
             u8* blank = (u8*)&D_80105214_shared_board[i];
@@ -1082,6 +1120,9 @@ RECOMP_PATCH s32 MBMasuCreate(s32 arg0, s32 arg1) {
             space->rot.y = MBBackMdlScaleGet();
             space->rot.z = MBBackMdlScaleGet();
             space->event_list = NULL;
+        }
+        if (g != NULL) {
+            guest_shops_set(g);
         }
         D_80105218_shared_board = HuMemMemoryAllocTemp(D_80105212_shared_board * 8);
         chains = func_800EAE00_shared_board(D_801012C0_shared_board, 6);
@@ -2490,12 +2531,91 @@ static void GuestBank(void) {
 // so he who greets is he who speaks. Chilly's shops: space 0x77 with its keeper at 0x73, 0x7C with 0x6E.
 static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 
+// An MP1 board has no shop of its own, so its item shops are MP3's whole: a Koopa's house stands at each through the
+// party, and as a player passes, MB1Ev_ShopMasu plays all of it there, its turn of the camera, the house and keeper of
+// its roll, his greeting, lines and portrait, and the map with the way back to him. For that it is to find one of
+// Chilly's shop spaces on the player's path, so the path has that number for as long as it plays (host_event has put
+// the shop's own space and place behind it). The standing house is half the routine's, whose full size hides the spaces
+// behind it: it gives way to that one as it grows (HuAudFXPlay, its sound), and grows back once the routine has shrunk
+// its own away.
+#define SHOP_HOUSE_MODEL 0x30
+#define SHOP_HOUSE_SHUT 1       // the house's motions: 0 opens it, 4 shuts it
+#define SHOP_HOUSE_SIZE 0.5f
+#define SHOP_GROW_SOUND 0x114
+#define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
+static Object* shop_house[2];
+static Object* shop_house_leaving; // the one to give way at the next SHOP_GROW_SOUND
+
+static void mp1_shop_houses(GuestBoard* g) {
+    s32 i;
+
+    shop_house[0] = shop_house[1] = shop_house_leaving = NULL;
+    if (g->game != GAME_MP1) {
+        return;
+    }
+    for (i = 0; i < g->shops; i++) {
+        Object* house = MBModelCreate(SHOP_HOUSE_MODEL, NULL);
+        Vec* at = &MBMasuGet(g->shopMasu[i])->coords;
+        Vec dir;
+
+        if (house == NULL) {
+            continue;
+        }
+        MBModelTempAllocFree(house);
+        HuVecSubtract(&dir, &MBMasuGet(g->addedShopSpace[i])->coords, at);
+        MBVecNormalize(&dir);
+        HuVecCopy3F(&house->rot, &dir);
+        HuVecCopy3F(&house->coords, at);
+        house->scale.x = house->scale.y = house->scale.z = SHOP_HOUSE_SIZE;
+        MBMotionSet(house, -1, SHOP_HOUSE_SHUT);
+        func_800D9A40_shared_board(house);
+        shop_house[i] = house;
+        func_800D771C_shared_board(MAP_MARK_TOAD, house, 0, 0); // on the Board view, whose picture has no shop
+    }
+    combined_board_trace(121, g->shops, shop_house[0] != NULL, shop_house[1] != NULL);
+}
+
+static void mp1_shop_play(void) {
+    GW_PLAYER* player = MBPlayerGet(-1);
+    s16* on_path = &D_80105218_shared_board[player->clink].spaces[player->cidx];
+    s16 space = *on_path;
+
+    *on_path = MBMasuCurGet();
+    MB1Ev_ShopMasu();
+    *on_path = space;
+}
+
+static void mp1_shop_visit(GuestBoard* g, s32 i) {
+    Object* house = shop_house[i];
+    s32 step;
+
+    shop_house_leaving = house;
+    host_event(chilly_shops, i, g->shopMasu[i], mp1_shop_play);
+    shop_house_leaving = NULL;
+    if (house != NULL) {
+        MBModelDispOn(house);
+        for (step = 1; step <= 8; step++) {
+            house->scale.y = SHOP_HOUSE_SIZE * step / 8.0f;
+            HuPrcVSleep();
+        }
+    }
+    combined_board_trace(35, g->shopMasu[i], GwSystem.forceShopHost, GwPlayer[GwSystem.current_player_index].coin);
+}
+
 static void GuestShop(void) {
     GuestBoard* g = guest_board();
     s32 i = nearest(MBMasuCurGet(), g->shopMasu, g->shops);
     s16 asked = GwSystem.forceShopHost;
     s16 keeper = asked != 0 ? asked : MBRandCheck100(66) ? SHOP_KOOPA : SHOP_BABY_BOWSER;
 
+    if (g->game == GAME_MP1) {
+        for (i = 0; i < g->shops - 1 && g->addedShopSpace[i] != MBMasuCurGet(); i++) {
+        }
+        GwSystem.forceShopHost = keeper;
+        mp1_shop_visit(g, i);
+        GwSystem.forceShopHost = asked;
+        return;
+    }
     shop_lines_on = 1;
     MBPlayerMotionSet(-1, -1, 2);
     func_800ED20C_shared_board(-1, 8, g->shopMasu[i]);
@@ -3192,6 +3312,9 @@ static void guest_events_add(GuestBoard* g) {
                     // fallthrough
                 case BANK:
                 case SHOP:
+                    if (e->kind == SHOP && g->shops == 0) {
+                        continue; // an MP1 board's, its party's option off
+                    }
                     list->activation_type = 1;
                     list->execution_type = 1;
                     list->event_fn = e->kind == BANK ? GuestBank : e->kind == SHOP ? GuestShop : GuestBoo;
@@ -4267,6 +4390,10 @@ RECOMP_PATCH s16 HuAudFXPlay(s16 seId) {
     if (seId == 0) {
         return 0;
     }
+    if (seId == SHOP_GROW_SOUND && shop_house_leaving != NULL) { // an MP1 board's shop (mp1_shop_visit)
+        MBModelDispOff(shop_house_leaving);
+        shop_house_leaving = NULL;
+    }
     if (star_lines_on && seId == 0x159 && guest_mp1_board()) {
         seId = MP3_TOAD_VOICE;
     }
@@ -4587,7 +4714,6 @@ static s32 wl_direction_block(s32 p) {
 //
 // The party's MP1 options (the GuestBoard's options, kept with the party at MB1_SaveInit) are saved with it in
 // boardData's byte 8, and the Event Block's space, plus one (0 none yet), in its half word 3.
-#define MP1_OPTIONS ((u8)GwSystem.boardData.bytes[8])
 #define MP1_EVENT_SPACE (GwSystem.boardData.halfWordBytes[3])
 #define MP1_EVENT_BLOCK 0x01
 #define MP1_SPEED_BLOCK 0x02
@@ -15578,6 +15704,7 @@ static void guest_object_setup(GuestBoard* g) {
     }
     guest_gates_make();
     mp1_figures(g);
+    mp1_shop_houses(g);
     test_happen(g);
     test_start(g);
     func_800EBDAC_shared_board();
@@ -16310,6 +16437,24 @@ void func_800500E0_main(s32); // saves the party too
 void combined_board_count(s32 guest_id, s32 chr);
 __asm__(".globl combined_board_count\n combined_board_count = 0x8F000FB4\n");
 
+// The coin bank's (src/bank.cpp): a party's coins and Stars in, and the coins they came to. mp3-patches/results.c says
+// so on the Results screen, once.
+s32 combined_bank_deposit(s32 coins, s32 stars);
+__asm__(".globl combined_bank_deposit\n combined_bank_deposit = 0x8F000FCC\n");
+s32 party_banked;
+
+static void party_bank(void) {
+    s32 coins = 0;
+    s32 stars = 0;
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        coins += GwPlayer[i].coin;
+        stars += GwPlayer[i].star;
+    }
+    party_banked = combined_bank_deposit(coins, stars);
+}
+
 // The save's party closed, as boardresult closes it on its way out (func_8010BAD8_boardresult, below), which a guest's
 // end never comes to: the board and its winner's character counted as played once more, and a saved party over, so the
 // mode select no longer offers to go on with it. MP3's save counts its own boards only, so a guest board, whose games it
@@ -16322,6 +16467,7 @@ static void party_over(void) {
         }
         return;
     }
+    party_bank();
     if (guest_board() != NULL) {
         combined_board_count(guest_read, GwPlayer[RESULTS_ORDER[0]].chr);
     } else {

@@ -4,7 +4,10 @@
 //
 // The minigame is called as the rules screen calls it for a board, with the history's entry under it the rules screen
 // itself: every MP1 minigame leaves by omOvlReturnEx(1), so each comes back there on its own. What a minigame changes
-// for the game after it (coins, records, flags, which minigame it is) is kept from before the practice and put back.
+// for the game after it (coins, records, flags, which minigame it is) is kept from before the practice and put back: as
+// it was when the rules screen opened, as that screen, opened again, sets the players up again. For Deep Sea Divers it
+// turns the two teams (0, 1) into places (0 to 3), and done over places it gave a player place 4, which is nobody's: the
+// player was missing and player 1 was there twice (#542).
 #include "patches.h"
 
 // src/combined.cpp's (mp1-patches/panels.c names its address).
@@ -348,9 +351,6 @@ RECOMP_PATCH void func_800F6990_MinigameInstructions(void) {
     if (practice == PRACTICE_CHOSEN) {
         s16 event = OVERLAY_EVENT;
         u16 own_stat = OVERLAY_STAT;
-        copy(kept_players, GwPlayer, sizeof(GwPlayer));
-        copy(kept_common, &GwCommon, sizeof(GwCommon));
-        copy(kept_system, &GwSystem, sizeof(GwSystem));
         kept_history = omovlhis[HISTORY_AT];
         practice = PRACTICE_PLAYING;
         if (omOvlCallEx(overlay, 0, 0x14)) {
@@ -436,6 +436,10 @@ RECOMP_PATCH void func_80060088(void) {
             copy(&GwCommon, kept_common, sizeof(GwCommon));
             copy(&GwSystem, kept_system, sizeof(GwSystem));
             omovlhis[HISTORY_AT] = kept_history;
+        } else {
+            copy(kept_players, GwPlayer, sizeof(GwPlayer));
+            copy(kept_common, &GwCommon, sizeof(GwCommon));
+            copy(kept_system, &GwSystem, sizeof(GwSystem));
         }
         practice = PRACTICE_NONE;
     }

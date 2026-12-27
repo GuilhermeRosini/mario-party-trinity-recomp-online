@@ -626,3 +626,167 @@ std::vector<uint8_t> combined_costume(const std::vector<uint8_t>& guest_form, co
     }
     return out;
 }
+
+namespace {
+    // An OBJ1's object: a group (0x3D) or a mesh (0x3A) of the skeleton, or another (a camera).
+    struct Node {
+        uint8_t kind;
+        uint16_t name;
+        size_t at;                   // its name in OBJ1
+        std::vector<uint16_t> kids;  // a group's children, by name
+        size_t place() const { return kind == 0x3D ? at + 4 + 2 * kids.size() : at + 7; } // position, rotation, scale
+    };
+    std::vector<Node> nodes_of(const Bytes& obj) {
+        std::vector<Node> nodes;
+        for (size_t i = 0, p = 5; i < u16(obj, 0); i++, p += 2 + obj[p]) {
+            if (p + 4 > obj.size()) {
+                return {};
+            }
+            Node n{ obj[p + 1], u16(obj, p + 2), p + 2, {} };
+            for (size_t k = 0; n.kind == 0x3D && k < u16(obj, p + 4); k++) {
+                n.kids.push_back(u16(obj, p + 6 + 2 * k));
+            }
+            if ((n.kind == 0x3D || n.kind == 0x3A) && n.place() + 36 > obj.size()) {
+                return {};
+            }
+            nodes.push_back(std::move(n));
+        }
+        return nodes;
+    }
+    const Node* named(const std::vector<Node>& nodes, uint16_t name) {
+        const auto n = std::find_if(nodes.begin(), nodes.end(), [&](const Node& o) { return o.name == name; });
+        return n == nodes.end() ? nullptr : &*n;
+    }
+    // The root group: the one no group holds.
+    const Node* root_of(const std::vector<Node>& nodes) {
+        for (const Node& n : nodes) {
+            if (n.kind == 0x3D && std::none_of(nodes.begin(), nodes.end(), [&](const Node& o) {
+                    return std::find(o.kids.begin(), o.kids.end(), n.name) != o.kids.end(); })) {
+                return &n;
+            }
+        }
+        return nullptr;
+    }
+    using Pairs = std::vector<std::pair<const Node*, const Node*>>;
+    // The two trees' nodes side by side: under each pair of groups the meshes in order, then the groups in order. False
+    // if they are not one shape.
+    bool pair_up(const std::vector<Node>& a, const Node* x, const std::vector<Node>& b, const Node* y, Pairs& out) {
+        if (!x || !y || x->kind != y->kind || out.size() > 256) {
+            return false;
+        }
+        out.emplace_back(x, y);
+        for (const uint8_t kind : { 0x3A, 0x3D }) {
+            std::vector<const Node*> of[2];
+            for (int i = 0; i < 2; i++) {
+                for (const uint16_t k : (i == 0 ? x : y)->kids) {
+                    const Node* n = named(i == 0 ? a : b, k);
+                    if (n && n->kind == kind) {
+                        of[i].push_back(n);
+                    }
+                }
+            }
+            if (of[0].size() != of[1].size()) {
+                return false;
+            }
+            for (size_t i = 0; i < of[0].size(); i++) {
+                if (!pair_up(a, of[0][i], b, of[1][i], out)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+}
+
+std::vector<uint8_t> combined_mp1_costume(const std::vector<uint8_t>& mp1_form, const std::vector<uint8_t>& costume_form) {
+    std::optional<Model> body = model_of(mp1_form), clothes = model_of(costume_form);
+    if (!body || !clothes) {
+        return {};
+    }
+    Bytes obj = body->chunk("OBJ1")->data;
+    const Bytes& theirs = clothes->chunk("OBJ1")->data;
+    const std::vector<Node> ours = nodes_of(obj), wears = nodes_of(theirs);
+    const Node *root = root_of(ours), *their_root = root_of(wears);
+    Pairs pairs;
+    if (!pair_up(ours, root, wears, their_root, pairs)) {
+        return {};
+    }
+    for (const auto& [n, w] : pairs) {
+        if (n->kind == 0x3A) {
+            std::copy_n(&theirs[w->at + 3], 4, &obj[n->at + 3]); // its first face and their count
+        }
+        if (n != root) {
+            std::copy_n(&theirs[w->place()], 12, &obj[n->place()]); // its position
+        }
+    }
+    // MP1's names follow the costume's.
+    const uint16_t names = (uint16_t)clothes->names.size();
+    for (const Node& n : ours) {
+        set16(obj, n.at, (uint16_t)(n.name + names));
+        for (size_t k = 0; k < n.kids.size(); k++) {
+            set16(obj, n.at + 4 + 2 * k, (uint16_t)(n.kids[k] + names));
+        }
+    }
+    std::vector<std::string> all = clothes->names;
+    all.insert(all.end(), body->names.begin(), body->names.end());
+    Bytes strg;
+    add16(strg, (uint16_t)all.size());
+    for (const std::string& n : all) {
+        strg.push_back((uint8_t)n.size());
+    }
+    for (const std::string& n : all) {
+        strg.insert(strg.end(), n.begin(), n.end());
+    }
+    // A material of grey ambient and white diffuse, for src/combined.cpp's textured_colours, where it has none.
+    Bytes col = clothes->chunk("COL1")->data, mat = clothes->chunk("MAT1")->data;
+    const uint16_t colours = u16(col, 0), materials = u16(mat, 0);
+    auto colour = [&](size_t i) { return u32(col, 2 + 4 * i) >> 8; };
+    bool lit = materials == 0;
+    for (size_t m = 0; m < materials; m++) {
+        lit = lit || (colour(u16(mat, 2 + 12 * m)) == 0x7F7F7F && colour(u16(mat, 4 + 12 * m)) == 0xFFFFFF);
+    }
+    if (!lit) {
+        const Bytes like(mat.begin() + 2, mat.begin() + 14);
+        col.resize(2 + 4 * (size_t)colours);
+        add32(col, 0x7F7F7FFF);
+        add32(col, 0xFFFFFFFF);
+        set16(col, 0, (uint16_t)(colours + 2));
+        mat.resize(2 + 12 * (size_t)materials);
+        mat.insert(mat.end(), like.begin(), like.end());
+        set16(mat, 2 + 12 * (size_t)materials, colours);
+        set16(mat, 4 + 12 * (size_t)materials, (uint16_t)(colours + 1));
+        set16(mat, 0, (uint16_t)(materials + 1));
+    }
+
+    const std::map<std::string, const Bytes*> made{ { "OBJ1", &obj }, { "STRG", &strg }, { "COL1", &col }, { "MAT1", &mat } };
+    Bytes out{ 'F', 'O', 'R', 'M', 0, 0, 0, 0, 'H', 'B', 'I', 'N' };
+    auto write = [&](const std::string& tag, const Bytes& data) {
+        out.insert(out.end(), tag.begin(), tag.end());
+        add32(out, (uint32_t)data.size());
+        out.insert(out.end(), data.begin(), data.end());
+        out.resize(out.size() + (out.size() & 1));
+    };
+    // The model's own motions (MTN1) are MP1's too: each names its joint by its place in STRG, and MP1 moves a joint
+    // it does not find at address 0 (the end of its rules screen plays them).
+    bool moved = false;
+    for (const Model::Chunk& c : clothes->chunks) {
+        if (c.tag == "MTN1") {
+            for (const Model::Chunk& own : body->chunks) {
+                if (!moved && own.tag == "MTN1" && own.data.size() >= 2) {
+                    Bytes motion = own.data;
+                    set16(motion, 0, (uint16_t)(u16(motion, 0) + names));
+                    write(own.tag, motion);
+                }
+            }
+            moved = true;
+            continue;
+        }
+        const auto m = made.find(c.tag);
+        write(c.tag, m == made.end() ? c.data : *m->second);
+    }
+    const uint32_t size = (uint32_t)out.size() - 8;
+    for (int i = 0; i < 4; i++) {
+        out[4 + i] = (uint8_t)(size >> (24 - 8 * i));
+    }
+    return out;
+}

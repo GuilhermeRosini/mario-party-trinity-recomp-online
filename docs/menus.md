@@ -268,7 +268,8 @@ or Start closes the list.
 How it is made: the option's screen is MP3's `func_801138F8_msetup`, which other options share, so
 `func_80113E88_msetup` runs a copy of it with the buttons for a party and MP3's own for a duel. The buttons, the ON and
 OFF marks, the arrows and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FDC, `src/logos.cpp`), the
-box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it can be any size. ALL and EASY are 16-colour
+box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it can be any size;
+each step of its growing is a jump to every piece (`recomp_hud_sprite_nudge`), as the renderer's smoothing pulled them apart. ALL and EASY are 16-colour
 pictures of one palette, so ALL turns grey by the palette while its side shows. `combined_minigame_choices(choices, put)`
 is 0x8F000FD4. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board
 overlay, which isn't in memory at the setup.

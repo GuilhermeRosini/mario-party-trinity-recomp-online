@@ -97,7 +97,8 @@ board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combine
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0 and 0x8F000FD8 the coin bank's, and
-0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`).
+0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
+`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
 
 ## What the patch does with it
 

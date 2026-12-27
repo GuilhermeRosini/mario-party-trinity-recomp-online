@@ -165,6 +165,7 @@ void combined_boards_map_roms();
 const std::vector<uint8_t>& combined_boards_guest_rom(combined_roms::Game game); // src/boards.cpp's
 uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items (MP3's, a bit each) the board can't use
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
+const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 int combined_boards_costume(uint8_t* rdram); // src/boards.cpp: the party's board's costume (party_costumes), -1 none
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
@@ -5688,6 +5689,8 @@ namespace {
         // there and its title of the practice page, from MP2's ROM, whose number a guest asks for with FROM_MP2 over it.
         constexpr guest_dirs::FileRange QUIT_FILES[] = { { 0x000094, 0x000094 } };
         constexpr guest_dirs::FileRange PRACTICE_FILES[] = { { 0x0B001A, 0x0B001A }, { 0x0B0022, 0x0B0023 } };
+        // MP2's Battle space's pictures, the board's and the map view's (mp1-patches/battle_spaces.c), asked for the same way.
+        constexpr guest_dirs::FileRange BATTLE_FILES[] = { { 0x0A0035, 0x0A0035 }, { 0x0A0053, 0x0A0053 } };
         constexpr uint32_t FROM_MP2 = 0x02000000;
         guest_dirs::PanelFiles panel_files;
 
@@ -5701,6 +5704,7 @@ namespace {
             const std::vector<uint8_t>& mp2 = combined_boards_guest_rom(combined_roms::MP2);
             if (!mp2.empty()) {
                 guest_dirs::take_panel_files(mp2, PRACTICE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
+                guest_dirs::take_panel_files(mp2, BATTLE_FILES, panel_files, guest_dirs::MP2_FS, FROM_MP2);
             }
             for (Guest& g : guests) {
                 g.high_bytes = guest_dirs::uncompressed(guest_dirs::file_bytes(rom, MP3_FS, g.mp3_dir, g.high));
@@ -9916,6 +9920,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
 // MP3's players, coins and Stars in, the scene's set up by mp2_goto_hook; or one of MP1's (scene.game 1, mp1_goto_hook). It leaves what the scene moved in changes,
 // s16[8]: each player's coins, then each one's Stars, for MP3's board to give or take by its own rules. False if MP2 is
 // not there to play it, and nothing changed.
+static int16_t scene_battles[4] = { -1, -1, -1, -1 }; // the battle spaces of the party whose scene MP1 plays
 static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const char* name) {
     const int holder = scene.player;
     const bool mp1 = scene.game == 1;
@@ -9940,7 +9945,9 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 #if COMBINED_WITH_MP1
     mp3_music::wanted = mp1 && scene.id != mp1::BOARD_INTRO;
 #endif
+    if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
+    std::fill_n(scene_battles, 4, (int16_t)-1);
 
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
@@ -10076,6 +10083,14 @@ extern "C" void combined_panel_item(uint8_t* rdram, recomp_context* ctx) {
 }
 
 #if COMBINED_WITH_MP1
+// mp1-patches/battle_spaces.c's: combined_battle_space(n), the n-th battle space of the party whose scene this is; -1
+// past its last, and outside one.
+extern "C" void combined_battle_space(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int n = (int32_t)ctx->r4;
+    ctx->r2 = (gpr)(int32_t)(n >= 0 && n < 4 ? scene_battles[n] : -1);
+}
+
 // combined_item_used(character, item): MP1's scene used that player's item; the ones after it move up. MP3's player loses
 // it as the scene ends (play_guest_scene).
 extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {

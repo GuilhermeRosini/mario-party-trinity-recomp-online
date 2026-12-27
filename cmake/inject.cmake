@@ -84,7 +84,7 @@ set(room_pictures [=[{
 set(board_costumes [=[{
     "id": "board_costumes",
     "label": "Costumes on Boards",
-    "help": "What the players wear in a party on one of Mario Party 1's boards that has a costume: DK's Jungle Adventure, Yoshi's Tropical Island, Mario's Rainbow Castle, Wario's Battle Canyon, Eternal Star and Bowser's Magma Mountain. On: a costume from Mario Party 2 that fits the board. Off: their usual clothes, as in Mario Party 1, in the minigames too. It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes always have them.",
+    "help": "What the players wear in a party on Mario Party 1's and 3's boards. On: a costume from Mario Party 2 on the boards that one fits, such as pirates on Yoshi's Tropical Island and Deep Bloober Sea. Off: their usual clothes, as in those games, in the minigames too. It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes always have them.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [
@@ -96,7 +96,7 @@ set(board_costumes [=[{
 set(minigame_costumes [=[{
     "id": "minigame_costumes",
     "label": "Costumes in Minigames",
-    "help": "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's and six of Mario Party 1's. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
+    "help": "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that Costumes on Boards dresses. Off: their usual clothes, as in Mario Party 2. On: the board's costume, in every game's minigames. A minigame that dresses the players itself still does. It changes from the next minigame on.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [

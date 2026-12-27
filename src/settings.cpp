@@ -17,8 +17,9 @@
 // src/combined.cpp). Off, as the games themselves have it. Also in cmake/inject.cmake, and a setting an online match's
 // players must share (src/online.cpp), as the models are in the game's memory.
 //
-// Costumes on Boards: whether a party on one of the six MP1 boards with a costume wears it (board_costume in
-// src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as Costumes in Minigames.
+// Costumes on Boards: whether a party on one of the MP1 or MP3 boards with a costume wears it (board_costume and
+// own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
+// Costumes in Minigames.
 #include <atomic>
 #include <string>
 #include <vector>
@@ -150,12 +151,11 @@ void combined_graphics_options(recomp::config::Config& graphics) {
     graphics.add_enum_option(
         board_costumes_option,
         "Costumes on Boards",
-        "What the players wear in a party on one of Mario Party 1's boards that has a costume: DK's Jungle Adventure, "
-        "Yoshi's Tropical Island, Mario's Rainbow Castle, Wario's Battle Canyon, Eternal Star and Bowser's Magma "
-        "Mountain."
+        "What the players wear in a party on Mario Party 1's and 3's boards."
         "<br/>"
-        "<b>On:</b> a costume from Mario Party 2 that fits the board. "
-        "<b>Off:</b> their usual clothes, as in Mario Party 1, in the minigames too. "
+        "<b>On:</b> a costume from Mario Party 2 on the boards that one fits, such as pirates on Yoshi's Tropical "
+        "Island and Deep Bloober Sea. "
+        "<b>Off:</b> their usual clothes, as in those games, in the minigames too. "
         "It changes the next time the board loads, such as after a minigame. Mario Party 2's own boards with costumes "
         "always have them.",
         board_costumes_options,
@@ -173,8 +173,8 @@ void combined_graphics_options(recomp::config::Config& graphics) {
     graphics.add_enum_option(
         minigame_costumes_option,
         "Costumes in Minigames",
-        "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's and six of "
-        "Mario Party 1's."
+        "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's, and "
+        "those of Mario Party 1's and 3's that Costumes on Boards dresses."
         "<br/>"
         "<b>Off:</b> their usual clothes, as in Mario Party 2. "
         "<b>On:</b> the board's costume, in every game's minigames. A minigame that dresses the players itself still "

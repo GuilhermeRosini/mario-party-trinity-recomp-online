@@ -2260,14 +2260,14 @@ namespace {
     }
 
     // The characters' costumes of five of MP2's boards (Western, Pirate, Horror, Space and Mystery Land, 0 to 4 here, in
-    // MP2's own order), worn by a party on one of those boards, or on one of the six of MP1's that have one of them too
-    // (src/boards.cpp, board_costume): on MP1's boards in MP1's own scenes always, as MP2's own scenes have them on its
-    // boards, and in every minigame and MP3's scenes with Costumes in Minigames On (docs/boards.md, Board costumes). A
-    // costume is a low and a high model in the character's MP2 dir, 0xD4 to
-    // 0xDD, with the skeleton, the object names and the faces' texture names of the character's own models there and in
-    // MP3, so any scene that plays motions on the one plays them on the other. While such a party's scene runs, the
-    // character's models are the costume's in the dir's file table: the high and medium ones the high costume (the
-    // medium's face textures have the high one's names), the low one the low costume.
+    // MP2's own order), worn by a party on one of those boards, or on one of MP1's or MP3's that have one of them too
+    // (src/boards.cpp, board_costume and own_board_costume): on MP1's and MP3's boards in their own scenes always, as
+    // MP2's own scenes have them on its boards, and in every minigame with Costumes in Minigames On (docs/boards.md,
+    // Board costumes). A costume is a low and a high model in the character's MP2 dir, 0xD4 to 0xDD, with the skeleton,
+    // the object names and the faces' texture names of the character's own models there and in MP3, so any scene that
+    // plays motions on the one plays them on the other. While such a party's scene runs, the character's models are the
+    // costume's in the dir's file table: the high and medium ones the high costume (the medium's face textures have the
+    // high one's names), the low one the low costume.
     namespace party_costumes {
         constexpr int COSTUMES = 5, CHARACTERS = 8;
         constexpr int FIRST = 0xD4; // MP2's file of costume 0's low model; its high one next, then costume 1's

@@ -2074,12 +2074,12 @@ extern "C" void combined_board_guest(uint8_t* rdram, recomp_context* ctx) {
 // lib/mario-party-engine's Character Models option (MP3's own models swap by it): whether it is High Detail.
 namespace mp_character_models { bool high(); }
 
-// The costume the players wear on a guest board, one of MP2's five in its own order (0 Western Land's cowboy, 1 Pirate
-// Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's explorer), -1 for their usual
-// clothes. The one place that says so: the board, its game's scenes and the minigames all ask here. MP2 dresses its
+// The costume the players wear on a guest board (own_board_costume has MP3's), one of MP2's five in its own order (0
+// Western Land's cowboy, 1 Pirate Land's pirate, 2 Horror Land's wizard, 3 Space Land's space suit, 4 Mystery Land's
+// explorer), -1 for their usual clothes. The board, its game's scenes and the minigames all ask here. MP2 dresses its
 // players so on its own five (Bowser Land has none); MP1 has no costumes, and six of its boards have the one that fits
-// them (docs/decisions.md, 79), unless Costumes on Boards is Off. They are MP2's files, so without its ROM there
-// are none.
+// them (docs/decisions.md, 79), unless Costumes on Boards is Off. They are MP2's files, so without its ROM there are
+// none.
 static int board_costume(const BoardEntry& board) {
     static constexpr struct { const char* board; int costume; } worn[] = {
         { "mp2-western-land", 0 }, { "mp2-pirate-land", 1 }, { "mp2-horror-land", 2 }, { "mp2-space-land", 3 },

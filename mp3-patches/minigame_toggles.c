@@ -2,10 +2,11 @@
 // Mini-Game option is a star with ALL (Normal Play) on one side and EASY on the other; Normal Play has a button for
 // each game beside it here, which leaves that game's minigames out, and Easy Play one that opens a list of every
 // minigame to draw from, a page for each game. Up and Down go from the star to the buttons, A presses one, Left, Right or
-// B go back to the star. The list grows out of Tumble's caption and shrinks back into it.
+// B go back to the star, and Start goes on with the side shown from any of them. The list grows out of Tumble's caption
+// and shrinks back into it.
 //
 // Each choice is its own option's: a Normal party draws from the games left on, an Easy one from the list's, which is
-// the easy set until it is changed. src/minigame_toggles.cpp keeps them, and mp3-patches/roulette.c asks
+// the easy set until it is changed. The list's "Apply to Normal Play" has a Normal party draw by both. src/minigame_toggles.cpp keeps them, and mp3-patches/roulette.c asks
 // minigame_allowed for each it might draw.
 
 #include "patches.h"
@@ -29,6 +30,7 @@ typedef struct MinigameChoices {
     u8 games;       // Normal Play's games, a bit each: MP1's the lowest
     u8 own_easy;    // the list was changed from the easy set
     u8 easy[3][16]; // Easy Play's minigames, by game and ID
+    u8 normal;      // the list is Normal Play's too
 } MinigameChoices;
 void combined_minigame_choices(MinigameChoices* choices, s32 put);
 __asm__(".globl combined_minigame_choices\n combined_minigame_choices = 0x8F000FD4\n");
@@ -81,6 +83,7 @@ extern TextWindow* D_800CC69C_main;
 #define KINDS 6 // enums.h's, MINIGAME_4P to MINIGAME_1V1
 #define EASY 0x80
 #define ALL_GAMES 7
+#define ALL_KINDS -1
 #define MP2_ROOM_ONLY 5 // the end of its Item list, Driver's Ed's courses, which no party plays
 #define SPRITE_HIDDEN 0x8000
 
@@ -220,7 +223,21 @@ void minigame_choices_read(void) {
 }
 
 s32 minigame_allowed(s32 game, s32 id, s32 easy) {
-    return easy ? list_has(game, id) : choices.games >> (game - 1) & 1;
+    return (easy || choices.games >> (game - 1) & 1) && ((!easy && !choices.normal) || list_has(game, id));
+}
+
+// The games, a bit each, a party still draws any of its minigames from: for a kind that has none left. Normal Play's
+// own where the list leaves nothing of them.
+s32 minigame_games(s32 easy) {
+    s32 games = 0;
+    s32 i;
+
+    for (i = 0; i < GAMES * 128; i++) {
+        if (minigame_allowed(i / 128 + 1, i % 128, easy)) {
+            games |= 1 << i / 128;
+        }
+    }
+    return games == 0 && !easy ? choices.games : games;
 }
 
 // A picture as a sprite, -1 without it.
@@ -308,19 +325,25 @@ static void text_set(s16 window, s32 message) {
     }
 }
 
-// The buttons left of the star: the games' on ALL, the list's on EASY.
+// The buttons left of the star: the games' on ALL, the list's on EASY. An arrow above and one below them, MP3's own of
+// the star's two sides turned upright, show that Up and Down go there; all four are smaller than MP3 has its two.
 #define BUTTON_DETAIL 2
 #define BUTTON_X 44
-#define BUTTONS_Y 40
-#define BUTTONS_STEP 31
+#define BUTTONS_Y 43
+#define BUTTONS_STEP 29
 #define BUTTON_Y 72 // the star's, and the arrows'
+#define ARROW_SCALE 0.7f
+#define ARROW_GAP 24 // from a button's middle to its arrow's
 #define BUTTON_PRIORITY 0x2800
 #define BUTTON_TEXT_PRIORITY 0x2328
 #define ON_STAR -1
+#define LABEL_W 80 // the label's lines, set from the left as every text: as wide as they are
+#define LABEL2_W 62
 
 static s16 button_group;
 static s16 button_anims[GAMES];
-static s16 button_text;
+static s16 button_texts[2]; // the list's, a line each
+static s16 arrow_anims[2];  // MP3's, the left and the right one
 static s32 button_games[GAMES]; // the games', top to bottom; 0 the list's
 static s32 button_count;
 
@@ -349,10 +372,12 @@ static void buttons_focus(s32 focus) {
             HuSprScaleSet(button_group, i, scale, scale);
         }
     }
-    if (button_text != -1) {
-        f32 scale = focus == 0 ? 0.9f : 0.8f;
+    for (i = 0; i < 2; i++) {
+        if (button_texts[i] != -1) {
+            f32 scale = focus == 0 ? 0.9f : 0.8f;
 
-        func_8005BB18_main(button_text, scale, scale);
+            func_8005BB18_main(button_texts[i], scale, scale);
+        }
     }
 }
 
@@ -369,9 +394,11 @@ static void buttons_hide(void) {
             button_anims[i] = -1;
         }
     }
-    if (button_text != -1) {
-        func_8005F364_main(button_text);
-        button_text = -1;
+    for (i = 0; i < 2; i++) {
+        if (button_texts[i] != -1) {
+            func_8005F364_main(button_texts[i]);
+            button_texts[i] = -1;
+        }
     }
     button_count = 0;
 }
@@ -394,7 +421,7 @@ static void buttons_show(s32 easy) {
             return;
         }
     }
-    button_group = HuSprGrpCreate(button_count, 0);
+    button_group = HuSprGrpCreate(button_count + 2, 0);
     if (button_group == -1) {
         button_count = 0;
         return;
@@ -402,9 +429,18 @@ static void buttons_show(s32 easy) {
     for (i = 0; i < button_count; i++) {
         button_draw(i, ON_STAR);
     }
+    for (i = 0; i < 2; i++) { // MP3's left one is the one up, its right one the one down
+        sprite_set(button_group, button_count + i, arrow_anims[i], BUTTON_PRIORITY, BUTTON_X,
+                   i == 0 ? buttons_y(0) - ARROW_GAP : buttons_y(button_count - 1) + ARROW_GAP, ARROW_SCALE, ARROW_SCALE);
+        if (arrow_anims[i] != -1) {
+            func_800552DC_main(button_group, button_count + i, 90.0f);
+        }
+    }
     if (easy) {
-        button_text = text_make(BUTTON_X + 5, BUTTON_Y, 0x60, 0x24, 0.8f, BUTTON_TEXT_PRIORITY);
-        text_set(button_text, (s32)(u32) "\x0B" "Enable\x5F" "Disable\n  Mini\x3DGames");
+        button_texts[0] = text_make(BUTTON_X, BUTTON_Y - 6, LABEL_W, 0x14, 0.8f, BUTTON_TEXT_PRIORITY);
+        button_texts[1] = text_make(BUTTON_X, BUTTON_Y + 6, LABEL2_W, 0x14, 0.8f, BUTTON_TEXT_PRIORITY);
+        text_set(button_texts[0], (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable\x16\x19");
+        text_set(button_texts[1], (s32)(u32) "\x0B\x05\x0F" "Mini\x3DGames\x16\x19");
     }
 }
 
@@ -437,7 +473,7 @@ static void button_say(s32 i, s32 only) {
     func_8010B82C_msetup((s32)(u32)words);
 }
 
-// ALL in greys while a game is left out. Its picture and EASY's are 16-colour ones of one palette, so it is the palette
+// ALL in greys while any minigame is left out of Normal Play. Its picture and EASY's are 16-colour ones of one palette, so it is the palette
 // that greys, while ALL's side shows.
 static u16 icon_colours[16];
 static u16* icon_palette;
@@ -479,9 +515,17 @@ static void icon_grey(s32 grey) {
     }
 }
 
-static s32 games_all_on(void) {
-    s32 here = games_here();
+static s32 list_count(s32 game, s32 of_kind, s32 on);
 
+static s32 normal_draws_all(void) {
+    s32 here = games_here();
+    s32 i;
+
+    for (i = 1; i <= GAMES; i++) {
+        if (choices.normal && game_here(i) && list_count(i, ALL_KINDS, FALSE) != 0) {
+            return FALSE;
+        }
+    }
     return (choices.games & here) == here;
 }
 
@@ -526,8 +570,12 @@ static s32 games_all_on(void) {
 #define BAR_PRIORITY 0x130
 #define PILL_PRIORITY 0x120
 #define LIST_TEXT_PRIORITY 0x110
-
-#define ALL_KINDS -1
+// The switch at the box's top right, over the title's arrow: its text and, under it, its pill.
+#define NORMAL_TEXT_W 100
+#define NORMAL_TEXT_X (BOX_X + BOX_W - 8 - NORMAL_TEXT_W / 2)
+#define NORMAL_TEXT_Y 31
+#define NORMAL_PILL_Y 44
+#define ON_NORMAL -1 // the row chosen, above the page's first
 
 typedef struct Row {
     s8 kind;
@@ -543,7 +591,8 @@ enum { // the group's sprites
     AT_LOGO,
     AT_ARROWS,
     AT_PILLS = AT_ARROWS + 2, // each row's OFF, ON, and those two on the row chosen
-    AT_END = AT_PILLS + ROWS * 4
+    AT_NORMAL = AT_PILLS + ROWS * 4, // the switch's, as a row's
+    AT_END = AT_NORMAL + 4
 };
 enum { // their pictures, the same up to the pills
     ANIM_PILLS = AT_PILLS,
@@ -562,6 +611,7 @@ static s32 page_game;
 static s16 menu_group;
 static s16 menu_anims[ANIM_END];
 static s16 menu_title;
+static s16 menu_normal;
 static s16 menu_names[ROWS];
 
 static void row_add(s32 kind, s32 id, s32 name) {
@@ -725,9 +775,14 @@ static void rows_marks(s32 top, s32 at) {
             menu_show(AT_PILLS + i * 4 + j, j == pill);
         }
     }
+    for (j = 0; j < 4; j++) {
+        menu_show(AT_NORMAL + j, j == (choices.normal ? 1 : 0) + (at == ON_NORMAL ? 2 : 0));
+    }
     if (menu_anims[AT_BAR] != -1) {
-        func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + SCROLL_X) / 2 - 3, row_y(at - top));
-        menu_show(AT_BAR, TRUE);
+        if (at != ON_NORMAL) {
+            func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + SCROLL_X) / 2 - 3, row_y(at - top));
+        }
+        menu_show(AT_BAR, at != ON_NORMAL);
     }
     if (menu_anims[AT_THUMB] != -1 && row_count > ROWS) {
         s32 long_y = SCROLL_H * ROWS / row_count;
@@ -748,8 +803,9 @@ static void rows_names(s32 top) {
     }
 }
 
-// The page of a game from its top: its logo, rows and marks. The logo is large, so only this one's is loaded.
-static void page_open(s32 game) {
+// The page of a game from its top, the row at chosen: its logo, rows and marks. The logo is large, so only this one's
+// is loaded.
+static void page_open(s32 game, s32 at) {
     page_game = game;
     rows_make();
     menu_show(AT_LOGO, FALSE);
@@ -761,7 +817,7 @@ static void page_open(s32 game) {
                1.0f / PAGE_LOGO_DETAIL);
     menu_show(AT_LOGO, TRUE);
     rows_names(0);
-    rows_marks(0, 0);
+    rows_marks(0, at);
 }
 
 // The next game here from page_game, step 1 or -1.
@@ -782,6 +838,7 @@ static void menu_make(void) {
         menu_anims[i] = -1;
     }
     menu_title = -1;
+    menu_normal = -1;
     for (i = 0; i < ROWS; i++) {
         menu_names[i] = -1;
     }
@@ -822,6 +879,10 @@ static void menu_make(void) {
     }
     for (i = 0; i < ROWS * 4; i++) {
         sprite_set(menu_group, AT_PILLS + i, menu_anims[ANIM_PILLS + i % 4], PILL_PRIORITY, PILL_X, row_y(i / 4),
+                   1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
+    }
+    for (i = 0; i < 4; i++) {
+        sprite_set(menu_group, AT_NORMAL + i, menu_anims[ANIM_PILLS + i], PILL_PRIORITY, PILL_X, NORMAL_PILL_Y,
                    1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
     }
 }
@@ -878,13 +939,15 @@ static void menu_run(void) {
         box_move(0, BOX_FRAMES);
         menu_title = text_make(PAGE_X, TITLE_Y, TITLE_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
         text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
+        menu_normal = text_make(NORMAL_TEXT_X, NORMAL_TEXT_Y, NORMAL_TEXT_W, 0x14, 0.6f, LIST_TEXT_PRIORITY);
+        text_set(menu_normal, (s32)(u32) "\x0B" "Apply to Normal Play");
         for (i = 0; i < ROWS; i++) {
             menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
         }
         menu_show(AT_ARROWS, TRUE);
         menu_show(AT_ARROWS + 1, TRUE);
         page_game = GAME_MP3;
-        page_open(page_next(1)); // the first one here
+        page_open(page_next(1), 0); // the first one here
         func_8010D684_msetup(D_8011A948_msetup, &held);
     }
     while (menu_group != -1) {
@@ -899,7 +962,11 @@ static void menu_run(void) {
             break;
         }
         if (pad & PAD_A) {
-            if (row_press(&rows[at])) {
+            if (at == ON_NORMAL) {
+                HuAudFXPlay(SOUND_PRESS);
+                choices.normal ^= 1;
+                rows_marks(top, at);
+            } else if (row_press(&rows[at])) {
                 HuAudFXPlay(SOUND_PRESS);
                 rows_marks(top, at);
             } else {
@@ -912,8 +979,9 @@ static void menu_run(void) {
 
             if (game != page_game) {
                 HuAudFXPlay(SOUND_MOVE);
-                at = top = frames = 0;
-                page_open(game);
+                at = at == ON_NORMAL ? ON_NORMAL : 0;
+                top = frames = 0;
+                page_open(game, at);
             }
             continue;
         }
@@ -924,8 +992,8 @@ static void menu_run(void) {
         step = pad & PAD_UP ? -1 : pad & PAD_DOWN ? 1 : 0;
         if (step != 0) {
             to = at + step;
-            if (to < 0 || to >= row_count) { // around the ends, but not while held
-                to = frames > REPEAT_AFTER ? at : to < 0 ? row_count - 1 : 0;
+            if (to < ON_NORMAL || to >= row_count) { // around the ends, but not while held
+                to = frames > REPEAT_AFTER ? at : to < ON_NORMAL ? row_count - 1 : ON_NORMAL;
             }
         } else if (pad & (PAD_L | PAD_R)) { // as many as are shown
             to = clamped(at + (pad & PAD_L ? -ROWS : ROWS), 0, row_count - 1);
@@ -934,7 +1002,7 @@ static void menu_run(void) {
         if (to != at) {
             HuAudFXPlay(SOUND_MOVE);
             at = to;
-            new_top = clamped(new_top, at - ROWS + 1, at);
+            new_top = clamped(new_top, at - ROWS + 1, at == ON_NORMAL ? 0 : at);
             new_top = clamped(new_top, 0, row_count > ROWS ? row_count - ROWS : 0);
             if (new_top != top) {
                 top = new_top;
@@ -950,6 +1018,9 @@ static void menu_run(void) {
         menu_marks_hide();
         if (menu_title != -1) {
             func_8005F364_main(menu_title);
+        }
+        if (menu_normal != -1) {
+            func_8005F364_main(menu_normal);
         }
         for (i = 0; i < ROWS; i++) {
             if (menu_names[i] != -1) {
@@ -1001,13 +1072,14 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
     s32 side = 0;
     s32 said = -1;
     s32 focus = ON_STAR;
+    s32 i;
 
     func_8010B998_msetup();
     arg0->unk4 = side;
     choices_read();
     button_group = -1;
     button_anims[0] = button_anims[1] = button_anims[2] = -1;
-    button_text = -1;
+    button_texts[0] = button_texts[1] = -1;
     button_count = 0;
 
     func_8010E4BC_msetup(&models, 2, 0);
@@ -1015,12 +1087,20 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
     icon = models[1][12];
     anim = HmfAnimRead(*(HmfData**)(*(u8**)0x800D03F8 + star * 0xC0 + 0x64), file, D_8011A6D8_msetup);
     icon_find(anim);
-    icon_grey(!games_all_on());
+    icon_grey(!normal_draws_all());
     func_8001C448_main(star);
     func_80032FC0_main(anim, 1, 1);
     func_8010E4D8_msetup(&models, 2);
     func_80032FF8_main(anim, side);
     arrows = func_8010DE38_msetup(0x60, 0xE0, 0x48);
+    for (i = 0; i < 2; i++) { // its two pictures, each in a slot of its own, and what they were made from
+        s16 slot = arrows == NULL ? -1 : arrows->model[i];
+
+        arrow_anims[i] = arrows == NULL ? -1 : arrows->model[2 + i];
+        if (slot != -1) {
+            HuSprScaleSet(*(s16*)(*(u8**)0x800CD1DC + slot * 0x24 + 4), 0, ARROW_SCALE, ARROW_SCALE);
+        }
+    }
     func_8010B82C_msetup(texts[0]);
     func_8010B858_msetup();
 
@@ -1044,7 +1124,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
         }
         pad = func_8010D684_msetup(D_8011A948_msetup, &held);
 
-        if (focus == ON_STAR && (pad & PAD_A)) {
+        if ((focus == ON_STAR && (pad & PAD_A)) || (pad & PAD_START)) { // Start from the buttons too
             HuAudFXPlay(SOUND_PRESS);
             arg0->unk4 = side;
             break;
@@ -1071,7 +1151,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
             arrows->work[0] = dir > 0 ? 4 : 3;
             star_turn(star, 180.0f, 180.0f + dir * 180.0f, dir * 45.0f);
             func_80032FF8_main(anim, side);
-            icon_grey(side == 0 && !games_all_on());
+            icon_grey(side == 0 && !normal_draws_all());
             star_turn(star, 0.0f, dir * 180.0f, dir * 45.0f);
             Hu3DModelRotSet(star, 0.0f, dir * 180.0f, 0.0f);
             buttons_show(side);
@@ -1099,7 +1179,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
             } else if (game_press(button_games[focus])) {
                 HuAudFXPlay(SOUND_PRESS);
                 button_draw(focus, focus);
-                icon_grey(!games_all_on());
+                icon_grey(!normal_draws_all());
                 button_say(focus, FALSE);
             } else {
                 HuAudFXPlay(SOUND_NO);

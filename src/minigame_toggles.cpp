@@ -1,7 +1,8 @@
 // Which minigames a party draws from, as party setup's Mini-Game screen has them set (mp3-patches/minigame_toggles.c):
-// the games Normal Play draws from, and the minigames Easy Play does. Kept from one party to the next in a file beside
-// the launcher's ROMs, a line for each that is not as it starts out: "games 5" (a bit each, MP1's the lowest) and
-// "easy " and the list's bytes in hex, a bit for each minigame. No such line: every game, and the easy set.
+// the games Normal Play draws from, the minigames Easy Play does, and whether that list is Normal Play's too. Kept from
+// one party to the next in a file beside the launcher's ROMs, a line for each that is not as it starts out: "games 5" (a
+// bit each, MP1's the lowest), "easy " and the list's bytes in hex, a bit for each minigame, and "normal 1" (the list is
+// Normal Play's too). No such line: every game, the easy set, and Easy Play's alone.
 //
 // In an online match they are the host's, as the guest boards' records are (src/board_records.cpp): each player's
 // program starts the match with the host's, and changes them by the match's own presses, so every roulette is drawn from
@@ -30,6 +31,7 @@ namespace {
         int games = GAMES;
         bool own_easy = false; // the list was changed: easy is it
         std::array<uint8_t, EASY> easy{};
+        bool normal = false; // the list is Normal Play's too
 
         bool operator==(const Choice&) const = default;
     };
@@ -46,6 +48,10 @@ namespace {
                 return false;
             }
             to.games = line[6] - '0';
+            return true;
+        }
+        if (line.rfind("normal ", 0) == 0) {
+            to.normal = line.size() > 7 && line[7] == '1';
             return true;
         }
         if (line.rfind("easy ", 0) != 0 || line.size() < 5 + EASY * 2) {
@@ -81,6 +87,9 @@ namespace {
                 lines += hex;
             }
             lines += '\n';
+        }
+        if (choice.normal) {
+            lines += before + "normal 1\n";
         }
         return lines;
     }
@@ -138,7 +147,7 @@ bool combined_minigame_toggles::use_line(const std::string& line) {
 }
 
 // combined_minigame_choices(choices, put): the choice into the patch's MinigameChoices (its games' bits, whether the
-// easy list is the player's own, and that list), or with put from it, and kept.
+// easy list is the player's own, that list, and whether it is Normal Play's too), or with put from it, and kept.
 extern "C" void combined_minigame_choices(uint8_t* rdram, recomp_context* ctx) {
     const gpr choices = ctx->r4;
     Choice& choice = kept();
@@ -148,6 +157,7 @@ extern "C" void combined_minigame_choices(uint8_t* rdram, recomp_context* ctx) {
         for (size_t i = 0; i < EASY; i++) {
             MEM_B(2 + i, choices) = (int8_t)choice.easy[i];
         }
+        MEM_B(2 + EASY, choices) = choice.normal ? 1 : 0;
         return;
     }
     choice.games = (uint8_t)MEM_B(0, choices);
@@ -159,7 +169,9 @@ extern "C" void combined_minigame_choices(uint8_t* rdram, recomp_context* ctx) {
             on += choice.easy[i] >> b & 1;
         }
     }
-    fprintf(stderr, "[combined] minigames: Normal Play's games %d%d%d (MP1, MP2, MP3), Easy Play's %d%s\n",
-        choice.games & 1, choice.games >> 1 & 1, choice.games >> 2 & 1, on, choice.own_easy ? "" : ", the easy set");
+    choice.normal = MEM_B(2 + EASY, choices) != 0;
+    fprintf(stderr, "[combined] minigames: Normal Play's games %d%d%d (MP1, MP2, MP3), Easy Play's %d%s%s\n",
+        choice.games & 1, choice.games >> 1 & 1, choice.games >> 2 & 1, on, choice.own_easy ? "" : ", the easy set",
+        choice.normal ? ", Normal Play's too" : "");
     save();
 }

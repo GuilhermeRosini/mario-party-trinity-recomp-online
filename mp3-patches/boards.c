@@ -166,8 +166,8 @@ typedef struct GuestBoard {
                                // 0x0800 the first player a Bowser Bomb (mp3-patches/bowser_bomb.c's item 20)
     /* 0x4C */ GuestEvent event[GUEST_EVENTS];
     /* 0x64C */ s16 game;      // its game: GAME_MP2 or GAME_MP1
-    /* 0x64E */ s16 options;   // an MP1 board's party options (MP1_EVENT_BLOCK and the rest, below), a test's Event
-                               // Block and dice blocks (MP1_TEST_*), and a test's Bonus (TEST_BONUS, any guest board)
+    /* 0x64E */ s16 options;   // a test's bits only (TEST_BONUS, TEST_TOADS, TEST_BABY, TEST_NIGHT): the party's MP1
+                               // options are asked for apart (mp1_options, below), as MP3's own boards have them too
     /* 0x650 */ u32 rom;       // its game's ROM's place in MP3's cartridge space
     /* 0x654 */ u32 models;    // its game's board models' table: {data number, its shadow's, scale, shadow's}
     /* 0x658 */ s16 mapBg;     // its board's whole-board picture, the Board view's (in hvq, as bg), -1 none
@@ -184,16 +184,18 @@ typedef struct GuestBoard {
     /* 0x678 */ Vec addedShopAt[2];    // and where it stands, in the units of the board's file
     /* 0x690 */ s16 battleSpaces[4];   // an MP1 board's Mini-Game and Mushroom spaces that are battle spaces while the
                                        // party's Battle Spaces option is on (MP1_BATTLE_SPACES), -1 none
-    /* 0x698 */ u32 battlePicFs;       // MP2's file system, for the picture of them (MP1 has none), 0 without MP2
+    /* 0x698 */ u32 mp2Fs; // MP2's file system, whichever game's the board is, 0 without MP2: the players' costumes'
+                           // (COSTUME_DATA), and an MP1 board's battle spaces' picture's
 } GuestBoard; // size 0x69C
 
 #define GAME_MP2 1
 #define GAME_MP1 2
 
-// An MP1 board's party options, saved with the party (MP1's Event Block, below, has the rest of them).
-#define MP1_OPTIONS ((u8)GwSystem.boardData.bytes[8])
-#define MP1_ITEM_SHOP 0x40 // the board has item shops (addedShops), which MP1 never gave it: off unless asked for
-#define MP1_BATTLE_SPACES 0x80 // a few of its spaces are battle spaces (battleSpaces), as MP2's boards have: off too
+// The party's MP1 options, saved with it (MP1's Event Block, below, has the rest of them).
+static s32 mp1_options(void);
+#define MP1_OPTIONS mp1_options()
+#define MP1_ITEM_SHOP 0x40 // an MP1 board's only: it has item shops (addedShops), which MP1 never gave it, if asked for
+#define MP1_BATTLE_SPACES 0x80 // an MP1 board's only too: a few of its spaces are battle spaces (battleSpaces), as MP2's
 
 // The host: Chilly Waters, its board file and background.
 #define HOST_BOARD 0
@@ -386,8 +388,10 @@ static void* guest_file(u32 fs, s32 dir, s32 file) {
 }
 
 // ---- The guest's own models: its files by its data numbers, made as MP3's own are (MBModelCreate's table), for its
-// board's own pieces (Western Land's train, DK's Whomps). A data number with GUEST_DATA set is the guest's.
+// board's own pieces (Western Land's train, DK's Whomps). A data number with GUEST_DATA set is the guest's; with
+// COSTUME_DATA too, a player's costume's, in MP2's file system whichever game's the board is.
 #define GUEST_DATA 0x40000000
+#define COSTUME_DATA 0x20000000
 #define MP2_PORTRAITS 0xCE798 // MP2's speakers' portraits in its ROM, a data number each (as MP3's D_800A25D0_main)
 
 // ---- A guest speaker's portrait in a board window: window.c's func_8005B7B8_main, which puts a portrait (MP3's data
@@ -521,7 +525,8 @@ RECOMP_PATCH u16 func_8000B108_main(s32 arg0, s32 arg1) {
     u16 model;
 
     if ((arg0 & GUEST_DATA) && (g = guest_board()) != NULL) {
-        return Hu3DModelCreate(guest_file(g->fs, (arg0 >> 16) & 0x3FFF, arg0 & 0xFFFF), arg1);
+        return Hu3DModelCreate(guest_file((arg0 & COSTUME_DATA) ? g->mp2Fs : g->fs, (arg0 >> 16) & 0x1FFF,
+                                          arg0 & 0xFFFF), arg1);
     }
     if (arg0 != MENU_BACKDROP) {
         s32 file = combined_story_file(arg0);
@@ -559,11 +564,17 @@ f32 combined_board_scale(void) {
 // at 1 is unchanged: Bowser Land's parade). A guest board's events zoom in (1.6 at a space's event, 1.3 after it),
 // where the sprite stood at 1/zoom of the point's distance from the middle, short of it toward the middle: Pirate
 // Land's cannon bursts, off the players they hit; Mr. I's fee, on the player's head instead of over it.
-void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]) {
+static void zoomed_3d_to_2d(Vec* pos, f32 pos2d[2]) {
     MBCamera3Dto2D(pos, pos2d);
+    pos2d[0] = 160.0f + (pos2d[0] - 160.0f) * MBCameraZoomGet();
+    pos2d[1] = 120.0f + (pos2d[1] - 120.0f) * MBCameraZoomGet();
+}
+
+void combined_board_3d_to_2d(Vec* pos, f32 pos2d[2]) {
     if (guest_board() != NULL) {
-        pos2d[0] = 160.0f + (pos2d[0] - 160.0f) * MBCameraZoomGet();
-        pos2d[1] = 120.0f + (pos2d[1] - 120.0f) * MBCameraZoomGet();
+        zoomed_3d_to_2d(pos, pos2d);
+    } else {
+        MBCamera3Dto2D(pos, pos2d);
     }
 }
 
@@ -685,9 +696,9 @@ static Object* guest_model(s32 index) {
     return guest_model_as(index, 0);
 }
 
-// A player's piece on the board (MP3's shared board, 105D50.c): on an MP2 board with costumes, the players wear the
-// board's (combined_board_costume), as in MP2, which puts its players in them for the whole party; MP3 made them in
-// MP3's own models, so they wore their costumes in MP2's opening and lost them as play began. The costume models share
+// A player's piece on the board (MP3's shared board, 105D50.c): on a guest board with costumes, the players wear the
+// board's (combined_board_costume): on MP2's as in MP2, which puts its players in them for the whole party, and on six
+// of MP1's the one of MP2's five that fits it. MP3 made them in MP3's own models. The costume models share
 // the character's skeleton, so MP3's motions (arg1) play on them; made as MP3's piece is (its row of the board models'
 // table, D_80100850, for the shadow and scales). Waluigi's and Daisy's are made on their own MP3 models
 // (src/costumes.cpp). The Bowser Suit's pieces (arg2 1 and 2) are MP3's.
@@ -714,14 +725,11 @@ RECOMP_PATCH void MBPlayerModelCreate(s16 playerNo, u32* arg1, s32 arg2) {
 
     switch (arg2) {
         case 0:
-            costume = 0;
-            if (guest_board() != NULL && guest.game == GAME_MP2) {
-                costume = combined_board_costume(guest_read, chr);
-            }
+            costume = guest_board() != NULL ? combined_board_costume(guest_read, chr) : 0;
             if (costume != 0) {
                 row = &D_80100850_shared_board[D_80101754_shared_board[chr]];
-                player->player_obj = MBModelFileCreate(GUEST_DATA | costume, row->shadow, row->scale, row->shadowScale,
-                                                       arg1);
+                player->player_obj = MBModelFileCreate(GUEST_DATA | COSTUME_DATA | costume, row->shadow, row->scale,
+                                                       row->shadowScale, arg1);
                 player->player_obj->unk8 = D_80101754_shared_board[chr];
             } else {
                 player->player_obj = MBModelCreate(D_80101754_shared_board[chr], arg1);
@@ -969,7 +977,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     if (guest_pics_set != set || guest_pics_fs != g->fs) {
         guest_pics_free();
         for (i = 0; i < GUEST_PICS; i++) {
-            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->battlePicFs : 0;
+            u32 fs = game != 1 || i != MP1_BATTLE ? g->fs : MP1_OPTIONS & MP1_BATTLE_SPACES ? g->mp2Fs : 0;
 
             if (guest_pic_files[game][set][i] != 0 && fs != 0) {
                 guest_pics[i] = guest_file(fs, GUEST_PIC_DIR, guest_pic_files[game][set][i]);
@@ -3388,8 +3396,8 @@ static void guest_events_add(GuestBoard* g) {
 // Hidden blocks are the board's own game's. An MP2 board's are MP2's two, 20 coins and a Star, each on a blue space
 // while Bonus is on: MP3's coin and Star blocks, which MP3 hides only then (10C230.c's MBBlockMasuUpdate, under board
 // flag 0xF, Bonus), and not its Item block, MP3's own. An MP1 board's is MP1's Event Block (mp1_event_block_land),
-// not MP3's. MBBlockMasuUpdate places a block where its space is -1 (none yet) or another block's, and MBMain finds one
-// where a player lands on its space: a block the board hasn't is given a space no board has, each its own, so it is
+// not MP3's; the others have it beside their own where the party's setup turned it on. MBBlockMasuUpdate places a
+// block where its space is -1 (none yet) or another block's, and MBMain finds one where a player lands on its space: a block the board hasn't is given a space no board has, each its own, so it is
 // never placed and never found.
 //
 // The blocks MP3 places go on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them
@@ -3404,8 +3412,7 @@ static s16 guest_blocks[1] = { -1 };
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
 #define TEST_BABY 0x1000  // and on an MP2 board, a test's Baby Bowser (COMBINED_BOARD_BABY) at the test's start (test_star)
 #define TEST_NIGHT 0x2000 // and on an MP2 board, a test's night on Horror Land (COMBINED_BOARD_NIGHT), Bowser Land's
-                          // parade (COMBINED_BOARD_PARADE) or Space Land's speed traps (COMBINED_BOARD_TRAP): MP1's
-                          // test bits share it, on an MP1 board alone
+                          // parade (COMBINED_BOARD_PARADE) or Space Land's speed traps (COMBINED_BOARD_TRAP)
 
 static void guest_blocks_set(GuestBoard* g) {
     MBMasuBlockTblSet(guest_blocks);
@@ -4677,10 +4684,8 @@ static void guest_block_create(s32 p, s32 model) {
     }
 }
 
-// A guest's picture (its data number) shown over player p's head, or taken down with -1.
-static void guest_sign_shown(s32 p, s32 sign) {
-    GuestBoard* g = guest_board();
-    void* data;
+// A picture's file shown over player p's head, or the one there taken down with NULL.
+static void sign_shown(s32 p, void* data) {
     Vec pos;
     f32 pos2d[2];
 
@@ -4689,7 +4694,7 @@ static void guest_sign_shown(s32 p, s32 sign) {
         HuSprKill(wl_sign_sprite);
         wl_sign = wl_sign_sprite = -1;
     }
-    if (p < 0 || g == NULL || (data = guest_file(g->fs, (sign >> 16) & 0x3FFF, sign & 0xFFFF)) == NULL) {
+    if (data == NULL) {
         return;
     }
     wl_sign_sprite = func_80055810_main(data);
@@ -4702,8 +4707,15 @@ static void guest_sign_shown(s32 p, s32 sign) {
     pos.x = GwPlayer[p].player_obj->coords.x;
     pos.y = GwPlayer[p].player_obj->coords.y + D_80105708_shared_board;
     pos.z = GwPlayer[p].player_obj->coords.z;
-    combined_board_3d_to_2d(&pos, pos2d);
+    zoomed_3d_to_2d(&pos, pos2d);
     func_80054904_main(wl_sign, 0, pos2d[0], pos2d[1]);
+}
+
+// The guest's picture (its data number) there, or taken down with -1.
+static void guest_sign_shown(s32 p, s32 sign) {
+    GuestBoard* g = guest_board();
+
+    sign_shown(p, p < 0 || g == NULL ? NULL : guest_file(g->fs, (sign >> 16) & 0x3FFF, sign & 0xFFFF));
 }
 
 // The way shown over player p's head (MP2's sign for it), or taken down with -1.
@@ -4740,7 +4752,7 @@ static s32 wl_direction_block(s32 p) {
     return forward;
 }
 
-// ---- MP1's Event Block, an MP1 board's hidden block (decision 36) when the party has it (MP1_EVENT_BLOCK): hidden on
+// ---- MP1's Event Block, a hidden block on any board when the party has it (MP1_EVENT_BLOCK, decision 36): hidden on
 // one of the board's blue or red spaces, hidden again elsewhere once found, and found where a player lands on its
 // space, after the space's own events (MBMasuEventCall, bowser_bomb.c's, calls mp1_event_block_land at a landing), as
 // MP1's. Its die, a third each, as MP1's, each MP1's own scene played in MP1 (combined_mp1_play): Koopa gives the
@@ -4749,20 +4761,27 @@ static s32 wl_direction_block(s32 p) {
 // it is played here with MP1's words: Koopa's and Bowser's the same, Boo a stand-in that steals up to 10 coins. The
 // block is MP3's hidden block.
 //
-// The party's MP1 options (the GuestBoard's options, kept with the party at MB1_SaveInit) are saved with it in
-// boardData's byte 8, and the Event Block's space, plus one (0 none yet), in its half word 3.
-#define MP1_EVENT_SPACE (GwSystem.boardData.halfWordBytes[3])
+// The party's MP1 options are saved with it in boardData, and so is the Event Block's space, plus one (0 none yet): on
+// a guest board in its byte 8 (kept at MB1_SaveInit) and its half word 3; on MP3's own boards, which keep things of
+// their own there (its first five half words), in its byte 14 and its half word 6. MP3's boards each have a SaveInit
+// of their own, so theirs are kept at the party's first turn (mp1_turn_start), OWN_OPTIONS_KEPT with them.
+#define OWN_OPTIONS (GwSystem.boardData.bytes[14])
+#define OWN_OPTIONS_KEPT 0x80
+#define OWN_BOARDS 6 // MP3's party boards, by current_board_index; the Duel maps follow
+#define MP1_EVENT_SPACE (GwSystem.boardData.halfWordBytes[guest_board() != NULL ? 3 : 6])
 #define MP1_EVENT_BLOCK 0x01
 #define MP1_SPEED_BLOCK 0x02
 #define MP1_SLOW_BLOCK 0x04
 #define MP1_WARP_BLOCK 0x08
 #define MP1_PLUS_BLOCK 0x10
 #define MP1_MINUS_BLOCK 0x20
+#define MP1_DICE_BLOCKS (MP1_SPEED_BLOCK | MP1_SLOW_BLOCK | MP1_WARP_BLOCK | MP1_PLUS_BLOCK | MP1_MINUS_BLOCK)
 #define MP1_TEST_ANY 0x100 // a test's (COMBINED_EVENT_BLOCK): the Event Block found at every landing, with this outcome
 #define MP1_TEST_OUTCOME(o) (((o) >> 9) & 3) // 1 Koopa, 2 Boo, 3 Bowser; 0 the die's
 #define MP3_HIDDEN_BLOCK 0x1301FB // MP3's hidden block's model (EE660.c's func_800DC9F8_shared_board)
-#define MP1_EVENT_BLOCK_MODEL (GUEST_DATA | 0x000A0003) // MP1's Event Block (its func_80041F24's)
-#define MP1_EVENT_PICTURE(what) (GUEST_DATA | ((what) == 1 ? 0x000A000E : (what) == 0 ? 0x000A000F : 0x000A0010)) // and what it gave, over the player: Boo's, Koopa's, Bowser's shell
+#define MP1_BLOCKS_DIR 0xA // MP1's files of these: its blocks' models and pictures
+#define MP1_EVENT_BLOCK_MODEL 0x3 // its Event Block (its func_80041F24's)
+#define MP1_EVENT_PICTURE(what) ((what) == 1 ? 0xE : (what) == 0 ? 0xF : 0x10) // and what it gave, over the player: Boo's, Koopa's, Bowser's shell
 #define MP1_EVENT_FOUND 0x180 // MP1's messages: the block found; Koopa's 20 coins and after; Bowser's
 #define MP1_KOOPA 0x382
 #define MP1_KOOPA_AFTER 0x383
@@ -4770,19 +4789,44 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_BOWSER_ALL 0x184
 #define MP1_BOWSER_NONE 0x185
 
+// The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
+// at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM.
+s32 combined_mp1_blocks(s32 what);
+__asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
+#define MP1_FS ((u32)combined_mp1_blocks(1))
+
+static s32 mp1_options(void) {
+    if (MP1_FS == 0) {
+        return 0; // a party saved with them, continued without MP1's ROM
+    }
+    if (guest_board() != NULL) {
+        return (u8)GwSystem.boardData.bytes[8];
+    }
+    return GwSystem.current_board_index < OWN_BOARDS ? (u8)OWN_OPTIONS & ~OWN_OPTIONS_KEPT : 0;
+}
+
+// One of MP1's files of the blocks, whichever game's board is played; NULL where it can't be read.
+static void* mp1_block_file(s32 file) {
+    u32 fs = MP1_FS;
+
+    return fs != 0 ? guest_file(fs, MP1_BLOCKS_DIR, file) : NULL;
+}
+
 // MP1's message in a board window, with MP3's speaker's portrait (CHARACTER_IMAGES, -1 none).
+#define MP1_MESSAGE 0x20000 // combined_board_message's: MP1's on any board
 static void mp1_say(s32 speaker, s32 id) {
-    combined_board_message(id, wl_text);
+    combined_board_message(MP1_MESSAGE | id, wl_text);
     MBDlgWinInsertCreate(speaker, (s32)wl_text, GwPlayer[GwSystem.current_player_index].chr + 0x1C00, 0, 0, 0, 0);
     func_800EC9DC_shared_board();
     MBDlgWinClose();
     MBDlgWinKill();
 }
 
+// A space it can be hidden on: a blue or red one without one of MP3's hidden blocks.
 static s32 mp1_event_space(s32 space) {
     s32 type = MBMasuGet(space)->space_type;
 
-    return type == 1 || type == 2; // blue, red
+    return (type == 1 || type == 2) && space != kakusiMasuCoin && space != kakusiMasuStar && space != kakusiMasuItem;
 }
 
 // The Event Block hidden on another of the board's blue or red spaces than not (-1 any).
@@ -4877,27 +4921,30 @@ static void mp1_event_boo(s32 cur) {
 }
 
 void mp1_event_block_land(s16 space) {
-    GuestBoard* g = guest_board();
+    s32 test;
     s32 cur = GwSystem.current_player_index;
     GW_PLAYER* me = &GwPlayer[cur];
     Process* proc = HuPrcCurrentGet();
     s32 what;
     s32 i;
 
-    if (g == NULL || g->game != GAME_MP1 || cur >= 4 || !(MP1_OPTIONS & MP1_EVENT_BLOCK)) {
+    if (cur >= 4 || !(MP1_OPTIONS & MP1_EVENT_BLOCK)) {
         return;
     }
-    if (!(g->options & MP1_TEST_ANY) && MP1_EVENT_SPACE != space + 1) {
+    test = combined_mp1_blocks(0);
+    if (!(test & MP1_TEST_ANY) && MP1_EVENT_SPACE != space + 1) {
         return;
     }
-    what = MP1_TEST_OUTCOME(g->options) != 0 ? MP1_TEST_OUTCOME(g->options) - 1 : MBRand(3.0f);
+    what = MP1_TEST_OUTCOME(test) != 0 ? MP1_TEST_OUTCOME(test) - 1 : MBRand(3.0f);
     combined_board_trace(31, cur, space, what);
 
     // Found, as MP3's hidden blocks are (10C230.c's MBMain): the block over the player, who jumps and hits it.
     MBPlayerVibrate(-1, 5);
     HuPrcChildLink(proc, MBCameraZoomMotStart(1.6f));
     HuPrcChildWait();
-    guest_block_create(cur, MP1_EVENT_BLOCK_MODEL);
+    if (D_800CDBD0_main[cur].unk_16 == -1) {
+        block_create(cur, mp1_block_file(MP1_EVENT_BLOCK_MODEL));
+    }
     if (D_800CDBD0_main[cur].unk_16 == -1) {
         block_create(cur, DataRead(MP3_HIDDEN_BLOCK)); // MP1's file not read
     }
@@ -4911,11 +4958,11 @@ void mp1_event_block_land(s16 space) {
         HuPrcVSleep();
     }
     D_8010570F_shared_board = 0;
-    guest_sign_shown(cur, MP1_EVENT_PICTURE(what)); // what it gave, as MP1 shows it where the block was
+    sign_shown(cur, mp1_block_file(MP1_EVENT_PICTURE(what))); // what it gave, as MP1 shows it where the block was
     MBPlayerMotionSet(cur, -1, 2);
     HuPrcSleep(30);
     mp1_say(-1, MP1_EVENT_FOUND);
-    guest_sign_shown(-1, 0);
+    sign_shown(-1, NULL);
 
     if (combined_mp1_play(what == 0 ? MP1_SCENE_KOOPA : what == 1 ? MP1_SCENE_BOO : MP1_SCENE_BOWSER, cur)) {
         what = -1; // played in MP1
@@ -4959,6 +5006,8 @@ enum { MP1_PLUS, MP1_MINUS, MP1_SPEED, MP1_SLOW, MP1_WARP };
 #define MP1_TEST_BLOCK(o) (((o) >> 11) & 7) // a test's (COMBINED_MP1_BLOCK): every roll that block (1 Plus to 5 Warp)
 static const u8 mp1_block_bits[] = { MP1_PLUS_BLOCK, MP1_MINUS_BLOCK, MP1_SPEED_BLOCK, MP1_SLOW_BLOCK, MP1_WARP_BLOCK };
 static s32 mp1_block = -1; // this turn's roll's block, -1 a die's
+static s32 mp1_turn;       // in a player's turn before the walk, whose plain roll can be one: not a board's own dice,
+                           // rolled in its events (Waluigi's Island's) or for the turn order
 static s32 mp1_warp_to = -1; // the Warp's: who the player swaps with
 
 static s16 mp1_player_space(s32 p) {
@@ -4987,20 +5036,23 @@ static s32 mp1_block_shown = -1; // the block over the player: its kind, -1 a di
 static s32 mp1_block_turn = -1;  // the turn and player it was chosen for (turn << 2 | player), -1 none
 
 static s32 mp1_block_choose(s32 p) {
-    GuestBoard* g = guest_board();
     s32 key = GwSystem.current_turn << 2 | p;
+    s32 options = MP1_OPTIONS;
+    s32 test;
     s32 kind;
 
+    // None of them, nothing drawn: a party without them rolls as its board's own game does.
+    if (!mp1_turn || p >= 4 || p != GwSystem.current_player_index || !(options & MP1_DICE_BLOCKS)) {
+        return -1;
+    }
     if (mp1_block_turn == key) {
         return mp1_block_shown;
     }
     mp1_block_turn = key;
     mp1_block_shown = -1;
-    if (g == NULL || g->game != GAME_MP1 || p >= 4) {
-        return -1;
-    }
-    kind = MP1_TEST_BLOCK(g->options) != 0 ? MP1_TEST_BLOCK(g->options) - 1 : rand8() & 0x1F;
-    if (kind > MP1_WARP || !(MP1_OPTIONS & mp1_block_bits[kind])) {
+    test = combined_mp1_blocks(0);
+    kind = MP1_TEST_BLOCK(test) != 0 ? MP1_TEST_BLOCK(test) - 1 : rand8() & 0x1F;
+    if (kind > MP1_WARP || !(options & mp1_block_bits[kind])) {
         return -1;
     }
     if (kind == MP1_WARP && (mp1_warp_to = mp1_warp_target(p)) < 0) {
@@ -5030,7 +5082,8 @@ static void mp1_block_roll(s32 p, UnkDiceRelated* entry) {
 
 // MP1's block, its own model (its files 0xA0000, the Warp's 0xA0001) with its kind's numbers (a tile animation each,
 // 0xA0004 the plain one's, then Plus's, Minus's, Speed's and Slow's), as MP1's func_80040780 makes it: MP3's maker's
-// work (EE660.c's func_800DC128_shared_board, below) on MP1's files, its motions the same. 0 if it was not made.
+// work (EE660.c's func_800DC128_shared_board, below) on MP1's files, its motions the same. A plain die is MP1's on an
+// MP1 board alone, and MP3's on the others. 0 if it was not made.
 static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
     GuestBoard* g = guest_board();
     s32 kind;
@@ -5039,11 +5092,14 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
     s32 i;
     void* data;
 
-    if (g == NULL || g->game != GAME_MP1 || p >= 4 || entry->unk_0A != 0) {
+    if (p >= 4 || entry->unk_0A != 0) {
         return 0;
     }
     kind = mp1_block_choose(p) + 1; // MP1's: 0 a die, 1 Plus, 2 Minus, 3 Speed, 4 Slow, 5 Warp
-    if ((data = guest_file(g->fs, 0xA, kind == 5 ? 1 : 0)) == NULL) {
+    if (kind == 0 && (g == NULL || g->game != GAME_MP1)) {
+        return 0;
+    }
+    if ((data = mp1_block_file(kind == 5 ? 1 : 0)) == NULL) {
         return 0;
     }
     entry->unk_16 = Hu3DModelCreate(data, 0x6A9);
@@ -5051,7 +5107,7 @@ static s32 mp1_block_model(s32 p, UnkDiceRelated* entry) {
     func_8001C8A8_main(entry->unk_16, 1);
     Hu3DModelScaleSet(entry->unk_16, 0.0f, 0.0f, 0.0f);
     func_8001C2FC_main(entry->unk_16, 0x20000, 0x20000);
-    entry->unk_2C = kind != 5 ? guest_file(g->fs, 0xA, 4 + kind) : NULL;
+    entry->unk_2C = kind != 5 ? mp1_block_file(4 + kind) : NULL;
     if (entry->unk_2C != NULL) {
         entry->unk_1A[0] = HmfAnimCreate(HmfModelData[entry->unk_16].hmf, entry->unk_2C, 0, "tile01_DEF");
         entry->unk_1A[1] = func_80032694_main(HmfModelData[entry->unk_16].hmf, entry->unk_1A[0], 0, "tile02_DEF");
@@ -5280,12 +5336,38 @@ RECOMP_PATCH void func_800DBC2C_shared_board_000EF84C(s32 arg0) {
     func_800DB884_shared_board(arg0);
 }
 
+// A player's turn begins (MBMain's MBMasuEventCall(-5, 7)), before the roll. The first on one of MP3's own boards keeps
+// the options with the party: none in Story Mode, whose setup has no rows, or in a party begun before they were there.
+// The Event Block is hidden here where it isn't yet, the board's own hidden blocks placed by now.
+void mp1_turn_start(void) {
+    s32 options = 0;
+
+    mp1_turn = 1;
+    if (guest_board() == NULL) {
+        if (GwSystem.current_board_index >= OWN_BOARDS) {
+            return;
+        }
+        if (!((u8)OWN_OPTIONS & OWN_OPTIONS_KEPT)) {
+            if (GwSystem.current_turn <= 1 && !(GwSystem.playMode & 4)) {
+                options = combined_mp1_blocks(0) & (MP1_EVENT_BLOCK | MP1_DICE_BLOCKS);
+            }
+            OWN_OPTIONS = OWN_OPTIONS_KEPT | options;
+            MP1_EVENT_SPACE = 0;
+            mp1_block_turn = -1;
+        }
+    }
+    if ((MP1_OPTIONS & MP1_EVENT_BLOCK) && MP1_EVENT_SPACE <= 0) {
+        mp1_event_block_place(-1);
+    }
+}
+
 void mp1_block_after(void) {
     s32 cur = GwSystem.current_player_index;
     s32 kind = mp1_block;
 
+    mp1_turn = 0;
     mp1_block = -1;
-    if (kind < 0 || cur >= 4 || guest_board() == NULL) {
+    if (kind < 0 || cur >= 4) {
         return;
     }
     combined_board_trace(33, cur, kind, mbWalkNum);
@@ -13643,9 +13725,11 @@ static s32 bl_counted(s16 space) {
 // the shape of Bowser's face, its data 0/0x17, a 64x64 mask in the same format as MP3's shape wipes' (a circle, a burst,
 // a Boo, ...), with no Bowser among them. MP3's shape wipe (type 0xC) reads its picture, a Boo, with wipe.c's
 // func_800635F4_main(0x18); while bl_wipe_pic is a guest data number (dir << 16 | file), it reads that from the guest
-// instead. wl_fade_out/in's type 0, MP3's stripes, closed the parade in black bands across the screen.
+// instead (from MP1 with MP1_WIPE_PIC, a scene of MP1's on any board). wl_fade_out/in's type 0, MP3's stripes, closed
+// the parade in black bands across the screen.
 #define BL_WIPE_SHAPE 0xC
 #define BL_WIPE_PIC 0x17
+#define MP1_WIPE_PIC 0x40000000 // mp3-patches/chance_time.c's MP1_WIPE has it too
 static s32 bl_wipe_pic = -1;
 
 void* WipeMalloc(s32 size);
@@ -13659,9 +13743,10 @@ RECOMP_PATCH void* func_800635F4_main(s32 id) {
     s16* size = WIPE_SHAPE_SIZE;
     s32 guest = 0;
     s32 i;
+    u32 fs = bl_wipe_pic < 0 ? 0 : (bl_wipe_pic & MP1_WIPE_PIC) ? MP1_FS : g != NULL ? g->fs : 0;
 
-    if (bl_wipe_pic >= 0 && g != NULL) {
-        data = guest_file(g->fs, bl_wipe_pic >> 16, bl_wipe_pic & 0xFFFF);
+    if (fs != 0) {
+        data = guest_file(fs, (bl_wipe_pic >> 16) & 0x3FFF, bl_wipe_pic & 0xFFFF);
         guest = data != NULL;
     }
     if (data == NULL) {
@@ -14802,8 +14887,10 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     GwSystem.forceShopHost = 0;
     GwSystem.boardData.halfWordBytes[1] = 0;
     mp1_block_turn = -1;
-    guest_read = -1; // read again: party setup's rows (mp1_options.c) set the options after board select read it
-    GwSystem.boardData.bytes[8] = guest_board() != NULL ? (u8)guest_board()->options : 0; // MP1_OPTIONS
+    mp1_turn = 0;
+    guest_read = -1; // read again: none, where the party's is Chilly Waters itself and the last was a guest's
+    GwSystem.boardData.bytes[8] = // MP1_OPTIONS
+        guest_board() != NULL ? combined_mp1_blocks(0) & 0xFF : 0; // a test's bits left out
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
     }
@@ -15632,9 +15719,6 @@ static void guest_object_setup(GuestBoard* g) {
     if (g->options & TEST_BONUS) {
         _SetFlag(0x1B); // MP3's Bonus, which the party's start reads into the board's flag 0xF
         GWBoardFlagSet(0xF);
-    }
-    if (g->game == GAME_MP1 && (MP1_OPTIONS & MP1_EVENT_BLOCK) && MP1_EVENT_SPACE <= 0) {
-        mp1_event_block_place(-1);
     }
     combined_items_setup();
     item_hooks_set();

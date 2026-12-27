@@ -172,6 +172,7 @@ int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP
 const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
+int combined_boards_costume(uint8_t* rdram); // src/boards.cpp: the party's board's costume (party_costumes), -1 none
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
 
 namespace {
@@ -230,6 +231,7 @@ namespace {
         // minigames (1 to 0x0A) are 2, its 2 vs 2 ones (0x0B to 0x14) 1.
         constexpr int TYPE_4P = 0, TYPE_1V3 = 2, TYPE_2V2 = 1, TYPE_BATTLE = 3, TYPE_DUEL = 4, TYPE_ITEM = 5;
         constexpr int32_t BOARDCALL = 0x47, INSTRUCTIONS = 0x70, RESULTS = 0x71, BATTLE_RESULTS = 0x74;
+        constexpr int32_t PARTY_END = 0x4F; // boardresult: the bonus Stars and the winner
         constexpr int32_t RESULTS_STAT = 0x12;           // what the instructions leave for a party minigame's results
         constexpr int16_t DUEL_WIN = 10;                 // the winner's bonusCoin (MBKettouResultExec)
         // The wipe's type (WipeExecAlways's, u8), set by WipeCreateIn and WipeCreateOut but for type 0xFF, which keeps
@@ -2256,8 +2258,10 @@ namespace {
     }
 
     // The characters' costumes of five of MP2's boards (Western, Pirate, Horror, Space and Mystery Land, 0 to 4 here, in
-    // MP2's own order), worn by a party on one of those boards in every minigame and scene it goes to, and not only on
-    // the board (docs/boards.md, Board costumes): a costume is a low and a high model in the character's MP2 dir, 0xD4 to
+    // MP2's own order), worn by a party on one of those boards, or on one of the six of MP1's that have one of them too
+    // (src/boards.cpp, board_costume): on MP1's boards in MP1's own scenes always, as MP2's own scenes have them on its
+    // boards, and in every minigame and MP3's scenes with Costumes in Minigames On (docs/boards.md, Board costumes). A
+    // costume is a low and a high model in the character's MP2 dir, 0xD4 to
     // 0xDD, with the skeleton, the object names and the faces' texture names of the character's own models there and in
     // MP3, so any scene that plays motions on the one plays them on the other. While such a party's scene runs, the
     // character's models are the costume's in the dir's file table: the high and medium ones the high costume (the
@@ -2282,13 +2286,13 @@ namespace {
             return tested() < 0 ? combined_minigame_costumes_on() : tested() != 0;
         }
 
-        // The party's costume, by the board MP3 plays (in MP3's RDRAM); -1 none.
+        // The party's costume, by the board MP3 plays (in MP3's RDRAM), whatever the setting; -1 none.
+        int of_board(uint8_t* rdram) {
+            return forced() ? tested() - 10 : combined_boards_costume(rdram);
+        }
+        // And what it wears in a minigame, by the setting too.
         int of_party(uint8_t* rdram) {
-            if (forced()) {
-                return tested() - 10;
-            }
-            const int board = on() ? combined_boards_mp2_board(rdram) : -1;
-            return board >= 0 && board < COSTUMES ? board : -1;
+            return on() ? of_board(rdram) : -1;
         }
 
         // MP2's file system at `fs` in `rom` with Wario's Mystery Land high model again at the ROM's end, his head named
@@ -6048,8 +6052,8 @@ namespace {
             }
         }
 
-        // The players' models in MP2's five board costumes (party_costumes), for MP1's scenes of a party on one of those
-        // boards, made as the ROM is loaded: the six's MP2's costume on MP1's own model (combined_mp1_costume), the
+        // The players' models in MP2's five board costumes (party_costumes), for MP1's scenes and minigames of a party on
+        // a board with one, made as the ROM is loaded: the six's MP2's costume on MP1's own model (combined_mp1_costume), the
         // guests' MP3's model in it, a copy for each slot with its character's names (guest_dirs::slot_dirs). Parts of
         // colour alone have a texture of it (textured_colours). An address in the ROM by character and file (low and
         // high a costume, MP2's order); 0 for one not made, who plays in their own clothes.
@@ -6367,6 +6371,14 @@ namespace {
             }
         }
 
+        // The files put in the characters' dirs, back as they were: a scene's are its costumes alone.
+        void undress_files(uint8_t* rdram) {
+            for (auto r = riders.rbegin(); r != riders.rend(); ++r) {
+                put_entry(rdram, r->dir, r->file, r->entry);
+            }
+            riders.clear();
+        }
+
         void undress(uint8_t* rdram) {
             const gpr table = (gpr)(int32_t)MEM_W(0, FS_DIRS);
             for (auto d = dressed.rbegin(); d != dressed.rend(); ++d) {
@@ -6375,10 +6387,7 @@ namespace {
                 move_file_table(rdram, d->guest, d->entry);
             }
             dressed.clear();
-            for (auto r = riders.rbegin(); r != riders.rend(); ++r) {
-                put_entry(rdram, r->dir, r->file, r->entry);
-            }
-            riders.clear();
+            undress_files(rdram);
             for (auto k = rom_kept.rbegin(); k != rom_kept.rend(); ++k) {
                 mp1_rom_kept.writes(k->first);
                 mp1_rom[k->first] = k->second;
@@ -8911,6 +8920,19 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (from == mp1::INSTRUCTIONS || to == mp1::INSTRUCTIONS || to == mp1::CHANCE_TIME || to == mp1::BOWSER_SPACE) {
             if (to == mp1::CHANCE_TIME) minigame.outcome |= 0x200;
             if (to == mp1::INSTRUCTIONS) minigame.outcome |= 0x400 | ((int16_t)MEM_H(0, mp1::MINIGAME_ID) & 0xFF);
+            // The board's costume is off for Bowser's minigame, from its explanation on, unless Costumes in Minigames
+            // is On, and back on where it returns to him.
+            if (to == mp1::INSTRUCTIONS && !party_costumes::on() && minigame.costume >= 0) {
+                mp1_guest_dirs::undress_files(rdram);
+                fprintf(stderr, "[combined] MP1: the players in their usual clothes for Bowser's minigame\n");
+            }
+            else if (to == mp1::BOWSER_SPACE && mp1_guest_dirs::riders.empty() && minigame.costume >= 0) {
+                for (int i = 0; i < 4; i++) {
+                    mp1_guest_dirs::dress_costume(rdram, MEM_B(mp1::CHARACTER, mp1::PLAYERS + i * mp1::PLAYER_SIZE),
+                        minigame.players[i].character, minigame.costume);
+                }
+                fprintf(stderr, "[combined] MP1: the players in costume %d again\n", minigame.costume);
+            }
             fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: 0x%02X on to 0x%02X\n", seconds(), minigame.id, from,
                 to);
             return;
@@ -9744,8 +9766,10 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
-    party_costumes::dress_mp3(rdram, room_game == 0 && party_costumes::in_party(rdram, (int32_t)*overlay)
-        ? party_costumes::of_party(rdram) : -1);
+    // MP3's own party end (where nobody has a Star and the party no Bonus, on MP1's boards) is the board's, as the
+    // guest's end is; its other scenes are the minigames' and go by the setting.
+    party_costumes::dress_mp3(rdram, room_game != 0 || !party_costumes::in_party(rdram, (int32_t)*overlay) ? -1
+        : (int32_t)*overlay == mp3::PARTY_END ? party_costumes::of_board(rdram) : party_costumes::of_party(rdram));
     if (room_game != 0) {
         const int32_t to = (int32_t)*overlay;
         if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
@@ -9950,7 +9974,8 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
         return false;
     }
     minigame = scene;
-    minigame.costume = party_costumes::of_party(rdram);
+    // MP1's own scenes in the board's costume, as MP2's own have it from MP2, whatever the setting.
+    minigame.costume = mp1 ? party_costumes::of_board(rdram) : party_costumes::of_party(rdram);
     mp3_players(rdram);
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;
@@ -10143,8 +10168,8 @@ extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
 // for FLY_GUY_WARIO, the targets | the Star's place << 1 | the steps left << 5 | each player on path 3 << 8 | 1 << 12
 // for its second menu).
 // 0 if
-// it was not played (no MP1, or not on an MP1 board), else 0x100, with 0x200 where the Bowser space went on to Chance
-// Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
+// it was not played (no MP1, or not on an MP1 board, but for the Event Block's three), else 0x100,
+// with 0x200 where the Bowser space went on to Chance Time, 0x400 with the minigame's MP1 ID in the low byte where it went on to a minigame (LOTTERY_PEACH's low byte: the
 // lottery as it left it, as it came in), 0x800 where a roulette's result
 // was not 0 (ROULETTE_WON), a pot was planted (PEACH_PLANT), Mario's castle's scene left Bowser at its top (CASTLE_TOP
 // after it), the Whomp was paid (its WHOMP_PLACES turned), the door switch was (DOOR_PAID) or a Thwomp (THWOMP_PAID,
@@ -10160,7 +10185,12 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 #if COMBINED_WITH_MP1
     const int32_t overlay = (int32_t)ctx->r4;
-    const int board = combined_boards_mp1_board(rdram);
+    int board = combined_boards_mp1_board(rdram);
+    // The Event Block's three, which are no board's own, are played from MP2's and MP3's boards too, where the party has
+    // the block: as on MP1's first board, DK's Jungle Adventure.
+    if (board < 0 && (overlay == mp1::KOOPA || overlay == mp1::BOO || overlay == mp1::BOWSER)) {
+        board = 0;
+    }
     const char* name = overlay == mp1::CHANCE_TIME ? "MP1's Chance Time" : overlay == mp1::BOWSER_SPACE ?
         "MP1's Bowser space" : overlay == mp1::BOO ? "MP1's Boo" : overlay == mp1::KOOPA ? "MP1's Koopa" :
         overlay == mp1::BOWSER ? "MP1's Bowser" : overlay == mp1::KOOPA_START ? "MP1's Koopa at the start" :

@@ -130,8 +130,8 @@ void combined_graphics_options(recomp::config::Config& graphics) {
     graphics.add_enum_option(
         minigame_costumes_option,
         "Costumes in Minigames",
-        "What the players wear in the minigames of a party on one of Mario Party 2's boards with costumes: Western, "
-        "Pirate, Horror, Space and Mystery Land."
+        "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's and six of "
+        "Mario Party 1's."
         "<br/>"
         "<b>Off:</b> their usual clothes, as in Mario Party 2. "
         "<b>On:</b> the board's costume, in every game's minigames. A minigame that dresses the players itself still "

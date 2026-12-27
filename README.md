@@ -80,9 +80,10 @@ items work on every board, but for the few a board has no use for (no Koopa Kard
 | Mystery Land | The warps, the Slow Curse and the UFO rides |
 | Bowser Land | Bowser's Parade, his bank and his Item Shop |
 
-On an MP1 board, the party setup also asks for MP1's extras: the Event Block and the Speed, Slow, Warp, Plus and Minus
-Blocks. Item Shop there, off at first, puts MP3's item shops on the board, which MP1's boards never had. Battle Spaces, off at first
-too, makes three or four of its spaces MP2's and MP3's battle spaces.
+The party setup also asks for MP1's extras: the Event Block and the Speed, Slow, Warp, Plus and Minus Blocks. They are
+on for MP1's boards until you turn them off, and off for MP2's and MP3's until you turn them on. On an MP1
+board it asks for the Item Shop too, off at first: MP3's item shops on the board, which MP1's boards never had. Battle
+Spaces there, off at first too, makes three or four of its spaces MP2's and MP3's battle spaces.
 
 ### Minigames
 

@@ -1068,7 +1068,7 @@ RECOMP_PATCH void func_800F76A4_shared_board(s32 arg0) {
 // bobs there, and goes back up (MBBattleKuriboEnd). On an MP1 board 30 was in the player (issue 95's Goombas). Those
 // heights are multiplied by the board's scale, and his bob kept at the player's height, as the item space's Toad's
 // (above). MBKettouExec's own copy of MBBattleKuriboStart's code is that call here; the rest of it is MP3's. The battle
-// space's Goomba (func_800FB624) is not on an MP1 board, whose spaces have no battle space.
+// space's Goomba is made by its own routine (func_800FB624, below).
 extern Object* mbBattleKuriboMdl; // the Goomba
 extern Object* mbBattleKuriboUpperMdl;
 extern omObjData* mbBattleKuriboObj; // his bob
@@ -1417,4 +1417,302 @@ RECOMP_PATCH s32 MBKettouExec(GW_PLAYER* arg0, s32 arg1) {
     ret = kettou_exec(arg0, arg1);
     combined_banks_hold(0);
     return ret;
+}
+
+// The battle space (10C230.c's func_800FB624): the Goomba comes down, his roulette picks the stake, and everyone's coins
+// go in the pot; 0 where there is no battle. An MP1 board has them by its party's option (boards.c's MP1_BATTLE_SPACES).
+// MP3's, but for the Goomba, whose coming and going the routine had copies of: they are the calls above, at the
+// board's scale.
+extern u16 D_80101DE0_shared_board[];
+extern u16 D_80101E44_shared_board[];
+extern u8 (*D_80101E50_shared_board[])[3][5];
+extern s16 D_800CC698_main;
+s32 BoardGetTurnTier(s32 turn);
+
+RECOMP_PATCH s32 func_800FB624_shared_board_0010F244(GW_PLAYER* arg0) {
+    char sp20[16];
+    s32 sp3C;
+    s32 sp44;
+    s32 sp4C;
+    f32 var_f20;
+    f32 var_f22;
+    s32 var_a0;
+    s32 turnTier; // s3
+    s32 var_s1;
+    s32 var_s2;
+    s32 var_s3;
+    s32 var_s4;
+    s32 var_s5;
+    s32 var_s6;
+    void* temp_v0_4;
+    s32 i; // s0
+    s32 j;
+    u8 *table;
+
+    mbItemBtnF = 0;
+    func_8004A670_main(0xF);
+    HuPrcSleep(0x10);
+    D_800C9930_main = func_8004A5C4_main(0x3E);
+    mbItemBtnF = 1;
+
+    MBBattleKuriboStart(arg0, 0);
+
+    for (i = 0; i < MB_MAX_PLAYERS; i++) {
+        if (GwPlayer[i].coin >= 10) {
+            break;
+        }
+    }
+
+    HuAudFXPlay(0x25B);
+    var_s6 = 0;
+    if (i == MB_MAX_PLAYERS) {
+        func_800EC5EC_shared_board(6, 0x1301, 0x88);
+    } else {
+        turnTier = BoardGetTurnTier(-1);
+        for (i = 0, var_s4 = 0; i < MB_MAX_PLAYERS; i++) {
+            if (var_s4 < GwPlayer[i].coin) {
+                var_s4 = GwPlayer[i].coin;
+            }
+        }
+
+        for (j = 0; j < 3; j++) {
+            if (var_s4 < D_80101DE0_shared_board[j]) {
+                break;
+            }
+        }
+
+        var_s2 = MBRand(100.0f);
+
+        for (i = 0, table = D_80101E50_shared_board[j][0][0]; i < 5; i++) {
+            if (var_s2 < table[(turnTier * 5) + i]) {
+                break;
+            }
+        }
+
+        var_s4 = D_80101E44_shared_board[i];
+        var_s6 = i;
+        sp3C = MBRandCheck100(10);
+        if ((turnTier == 0) && ((MBRandCheck100(30)) != 0)) {
+            var_s6 = 0;
+            var_s4 = D_80101E44_shared_board[0];
+        }
+        func_800EC980_shared_board(6, 0x1300, NULL, 0, 0, 0, 0, 0x88);
+        func_800ECA38_shared_board();
+        MBDlgWinClose();
+        MBDlgWinKill();
+        var_s5 = HuSprGrpCreate(2U, 2U);
+        temp_v0_4 = DataRead(0x130113);
+        sp44 = func_80055810_main(temp_v0_4);
+        DataClose(temp_v0_4);
+        func_80055024_main(var_s5, 0, sp44, 0);
+        HuSprPriSet(var_s5, 0, 0x14U);
+        func_800550F4_main(var_s5, 0, 0);
+        HuSprAttrSet(var_s5, 0, 0x1000);
+        func_80054904_main(var_s5, 0, 0xA0, 0x78);
+        func_800554C4_main(var_s5, 0, -1);
+        temp_v0_4 = DataRead(0x130114);
+        sp4C = func_80055810_main(temp_v0_4);
+        DataClose(temp_v0_4);
+        func_80055024_main(var_s5, 1, sp4C, 0);
+        HuSprPriSet(var_s5, 1, 0xAU);
+        func_800550F4_main(var_s5, 1, 1);
+        HuSprAttrSet(var_s5, 1, 0x1000);
+        func_80054904_main(var_s5, 1, -0x28, 0x10);
+        func_800554C4_main(var_s5, 1, 0);
+
+        for (var_f20 = 0.0f; var_f20 < 1.0f; var_f20 += 0.1f) {
+            HuSprScaleSet(var_s5, 0, var_f20, var_f20);
+            HuSprScaleSet(var_s5, 1, var_f20, var_f20);
+            HuPrcVSleep();
+        }
+
+        HuSprScaleSet(var_s5, 0, 1.0f, 1.0f);
+        HuSprScaleSet(var_s5, 1, 1.0f, 1.0f);
+        i = 0;  /* current index */
+        var_s3 = 0;    /* tick counter */
+        var_s1 = 1;  /* spin speed */
+        var_s2 = 0;    /* slowdown counter */
+
+        for (;; HuPrcVSleep()) {
+            /* Update sprite to current index */
+            func_80055024_main(var_s5, 1, sp4C, i);
+
+            /* Count frames before next tick */
+            var_s3++;
+            if (var_s3 > var_s1) {
+                var_s3 = 0;
+                HuAudFXPlay(0x116);
+
+                i++;
+                if (i >= 5) {
+                    i = 0;
+                }
+            }
+
+            /* Slow down the spinner gradually */
+            var_s2++;
+            if (var_s2 < 9) {
+                continue;
+            }
+            var_s2 = 0;
+            var_s1++;
+            if (var_s1 <= 6) {
+                continue;
+            }
+            var_s1 = 6;
+
+            /* Check stop conditions */
+            if (sp3C != 0) {
+                /* Overshoot case (10% RNG) */
+                if (var_s6 != 4) {
+                    if (i == (var_s6 + 1)) {
+                        break;
+                    }
+                } else {
+                    if (i == 0) {
+                        break;
+                    }
+                }
+            } else {
+                /* Normal stop */
+                if (i == var_s6) {
+                    break;
+                }
+            }
+        }
+        func_80055024_main(var_s5, 1, sp4C, i);
+        HuPrcSleep(0x14);
+        if (sp3C != 0) {
+            HuAudFXPlay(0x116);
+            func_80055024_main(var_s5, 1, sp4C, var_s6);
+            HuPrcSleep(0xA);
+        }
+
+        if (var_s6 != 0) {
+            HuAudFXPlay(0x117);
+        } else {
+            HuAudFXPlay(0x118);
+        }
+
+        func_800F6A88_shared_board(var_s5, 0);
+        func_80054904_main(var_s5, 1, 0x78, 0x88);
+        if (var_s6 == 4) {
+            for (var_f22 = 0.0f; var_f22 <= 1080.0f; var_f22 += 50.0f) {
+                var_f20 = (sindf(var_f22) * 0.5f) + 1.0f;
+                HuSprScaleSet(var_s5, 1, var_f20, var_f20);
+                HuPrcVSleep();
+            }
+
+            for (; var_f22 <= 1440.0f; var_f22 += 40.0f) {
+                var_f20 = (sindf(var_f22) * 0.5f) + 1.0f;
+                HuSprScaleSet(var_s5, 1, var_f20, var_f20);
+                HuPrcVSleep();
+            }
+        } else {
+            for (var_f22 = 0.0f; var_f22 <= 720.0f; var_f22 += 40.0f) {
+                var_f20 = (sindf(var_f22) * 0.5f) + 1.0f;
+                HuSprScaleSet(var_s5, 1, var_f20, var_f20);
+                HuPrcVSleep();
+            }
+
+            for (; var_f22 <= 1080.0f; var_f22 += 30.0f) {
+                var_f20 = (sindf(var_f22) * 0.5f) + 1.0f;
+                HuSprScaleSet(var_s5, 1, var_f20, var_f20);
+                HuPrcVSleep();
+            }
+        }
+        HuSprScaleSet(var_s5, 1, 1.0f, 1.0f);
+        func_800F6A88_shared_board(var_s5, 2U);
+        func_80054904_main(var_s5, 1, -0x28, 0x10);
+        HuPrcSleep(0x1E);
+
+        for (var_f20 = 1.0f; var_f20 > 0.0f; var_f20 -= 0.1f) {
+            HuSprScaleSet(var_s5, 0, var_f20, var_f20);
+            HuSprScaleSet(var_s5, 1, var_f20, var_f20);
+            HuPrcVSleep();
+        }
+
+        HuSprScaleSet(var_s5, 0, 0.0f, 0.0f);
+        HuSprScaleSet(var_s5, 1, 0.0f, 0.0f);
+        HuSprGrpKill(var_s5);
+        HuSprKill(sp44);
+        HuSprKill(sp4C);
+        HuPrcSleep(3);
+
+        if (var_s4 == 0) {
+            var_s3 = -1;
+            var_s6 = 0;
+            func_800EC980_shared_board(6, 0x1304, NULL, 0, 0, 0, 0, 0x88);
+            func_800ECA38_shared_board();
+            MBDlgWinClose();
+            MBDlgWinKill();
+        } else {
+            var_s6 = 1;
+            var_s3 = -1;
+            var_a0 = 0;
+            for (i = 0; i < MB_MAX_PLAYERS; i++) {
+                if (GwPlayer[i].coin >= var_s4) {
+                    var_s3 = i;
+                    break;
+                } else {
+                    if (var_a0 < GwPlayer[i].coin) {
+                        var_s3 = i;
+                        var_a0 = GwPlayer[i].coin;
+                    }
+                }
+            }
+
+            var_s2 = 0; //coin total
+            for (i = 0; i < MB_MAX_PLAYERS; i++) {
+                if (GwPlayer[i].coin < var_s4) {
+                    GwPlayer[i].checkCoin = GwPlayer[i].coin;
+                    var_s2 += GwPlayer[i].coin;
+                    MBCoinChangeStatusCreate(i, -GwPlayer[i].coin);
+                    if (i == var_s3) {
+                        MBCoinTakeCreateSound(i, -GwPlayer[i].coin, 1);
+                    } else {
+                        MBCoinTakeCreateSound(i, -GwPlayer[i].coin, 0);
+                    }
+                } else {
+                    GwPlayer[i].checkCoin = var_s4;
+                    var_s2 += var_s4;
+                    MBCoinChangeStatusCreate(i, -var_s4);
+                    if (i == var_s3) {
+                        MBCoinTakeCreateSound(i, -var_s4, 1);
+                    } else {
+                        MBCoinTakeCreateSound(i, -var_s4, 0);
+                    }
+                }
+            }
+
+            HuPrcSleep(0x1E);
+            sprintf(sp20, "%d", var_s2);
+            if (var_s2 < (var_s4 * 4)) {
+                func_800EC980_shared_board(6, 0x1303, (u32)sp20, 0, 0, 0, 0, 0x88);
+                func_800ECA38_shared_board();
+            } else {
+                func_800EC980_shared_board(6, 0x1302, (u32)sp20, 0, 0, 0, 0, 0x88);
+            }
+            func_800ECA38_shared_board();
+            MBDlgWinClose();
+            MBDlgWinKill();
+            D_800CC698_main = var_s2;
+        }
+    }
+
+    if (var_s6 == 0) {
+        MBBattleKuriboEnd_0010DFA8();
+        mbItemBtnF = 0;
+        func_8004A7C4_main(0x1E);
+        HuPrcSleep(0xF);
+        func_8004A72C_main(0x1E);
+        mbItemBtnF = 1;
+        D_800C9930_main = -1;
+        D_800CE206 = 0;
+        omPrcSetStatBit(omAddPrcObj(func_800F9C68_shared_board_0010D888, 0U, 0, 0), 0xA0);
+        HuPrcSleep(2);
+        return 0;
+    } else {
+        return 1;
+    }
 }

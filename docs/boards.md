@@ -117,7 +117,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   means MP3's thing. The picture is by the space's type now, so a space MP3 changes mid-party (a ? space, the Star's)
   changes picture: MP2's types are MP3's; on an MP1 board a type is turned back to MP1's (an Item space is MP1's
   Mini-Game space) and a ? space marked a Mushroom, Chance Time or Bowser space (`guest_marks`) has that picture. A type
-  the guest game has no picture for (MP3's bank, Battle or arrow on an MP1 board) keeps MP3's. Both games draw a
+  the guest game has no picture for (MP3's bank or arrow on an MP1 board) keeps MP3's; an MP1 board's Battle space has
+  MP2's, round as MP1's are. Both games draw a
   picture whole on a quad half as wide as MP3's, at their boards' scale times MP2's 2.0 or MP1's 1.0: an MP2 space is
   MP3's size, an MP1 one half of it. MP3's whole-board view (Board, Z at a turn's start) switches to the small set,
   the guest's own (MP2's and MP1's 8x8 ones). The pictures are freed with
@@ -195,7 +196,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   ITEM GAME book's process `func_800E0C94` and `MBMgCallExec`), and the minigame's category over that book
   (`MBTelopMgTypeCreate`: 56 over the camera's point), the item space's Toad or Baby Bowser, his light and the item's
   ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
-  `MBBattleKuriboStart`: 30 over the player). Those two bob at a height of their own, which MP3 has at 0, as its
+  `MBBattleKuriboStart`: 30 over the player), whose calls the battle space's routine
+  (`func_800FB624`) is patched to make too, in place of its own copies. Those two bob at a height of their own, which MP3 has at 0, as its
   spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece of MP3's on a guest board
   with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
   boards: it takes every step in the walk speed option's 5, 10 or 15 frames, its spaces being about evenly apart, where
@@ -413,7 +415,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   board has none of MP3's: it has MP1's Event Block (below).
 - **MP1's party options.** An MP1 board's party has MP1's options (`GuestBoard`'s `options`, kept in the party's
   `boardData` as `MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus and Minus blocks, all on until the
-  player turns one off, and the item shops, off until the player turns them on (below). MP1's No Koopa and No Boo are left out (decision 37): Koopa and Boo are always there. They
+  player turns one off, and the item shops and battle spaces, off until the player turns them on (below). MP1's No Koopa and No Boo are left out (decision 37): Koopa and Boo are always there. They
   are rows in MP3's choice window on the party's setup after Bonus, on an MP1 board only (`docs/menus.md`);
   `COMBINED_MP1_OPTIONS` sets them for a test. What they do, from MP1's own code:
   - The **Event Block** (`mp1_event_block_land`) is hidden on a blue or red space at random, and found when a player
@@ -448,6 +450,13 @@ minigame left the player, which the board, back, pays where it gives an Item min
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
   the routine's own grows, and grows back after. A walk that ends on the shop's space gets the shop, then the space's
   own effect. Traced 35, as an MP2 board's.
+- **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
+  0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by
+  hand to be spread around the board and to leave it more than half of each kind. `guest_space_types` makes them MP3's
+  Battle spaces as the board loads (trace 122: the space), so a landing plays MP3's battle (`func_800FB624`): the
+  Goomba, the stake, the pot and a Battle minigame of any of the three games. With the option off no space is changed.
+  A scene MP1 plays draws the board itself, so `mp1-patches/battle_spaces.c` puts them, with MP2's picture, on that one
+  too.
 - **Models.** The guest's own models load by its game's data number. `func_8000B108_main` is patched so that a number
   with `GUEST_DATA` (0x40000000) set is read from the guest's file system. `guest_model(index)` reads the game's board
   model table (MP2's `func_80043510`'s, MP1's `MBModelCreate`'s) for a board piece.
@@ -1348,7 +1357,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_START=<space>` | Every player starts one space before that space. |
 | `COMBINED_BOARD_KEY=1` | Everyone starts holding a Skeleton Key. |
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
-| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space, Mini-Game spaces: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
+| `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space or, with the `battle` option, a Battle space, they become that: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
@@ -1356,7 +1365,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_NIGHT=1` | On Horror Land, the party starts at night, its day's two rounds past. |
 | `COMBINED_BOARD_PARADE=1` | On Bowser Land, Bowser's Parade comes at the first round's start, not the fifth's. |
 | `COMBINED_BOARD_TRAP=1` | On Space Land, the Snifit Patrol's speed trap set on both roads, so a ? space's police chase has both cruisers on the board. |
-| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus` and `shop`, separated by spaces (`-event` turns the Event Block off, `shop` the item shops on). |
+| `COMBINED_MP1_OPTIONS=<names>` | An MP1 board's party options, over the setup's rows, names among `event`, `speed`, `slow`, `warp`, `plus`, `minus`, `shop` and `battle`, separated by spaces (`-event` turns the Event Block off, `shop` the item shops on, `battle` the battle spaces). |
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing on an MP1 board, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |

@@ -1,6 +1,7 @@
 // The coin bank: what a party's four players end with goes in, a Star as 50 coins (mp3-patches/boards.c's party_over),
 // and it buys minigames not yet played in the Mini-Game Room (mp3-patches/minigame_room.c). It is this player's, for
-// every save file, as the played list is, in a file beside the launcher's ROMs ("coins 523").
+// every save file, as the played list is, in a file beside the launcher's ROMs ("coins 523"). The Stars that came in
+// are counted too ("stars 12"), only to be shown on the castle's green computer (mp3-patches/records.c).
 //
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
@@ -35,25 +36,38 @@ namespace {
         return recomp::get_config_path() / "coin_bank.txt";
     }
 
-    int32_t& coins() {
-        static int32_t kept = [] {
+    struct Bank {
+        int32_t coins = 0; // to spend
+        int32_t stars = 0; // ever put in
+
+        bool operator==(const Bank&) const = default;
+    };
+
+    Bank& bank() {
+        static Bank kept = [] {
             std::ifstream in(path());
             std::string word;
             int32_t value = 0;
-            return in >> word >> value && word == "coins" ? std::clamp<int32_t>(value, 0, MOST) : 0;
+            Bank read;
+            while (in >> word >> value) {
+                if (word == "coins" || word == "stars") {
+                    (word == "coins" ? read.coins : read.stars) = std::clamp<int32_t>(value, 0, MOST);
+                }
+            }
+            return read;
         }();
         return kept;
     }
 
     // Written beside and put in the old one's place, so a run ended meanwhile leaves one of the two whole.
-    bool save(int32_t value) {
+    bool save(const Bank& value) {
         std::error_code ec;
         std::filesystem::create_directories(recomp::get_config_path(), ec);
         std::filesystem::path next = path();
         next += ".new";
         {
             std::ofstream out(next, std::ios::trunc);
-            out << "coins " << value << '\n';
+            out << "coins " << value.coins << "\nstars " << value.stars << '\n';
             out.close();
             if (!out) {
                 ec = std::make_error_code(std::errc::io_error);
@@ -69,24 +83,31 @@ namespace {
         return true;
     }
 
-    KeptRecords<int32_t> coins_kept(coins, [] { save(coins()); });
+    KeptRecords<Bank> bank_kept(bank, [] { save(bank()); });
 }
 
 // combined_bank_coins(): the coins in the bank, -1 where nothing is sold (an online match).
 extern "C" void combined_bank_coins(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    ctx->r2 = combined_room_online() ? -1 : coins();
+    ctx->r2 = combined_room_online() ? -1 : bank().coins;
+}
+
+// combined_bank_stars(): the Stars ever put in the bank. Not for an online match, as they differ on each PC.
+extern "C" void combined_bank_stars(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = bank().stars;
 }
 
 // combined_bank_deposit(coins, stars): a party's, all its players' together. The coins they came to.
 extern "C" void combined_bank_deposit(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    const int32_t in = std::clamp<int32_t>((int32_t)ctx->r4, 0, 4 * 999) +
-        std::clamp<int32_t>((int32_t)ctx->r5, 0, 4 * 99) * STAR;
-    coins() = std::min(coins() + in, MOST);
+    const int32_t stars = std::clamp<int32_t>((int32_t)ctx->r5, 0, 4 * 99);
+    const int32_t in = std::clamp<int32_t>((int32_t)ctx->r4, 0, 4 * 999) + stars * STAR;
+    bank().coins = std::min(bank().coins + in, MOST);
+    bank().stars = std::min(bank().stars + stars, MOST);
     fprintf(stderr, "[combined] the coin bank: %d coins and %d Stars in, %d coins now\n", (int32_t)ctx->r4,
-        (int32_t)ctx->r5, coins());
-    save(coins());
+        (int32_t)ctx->r5, bank().coins);
+    save(bank());
     ctx->r2 = in;
 }
 
@@ -97,13 +118,13 @@ extern "C" void combined_bank_buy(uint8_t* rdram, recomp_context* ctx) {
     const int game = (int32_t)ctx->r4;
     const int id = (int32_t)ctx->r5;
     const int32_t price = (int32_t)ctx->r6;
-    if (combined_room_online() || price < 0 || coins() < price || !save(coins() - price)) {
+    if (combined_room_online() || price < 0 || bank().coins < price || !save({ bank().coins - price, bank().stars })) {
         ctx->r2 = 0;
         return;
     }
-    coins() -= price;
+    bank().coins -= price;
     fprintf(stderr, "[combined] the coin bank: MP%d's minigame 0x%02X bought for %d, %d coins left\n", game, id, price,
-        coins());
+        bank().coins);
     combined_room_open(game, id);
     ctx->r2 = 1;
 }

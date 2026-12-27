@@ -6,6 +6,9 @@
 // its ROM has no page. The green one's Duel Map sheet (func_8010D5B0_option) stays MP3's, Duel's boards
 // being its own, but has Backtrack's page from the start, as Duel has the board (decision 38).
 //
+// The green one, the parties' results, has the coin bank's page after MP3's (src/bank.cpp): its coins and the Stars that
+// came in. An online match has no such page, a bank being each PC's own.
+//
 // A guest's records are its own game's, kept by src/combined.cpp (minigame_records.txt), a line for each minigame that
 // keeps one, hidden as MP3 hides its own until the minigame has come up. Its boards' games and wins are kept by
 // src/board_records.cpp (board_records.txt), counted by mp3-patches/boards.c's party_over.
@@ -18,6 +21,7 @@
 #define GAME_MP1 1
 #define GAME_MP2 2
 #define GAME_MP3 3
+#define PAGE_BANK 6 // the coin bank's page among the games', and its tab's kind (src/logos.cpp)
 
 // The natives: src/combined.cpp's of the Mini-Game Room (mp3-patches/minigame_room.c has their addresses), whether a
 // guest's minigame has come up (1), not yet (0) or its game is not there (-1), and its record's text; src/boards.cpp's
@@ -28,6 +32,10 @@ s32 combined_room_record(s32 game, s32 id, char* text);
 s32 combined_board_slot(s32 game, s32 slot, char* text);
 void combined_board_counts(s32 guest_id, u8* counts);
 __asm__(".globl combined_board_counts\n combined_board_counts = 0x8F000FB8\n");
+// src/bank.cpp's: the coin bank's coins, -1 in an online match, and the Stars ever put in.
+s32 combined_bank_coins(void);
+s32 combined_bank_stars(void);
+__asm__(".globl combined_bank_stars\n combined_bank_stars = 0x8F000FD8\n");
 
 // mp3-patches/roulette.c's guests' minigames of a kind (enums.h's MINIGAME_*): the names.
 typedef struct GuestMinigame {
@@ -96,7 +104,7 @@ extern u8 D_800A2194_main[];   // each letter's width
 
 // ---- The pages: their games, MP1's first as the games came. The castle's Sound Room has them too (music_room.c, its
 // lists never up with a sheet).
-s32 castle_games[3];
+s32 castle_games[4];
 s32 castle_game_count;
 static s16 page_title = -1;
 
@@ -124,7 +132,8 @@ void castle_tabs(s32 page, s32 y) {
         page_title = func_80061188_main(-1, TITLE_X, TITLE_Y, TITLE_W, TITLE_H, 0);
         func_8005BEE0_main(page_title, 0);
         func_8005FFA8_main(page_title);
-        func_8005B43C_main(page_title, (s32)(u32)(game == GAME_MP1 ? "\x0BL  Mario Party  R"
+        func_8005B43C_main(page_title, (s32)(u32)(game == PAGE_BANK ? "\x0BL  Coin Bank  R"
+                                                  : game == GAME_MP1 ? "\x0BL  Mario Party  R"
                                                   : game == GAME_MP2 ? "\x0BL  Mario Party 2  R" : "\x0BL  Mario Party 3  R"), -1, -1);
     }
 }
@@ -211,6 +220,7 @@ static void windows_end(s16* windows, s32 count) {
 #define MSG_HIDDEN 0x4500  // a minigame not come up yet: its name and record as question marks
 #define TAB 12             // a window's tab stops (0x0E), each this far
 #define VALUE_END 194      // where MP3's times end
+#define VALUE_ROOM 24      // a bank number's window past its text; MP3 moves a window that ends right of 296 left
 
 // MP3's records in its sheet's order, the tables func_80107F50_option has: each one's number in the save, its minigame
 // (counted from 1, 0 and -1 the two flags below), and its line, 0x4501 on.
@@ -474,15 +484,53 @@ static s32 board_read(s32 game, s32 board, u8* counts) {
     return (s32)(u32)board_name;
 }
 
+// The coin bank's page: its lines, made and shown one by one as a board's are, MP3's "Back" last in its own place. Its
+// two numbers have windows of their own, as the tab stops are too far apart to end both at one place.
+#define BANK_LINES 7
+#define BANK_WINDOWS (BANK_LINES + 2)
+static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
+    static const s16 tops[BANK_LINES - 1] = { 0, 20, 34, 60, 74, 88 };
+    static const char* const words[BANK_LINES - 1] = {
+        "\x0B\x05" "Coin Bank\x08", "\x0B" "Coins in the bank", "\x0B" "Stars brought home",
+        "\x0B" "Every party\\s coins go in here\x82", "\x0B" "with 50 more for each Star\x85",
+        "\x0B" "Spend them in the Mini=Game Room\x85",
+    };
+    const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };
+    s32 count = 0;
+    s32 i, top, width;
+
+    for (i = 0; i < BANK_LINES; i++) {
+        top = i < BANK_LINES - 1 ? tops[i] : (s32)BOARD_LAYOUT[BOARD_LINES - 1][1];
+        windows[count] = func_80061188_main(-1, x + TEXT_X, y + TEXT_Y + top, TEXT_W, TEXT_H, 0);
+        func_8005BEE0_main(windows[count], 0);
+        func_8005B43C_main(windows[count], i < BANK_LINES - 1 ? (s32)(u32)words[i] : MSG_BACK, -1, -1);
+        func_8005FFA8_main(windows[count++]);
+        if (i == 1 || i == 2) {
+            char* text = line_text[i];
+
+            sprintf(text, "\x0B%d", (int)values[i - 1]);
+            width = text_width(text + 1);
+            windows[count] = func_80061188_main(-1, x + TEXT_X + VALUE_END - width, y + TEXT_Y + top,
+                width + VALUE_ROOM, TEXT_H, 0);
+            func_8005BEE0_main(windows[count], 0);
+            func_8005B43C_main(windows[count], (s32)(u32)text, -1, -1);
+            func_8005FFA8_main(windows[count++]);
+        }
+        flash_at(flash, x, y + TEXT_Y + top + 9);
+    }
+    func_8005FE90_main(flash);
+    return count;
+}
+
 RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     static const s32 messages[BOARD_LINES] = { MSG_TITLE, 0, MSG_PLAYED, MSG_WON, MSG_TURN, MSG_BACK };
-    s16 windows[BOARD_LINES];
+    s16 windows[BANK_WINDOWS]; // the page with the most
     s16 faces[CHARACTERS];
     s16 digits[CHARACTERS][2];
     s8 at_board[GAME_MP3 + 1];
     u8 counts[1 + CHARACTERS];
     s16 sheet, sprite, face_sprite, digit_sprite, flash;
-    s32 i, j, page, game, boards, name, pressed, wins;
+    s32 i, j, page, game, boards, name, pressed, wins, lines;
 
     castle_game_count = 0;
     page_title = -1;
@@ -495,6 +543,9 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
     at_board[GAME_MP3] = 0;
     page = castle_game_count;
     castle_games[castle_game_count++] = GAME_MP3;
+    if (combined_bank_coins() >= 0) {
+        castle_games[castle_game_count++] = PAGE_BANK;
+    }
 
     HuPrcSleep(3);
     sheet = sheet_make(file, x, y, &sprite);
@@ -525,46 +576,51 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
 
     while (1) {
         game = castle_games[page];
-        boards = boards_of(game);
-        name = board_read(game, at_board[game], counts);
-        for (i = 0; i < BOARD_LINES; i++) {
-            const f32* at = BOARD_LAYOUT[i];
+        if (game == PAGE_BANK) {
+            lines = bank_page(windows, flash, x, y);
+        } else {
+            lines = BOARD_LINES;
+            boards = boards_of(game);
+            name = board_read(game, at_board[game], counts);
+            for (i = 0; i < BOARD_LINES; i++) {
+                const f32* at = BOARD_LAYOUT[i];
 
-            windows[i] = func_80061188_main(-1, (s32)(x + TEXT_X + at[0]), (s32)(y + TEXT_Y + at[1]), (s32)at[2],
-                (s32)at[3], 0);
-            func_8005BEE0_main(windows[i], 0);
-            if (i == 2) {
-                insert_number(windows[i], 0, "%2d", counts[0] < 99 ? counts[0] : 99);
-            }
-            func_8005B43C_main(windows[i], i == 1 ? name : messages[i], -1, -1);
-        }
-        for (i = 0; i < BOARD_LINES; i++) {
-            if (i == 4) { // the wins, over the lines to turn the page and go back
-                for (j = 0; j < CHARACTERS; j++) {
-                    func_8000BB54_main(faces[j]);
+                windows[i] = func_80061188_main(-1, (s32)(x + TEXT_X + at[0]), (s32)(y + TEXT_Y + at[1]), (s32)at[2],
+                    (s32)at[3], 0);
+                func_8005BEE0_main(windows[i], 0);
+                if (i == 2) {
+                    insert_number(windows[i], 0, "%2d", counts[0] < 99 ? counts[0] : 99);
                 }
-                flash_at(flash, x, y + 0xA);
-                for (j = 0; j < CHARACTERS; j++) {
-                    wins = counts[1 + BOARD_CHARACTERS[j]];
-                    func_8000BD94_main(digits[j][0], wins / 10 < 10 ? wins / 10 : 9, 0);
-                    func_8000BD94_main(digits[j][1], wins % 10, 0);
-                    func_8000BDDC_main(digits[j][0], 1);
-                    func_8000BDDC_main(digits[j][1], 1);
-                    if (wins >= 10) {
-                        func_8000BB54_main(digits[j][0]);
+                func_8005B43C_main(windows[i], i == 1 ? name : messages[i], -1, -1);
+            }
+            for (i = 0; i < BOARD_LINES; i++) {
+                if (i == 4) { // the wins, over the lines to turn the page and go back
+                    for (j = 0; j < CHARACTERS; j++) {
+                        func_8000BB54_main(faces[j]);
                     }
-                    func_8000BB54_main(digits[j][1]);
+                    flash_at(flash, x, y + 0xA);
+                    for (j = 0; j < CHARACTERS; j++) {
+                        wins = counts[1 + BOARD_CHARACTERS[j]];
+                        func_8000BD94_main(digits[j][0], wins / 10 < 10 ? wins / 10 : 9, 0);
+                        func_8000BD94_main(digits[j][1], wins % 10, 0);
+                        func_8000BDDC_main(digits[j][0], 1);
+                        func_8000BDDC_main(digits[j][1], 1);
+                        if (wins >= 10) {
+                            func_8000BB54_main(digits[j][0]);
+                        }
+                        func_8000BB54_main(digits[j][1]);
+                    }
+                    flash_at(flash, x, y + 0x19);
+                    func_8005FE90_main(flash);
                 }
-                flash_at(flash, x, y + 0x19);
-                func_8005FE90_main(flash);
+                func_8005FFA8_main(windows[i]);
+                flash_at(flash, x, (s32)(y + TEXT_Y + BOARD_LAYOUT[i][1] + 9.0f));
             }
-            func_8005FFA8_main(windows[i]);
-            flash_at(flash, x, (s32)(y + TEXT_Y + BOARD_LAYOUT[i][1] + 9.0f));
         }
         do {
             HuPrcVSleep();
             pressed = (PRESSED & (BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0))) |
-                      ((PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
+                      (game == PAGE_BANK ? 0 : (PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
         } while (pressed == 0);
         if (!(pressed & BUTTON_B)) {
             if (pressed & (BUTTON_L | BUTTON_R)) {
@@ -584,7 +640,7 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
             func_8000BB94_main(digits[i][0]);
             func_8000BB94_main(digits[i][1]);
         }
-        windows_end(windows, BOARD_LINES);
+        windows_end(windows, lines);
         HuPrcSleep(3);
         if (pressed & BUTTON_B) {
             break;

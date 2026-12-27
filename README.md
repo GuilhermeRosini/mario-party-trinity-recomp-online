@@ -110,7 +110,7 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
   minigames as themselves, with their own models, faces, names and voices.
 - Daisy and Waluigi can be played in MP3's Story Mode too, where Luigi, Peach and Wario take the parts they leave open.
 - MP2's Bowser Bomb is an item here, on every board, won in MP2's Item minigames. At the end of the round, Bowser comes
-  out, rolls three dice and takes every coin of each player he passes.
+  out, rolls three dice and takes every coin of each player he passes. Turn it off at the party's setup to play without.
 
 ### On a PC
 

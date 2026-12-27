@@ -85,12 +85,12 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F7C | `combined_results_picture(frame, dst)`: the thumbnail of the guest board played on the end-of-game Results (`mp3-patches/results.c`), its board select picture in the frame of MP3's thumbnail at frame, as an MP3 sprite file. |
 | 0x8F000FBC | `combined_board_name_picture(guest, dst)`: a guest board's name as file select's and the Party Mode hub's panels show a suspended party's (`mp3-patches/file_select.c`, `mp3-patches/hub_saved_games.c`, `docs/menus.md`), as an MP3 sprite file. |
 | 0x8F000F54 | `combined_board_message(id, text)`: the board's game's message as MP3's window draws it; with 0x20000 MP1's, on any board. |
-| 0x8F000FE8 | `combined_mp1_blocks(what)`: what MP1's blocks need on any board (MP1's party options, below): 0 the party's options and a test's bits, 1 where MP1's file system is mapped, 0 without its ROM. |
+| 0x8F000FE8 | `combined_mp1_blocks(what)`: what MP1's blocks need on any board (MP1's party options, below): 0 the party's options and a test's bits, 1 where MP1's file system is mapped, 0 without its ROM, 2 whether the setup has the Bowser Bomb off. |
 | 0x8F000F5C | `combined_board_sound(fx)`: MP3's sound effect that plays MP2's effect fx, or MP1's FX ID fx with 0x10000 set (0x10000 alone: 0 if MP1's are merged), -1 if it isn't merged. |
 | 0x8F000F74 | `combined_boards_map()`: the guest ROMs mapped and their songs and effects merged, from MP3's boot as it sets up its sound driver (`func_80000EA8_main`), before the driver reads them. |
 
 0x8F000F58 is the roulette's test (`mp3-patches/roulette.c`), and 0x8F000F60 `combined_bowser_space(player)`, MP2's
-Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, MP1's options the party's setup shows (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board, or the Event Block's three from any (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
+Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, the options the party's setup shows, MP1's and the Bowser Bomb, and which rows the board has (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board, or the Event Block's three from any (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
 played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
@@ -438,6 +438,12 @@ minigame left the player, which the board, back, pays where it gives an Item min
   so has every party without MP1's ROM.
   The rows keep the last party's until the program closes, MP1 boards' apart from the others'; an online match starts
   from the first ones on every PC (`combined_boards_match_starts`), so the players' boards are the same.
+- **The Bowser Bomb off.** The setup's last row, on every board of the three games, turns the Bomb off for the party
+  (decision 87), on until the player turns it off. Off, nothing hands one out: `combined_boards_item_mask` has it among
+  the items MP2's Item minigames leave out, on MP3's own boards too, and Bowser Land's Item Shop rolls again. The party
+  keeps it as `NO_BOMB` in byte 17 (State a board keeps, below). The Appearing Act's Bowser is that space's own, not a
+  Bomb, and walks either way. Story Mode and the Duel maps have no such row, and neither has a party without MP2's ROM,
+  whose minigames hand the Bomb out. The rows keep it, and an online match starts with it on, as MP1's options.
   They are kept in the party's `boardData`: on a guest board in byte 8, from `MB1_SaveInit`, with the Event Block's
   space in half word 3; on MP3's own boards, which use those for things of their own, in byte 14, from the party's
   first turn (`mp1_turn_start`), with the Event Block's space in half word 6. Byte 14's 0x80 says they were kept, so a
@@ -906,7 +912,9 @@ Chilly itself), and `guest_board()` plays the board it names, so a party resumed
 own board whatever board select or `COMBINED_BOARD` says. The program's side reads it the same way (`party_board` in
 `src/boards.cpp`): anything it gives a party's board goes by that, never by `chosen`, board select's pick, which a
 continued party hasn't (issue 210: every line of its board's events was empty). A 0 there (a party saved before it was kept) plays board
-select's pick. The array is 18 bytes long, so there is no byte 18.
+select's pick. Its 0x40 (`NO_BOMB`) is the party's Bowser Bomb turned off, on MP3's own party boards too, which leave
+the byte's other bits 0 (`mp1_turn_start` sets it there, at the party's first turn); a party saved before that was kept
+has it 0, the Bomb on. The array is 18 bytes long, so there is no byte 18.
 
 ### Western Land
 
@@ -1379,7 +1387,7 @@ board. A player in the Bowser Suit (MP3's, `itemTurn`) is Bowser to its events, 
   debt cleared. Its counters' piles of coins (MP2's model, five at each) shrink as the debt grows.
 - **Bowser's Item Shop** (`BlItemShop`, passed: space 131): an item at random for its price (12 coins, the Warp
   Block 17) or all the player has, or free with none: a Mushroom, a Skeleton Key, a Bowser Bomb (never two on the
-  board), a Warp Block or the Bowser Suit. Bowser gets a Golden Mushroom, a Skeleton Key, a Magic Lamp or a Boo Bell,
+  board, and none in a party that has it off), a Warp Block or the Bowser Suit. Bowser gets a Golden Mushroom, a Skeleton Key, a Magic Lamp or a Boo Bell,
   free. A full hand of three is turned away.
 - **The show** (`BlShow`): landing beside its entrance (spaces 9, 10 and 12) the barker walks the player in, to space
   89; landing in its yard (92 to 96), out to 63.
@@ -1506,10 +1514,11 @@ MP1's scene by its overlay at 0x800F09F4 (0x44 Toad's Star, 0x01 Chance Time, 0x
 Magma Mountain's and Mario's boards, 0x59 and 0x5A Magma Mountain's roulettes, 0x50, 0x51 and 0x52 Wario's first
 firing, swap and Fly Guy, 0x62 the party's opening; MP2's opening is 0x55 and its Chance Time 0x34, at MP2's 0x800FA63C);
 Bowser's minigame stops at its explanation (0x6F) for Start twice, and MP1's Chance Time blocks, as MP2's, are hit by
-walking under them. The party's setup asks MP1's options after Bonus: the plan steps down to OK and
+walking under them. The party's setup asks its options after Bonus: the plan steps down to OK and
 presses A (`docs/menus.md`). The setup's mode, the low half of the word at 0x8011A880, is 7 while Bonus asks and 0 once
 it is answered, when the options' rows come up: a plan waits for 7 and then 0 pressing A, then presses the stick down
-(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) six times to OK. A
+(the keyboard's `s`, held 200 ms, half a second apart; the arrow keys don't move the rows' cursor) to OK, seven times on
+MP2's and MP3's boards and nine on MP1's. A
 on a row turns its option on or off, so A pressed on through the rows never leaves them. And a frame dump's `--env`
 takes its variables comma-separated.
 

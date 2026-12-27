@@ -7438,6 +7438,7 @@ namespace {
         bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
         int outcome = -1;  // Bowser space: its roulette's (mp2::BOWSER_OUTCOME), -1 none
         int costume = -1;  // the board's costume the party wears (party_costumes), -1 none
+        uint32_t left_out = 0; // Item: what combined_boards_item_mask leaves out, read while MP3's memory is in place
         bool appearing_act = false; // Bowser space: Bowser walks at the turn's end
         bool skip_rules = false; // its explanation skipped (MP3's Hide Mini-Game Explanations, its room's Skip Rules)
         bool bonus_stars = true; // Ending: the party's Bonus, the bonus Stars given
@@ -7890,14 +7891,14 @@ namespace {
     // draws at random (the party's flag 0x17 clear, as here) into the list the minigame pays from. The sets are in the
     // overlay's data (u16[4][5] at 0x80113B50, ROM 0x3BCCF0), which MP2 loads from the ROM, so before an Item minigame
     // the items the board can't use (mp3-patches/items.c) are changed there, each to the first of MP2_SPARES not in its
-    // set yet. The Bowser Bomb is one every board can.
+    // set yet. The Bowser Bomb is one every board can, left out where the party has it off. Which they are is read as MP3
+    // leaves (minigame.left_out): MP2's memory is in place by here.
     constexpr uint32_t ITEM_SETS = 0x3BCCF0;
     constexpr uint16_t MP2_SETS[4][5] = { { 4, 6, 7, 8, 9 }, { 2, 3, 4, 5, 7 }, { 0, 1, 2, 3, 6 }, { 0, 1, 2, 5, 6 } };
     constexpr uint16_t MP2_SPARES[] = { 5, 4, 7, 8, 6, 0, 2 }; // Warp, Glove, Boo Bell, Suit, Golden, Mushroom, Plunder
 
-    template <typename Write> void item_sets(uint8_t* rdram, Write write) {
-        const uint32_t mask = combined_boards_item_mask(rdram);
-        auto out = [&](int item) { return (mask >> mp3::ITEMS[item] & 1) != 0; };
+    template <typename Write> void item_sets(Write write) {
+        auto out = [&](int item) { return (minigame.left_out >> mp3::ITEMS[item] & 1) != 0; };
         if (ITEM_SETS + sizeof(MP2_SETS) > mp2_rom_size) {
             return;
         }
@@ -8212,7 +8213,7 @@ namespace {
                 " minigame\n", mp3_names[c], name);
         }
         if (theirs && minigame.kind == Kind::Item) {
-            item_sets(rdram, write);
+            item_sets(write);
         }
         for (int i = 0; theirs && i < 4 && minigame.costume >= 0; i++) {
             const int character = minigame.players[i].character;
@@ -8833,7 +8834,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (minigame.kind == Kind::Item && minigame.course < 0) { // Driver's Ed gives none
             const int item = minigame.players[minigame.player].bonus;
             minigame.item = item >= 0 && item < (int)Item::Count ? mp3::ITEMS[item] : -1;
-            if (minigame.item >= 0 && (combined_boards_item_mask(rdram) >> minigame.item & 1) != 0) {
+            if (minigame.item >= 0 && (minigame.left_out >> minigame.item & 1) != 0) {
                 // An item the board can't use, which item_sets leaves out of the prizes, should one come: a Mushroom.
                 fprintf(stderr, "[combined] %.3f s: MP2's Item minigame gave item %d, which this board can't use: a Mushroom\n",
                     seconds(), minigame.item);
@@ -10067,6 +10068,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         .opponent = (int16_t)MEM_H(0, mp3::DUEL_OPPONENT),
         .stake = (int16_t)MEM_H(0, mp3::DUEL_STAKE),
         .costume = party_costumes::of_party(rdram),
+        .left_out = kind == Kind::Item ? combined_boards_item_mask(rdram) : 0,
     };
     mp3_players(rdram);
     minigame_played(minigame.game, minigame.id);

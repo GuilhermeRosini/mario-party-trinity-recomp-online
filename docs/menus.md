@@ -224,7 +224,7 @@ to. A board picked keeps its game's colour through the setup's steps after it (d
 board select have MP3's, so B out of it turns it back, and so does the setup's first step (`func_801077E0_msetup`), where
 "Reselect the settings?" starts over.
 
-## Party setup: MP1's options
+## Party setup: MP1's options and the Bowser Bomb
 
 A party has MP1's options (decisions 37 and 78): the Event Block and the Speed and Slow blocks, the Warp, Plus and
 Minus blocks (MP1's No Koopa and No Boo are left out), all on by default on an MP1 board and all off on MP2's and
@@ -235,17 +235,20 @@ village's item room; here they stay rows in MP3's choice window, so the setup re
 party's `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `src/boards.cpp`'s `mp1_options`) and played as
 docs/boards.md's "MP1's party options" says.
 
+One more is the same on every board, last in the list: Bowser Bomb, on by default (decision 87). Off, the party's
+Item minigames and Bowser Land's Item Shop hand out no Bomb (docs/boards.md's "The Bowser Bomb off").
+
 MP3's Mini-Game option (all of them, or its easier set, flag 0x20) holds for the guests' minigames too: `mp3-patches/roulette.c`
 marks each of MP1's and MP2's as in the easier set or not.
 
 They are rows on the party's setup, after Bonus, whichever game's board was picked. MP3 asks its rules one
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
 `func_80107FB4_msetup`'s table), so `mp3-patches/mp1_options.c` patches Bonus's step (`func_80107E48_msetup`) to ask
-them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the six
-(eight on an MP1 board), each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
-to Bonus. Without MP1's ROM there are no rows: Bonus goes straight to "Are these settings OK?". Duel's setup, whose
+them after it: Tumble says "Choose this board's Mario Party options.", and an MP3 window beside him lists the seven
+(nine on an MP1 board), each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
+to Bonus. MP1's rows need MP1's ROM and the Bomb's MP2's; with neither there are no rows, and Bonus goes straight to "Are these settings OK?". Duel's setup, whose
 steps are others, and Story Mode have none. The rows keep their choice for the next party in `src/boards.cpp`
-(`combined_mp1_options`, 0x8F000F78), an MP1 board's apart from MP2's and MP3's, and `mp1_options` starts from it. An online
+(`combined_mp1_options`, 0x8F000F78), an MP1 board's apart from MP2's and MP3's and the Bomb's one for all, and `mp1_options` starts from it. An online
 match starts with them as they start out, for every player. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
 
 ## Party setup: which minigames a party draws from

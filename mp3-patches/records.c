@@ -497,9 +497,9 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
     char value[16];
     s32 i, top;
 
-    sprintf(value, "%d", combined_bank_coins());
+    sprintf(value, "%d", (int)combined_bank_coins());
     line_write(line_text[1], "\x0B" "Coins in the bank", value);
-    sprintf(value, "%d", combined_bank_stars());
+    sprintf(value, "%d", (int)combined_bank_stars());
     line_write(line_text[2], "\x0B" "Stars brought home", value);
     for (i = 0; i < BANK_LINES; i++) {
         top = i < BANK_LINES - 1 ? tops[i] : (s32)BOARD_LAYOUT[BOARD_LINES - 1][1];

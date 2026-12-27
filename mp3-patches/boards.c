@@ -15211,8 +15211,18 @@ static const BowserWay bowser_ways[] = {
     { 5, 125, 123, 18, 0, WAY_ON },
     { 5, 124, -1, 17, 1, WAY_BACK },
     { 5, 125, -1, 17, 1, WAY_BACK },
-    { 5, 119, 1, 2, 0, WAY_ON },     // the jump: round its own path again
+    { 5, 119, 1, 2, 0, WAY_ON },     // the jump: round its own path again, or put down in the middle
+    { 5, 119, 1, 21, 0, WAY_SENT },
     { 5, 119, -1, 2, 12, WAY_BACK },
+    { 5, 153, 111, 4, 0, WAY_ON },   // the middle, where three ways begin: out by another than he came
+    { 5, 153, 111, 5, 0, WAY_ON },
+    { 5, 153, 110, 3, 0, WAY_ON },
+    { 5, 153, 110, 5, 0, WAY_ON },
+    { 5, 153, 109, 3, 0, WAY_ON },
+    { 5, 153, 109, 4, 0, WAY_ON },
+    { 5, 153, -1, 3, 0, WAY_ON },
+    { 5, 153, -1, 4, 0, WAY_ON },
+    { 5, 153, -1, 5, 0, WAY_ON },
 };
 
 static s32 bowser_way_mp3(s16 space, s16 from, s32* link, s32* idx) {

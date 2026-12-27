@@ -97,7 +97,9 @@ played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_l
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
-0x8F000FC0 the castle's Sound Room's, and 0x8F000FC8, 0x8F000FCC, 0x8F000FD0 and 0x8F000FD8 the coin bank's (`docs/menus.md`).
+0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0 and 0x8F000FD8 the coin bank's, and
+0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
+`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
 
 ## What the patch does with it
 
@@ -417,7 +419,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   turned it on.
 - **MP1's party options.** A party has MP1's options (`MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus
   and Minus blocks. On an MP1 board they are all on until the player turns one off; on MP2's and MP3's boards, whose
-  own games haven't them, all off until the player turns one on (decision 78). An
+  own games haven't them, all off until the player turns one on (decision 79). An
   MP1 board has the item shops and battle spaces as two more, off until the player turns them on (below). MP1's No Koopa and No Boo are left out
   (decision 37): Koopa and Boo are always there. They are rows in MP3's choice window on the party's setup after
   Bonus (`docs/menus.md`); `COMBINED_MP1_OPTIONS` sets them for a test. Story Mode and the Duel maps have none, and

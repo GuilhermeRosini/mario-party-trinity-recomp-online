@@ -2407,13 +2407,21 @@ extern "C" void combined_board_pick(uint8_t* rdram, recomp_context* ctx) {
 // on an MP1 board MP1's six blocks on and the item shops and battle spaces, which MP1 hadn't, off (0x40, 0x80) until
 // they are changed; on MP2's and MP3's, whose games haven't the blocks and whose boards have shops and battle spaces of
 // their own, the blocks alone, all off.
-static int mp1_chosen = 0x3F;
-static int other_chosen = 0;
+constexpr int MP1_START = 0x3F, OTHER_START = 0;
+static int mp1_chosen = MP1_START;
+static int other_chosen = OTHER_START;
 constexpr int MP1_BLOCK_BITS = 0x3F;
 constexpr int MP1_BOARD_BITS = 0xFF; // an MP1 board's: the item shops and battle spaces too
 constexpr int MP1_ALL_ROWS = 0x100; // with them for the rows: the board has all of theirs, an MP1 board
 
 static mp_rewind::Keep keep(chosen, mp1_chosen, other_chosen); // for rewind to put back (rewind_keep.h in MP3's engine)
+
+// An online match starts (src/combined.cpp's combined_use_own_files): every player's rows as they start out, whatever each
+// had for a party before it, so the match's own presses set them alike for all.
+void combined_boards_reset_options() {
+    mp1_chosen = MP1_START;
+    other_chosen = OTHER_START;
+}
 
 static bool mp1_board(int id) {
     return playable(id) && game_of(boards[id - 1]).game == combined_roms::MP1;

@@ -228,7 +228,7 @@ party's `boardData` (`mp3-patches/boards.c`'s `MP1_OPTIONS`, from `src/boards.cp
 docs/boards.md's "MP1's party options" says.
 
 MP3's Mini-Game option (all of them, or its easier set, flag 0x20) holds for the guests' minigames too: `mp3-patches/roulette.c`
-marks each of MP1's and MP2's as in the easier set or not, and draws again when the set is on and the pick isn't in it.
+marks each of MP1's and MP2's as in the easier set or not.
 
 They are rows on the party's setup, after Bonus, whichever game's board was picked. MP3 asks its rules one
 at a time (msetup, overlay 0x78: the number of turns, the Mini-Game option, Bonus, each a step of
@@ -237,4 +237,43 @@ them after it: Tumble says "Choose this board's Mario Party options.", and an MP
 (eight on an MP1 board), each with On or Off, and OK. A on a row turns it on or off, OK goes on to MP3's "Are these settings OK?", B goes back
 to Bonus. Without MP1's ROM there are no rows: Bonus goes straight to "Are these settings OK?". Duel's setup, whose
 steps are others, and Story Mode have none. The rows keep their choice for the next party in `src/boards.cpp`
-(`combined_mp1_options`, 0x8F000F78), an MP1 board's apart from MP2's and MP3's, and `mp1_options` starts from it. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
+(`combined_mp1_options`, 0x8F000F78), an MP1 board's apart from MP2's and MP3's, and `mp1_options` starts from it. An online
+match starts with them as they start out, for every player. A test's `COMBINED_MP1_OPTIONS` still applies over it (docs/boards.md's Testing a board).
+
+## Party setup: which minigames a party draws from
+
+The Mini-Game option's star has buttons at its left (`mp3-patches/minigame_toggles.c`, #498). On ALL (Normal Play) there
+is one for each game, by its logo: one pressed off leaves that game's minigames out, its button grey, and ALL's picture
+turns grey while any game is out. On EASY one button opens a list of every minigame, each ON or OFF, which grows out of
+Tumble's caption and shrinks back into it. Up and Down go from the star to the buttons and on through them, A presses
+one, and Left, Right or B go back to the star, whose A and B are MP3's.
+
+The list has a page for each game, its logo at the top, as the #498 mockup has it. A page's first line turns all of its
+game's minigames on or off, and each kind (4-Player, 1-vs-3 and so on) starts with a line that does so for the kind. Left
+and Right go to another game's page, Up and Down move a row, L and R as many rows as are shown, A switches a row, and B
+or Start closes the list.
+
+- **Each choice is its own option's.** A Normal party draws from the games left on. An Easy party draws from the list,
+  which starts as the easy set and can have any minigame in it. Left alone, both draw as they did without the buttons.
+- **Something stays on.** The last game and the list's last minigame can't be turned off. Where a kind has none left (MP1
+  has no Battle or Duel ones, or a list has none of a kind), the roulette of that kind draws from all of it, as MP3 has
+  no way to go on without a minigame. With few left, one played lately may come again, and one may be on a list twice.
+- **Kept and online.** `src/minigame_toggles.cpp` keeps both choices from one party to the next in
+  `minigame_choices.txt` beside the launcher's ROMs, and only what differs from the start: a party continued draws by
+  what is kept then. Online every player has the host's from the match's start (the `T` lines of the files the host
+  sends, as the boards' records are) and player 1's changes come with the match's presses, so all draw alike; nobody's
+  own file is written.
+- Only a party's roulettes ask it (`minigame_allowed`, `mp3-patches/roulette.c`): not Story Mode, a duel or the Mini-Game
+  Room. `COMBINED_ROULETTE`'s entries come up whatever is off.
+
+How it is made: the option's screen is MP3's `func_801138F8_msetup`, which other options share, so
+`func_80113E88_msetup` runs a copy of it with the buttons for a party and MP3's own for a duel. The buttons, the ON and
+OFF marks, the arrows and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FDC, `src/logos.cpp`), the
+box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it can be any size;
+each step of its growing is a jump to every piece (`recomp_hud_sprite_nudge`), as the renderer's smoothing pulled them apart. ALL and EASY are 16-colour
+pictures of one palette, so ALL turns grey by the palette while its side shows. `combined_minigame_choices(choices, put)`
+is 0x8F000FD4. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board
+overlay, which isn't in memory at the setup.
+
+At the top right, the picked board's picture has no star behind it any more (`mp3-patches/board_select.c`): it stuck out
+under the picture. The number of turns keeps its own.

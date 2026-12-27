@@ -1,0 +1,1 @@
+- **MP1's Event Block fits MP2's and MP3's boards** ([#547](https://github.com/n64hub/mario-party-trinity-recomp/issues/547)): its scenes with Koopa, Boo and Bowser had DK's jungle behind them on every MP2 and MP3 board. Now each board has a picture of its own there: Western Land its gate, Pirate Land its ship, Deep Bloober Sea its sea floor. Suggested by Kevan33.

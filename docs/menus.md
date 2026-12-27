@@ -246,18 +246,23 @@ The Mini-Game option's star has buttons at its left (`mp3-patches/minigame_toggl
 is one for each game, by its logo: one pressed off leaves that game's minigames out, its button grey, and ALL's picture
 turns grey while any game is out. On EASY one button opens a list of every minigame, each ON or OFF, which grows out of
 Tumble's caption and shrinks back into it. Up and Down go from the star to the buttons and on through them, A presses
-one, and Left, Right or B go back to the star, whose A and B are MP3's.
+one, and Left, Right or B go back to the star, whose A and B are MP3's. Start goes on with the side that shows, from the
+star and from a button alike. An arrow above the buttons and one below them say so, MP3's own two turned a quarter, and
+all four are a little smaller than MP3's, so they stay clear of the characters below (#533).
 
 The list has a page for each game, its logo at the top, as the #498 mockup has it. A page's first line turns all of its
 game's minigames on or off, and each kind (4-Player, 1-vs-3 and so on) starts with a line that does so for the kind. Left
 and Right go to another game's page, Up and Down move a row, L and R as many rows as are shown, A switches a row, and B
-or Start closes the list.
+or Start closes the list. Above the first line, at the box's top right, is Apply to Normal Play, On or Off (#533).
 
 - **Each choice is its own option's.** A Normal party draws from the games left on. An Easy party draws from the list,
   which starts as the easy set and can have any minigame in it. Left alone, both draw as they did without the buttons.
+  With Apply to Normal Play on, a Normal party draws from what is on the list and of a game left on.
 - **Something stays on.** The last game and the list's last minigame can't be turned off. Where a kind has none left (MP1
-  has no Battle or Duel ones, or a list has none of a kind), the roulette of that kind draws from all of it, as MP3 has
-  no way to go on without a minigame. With few left, one played lately may come again, and one may be on a list twice.
+  has no Battle or Duel ones, or a list has none of a kind), the roulette of that kind still has to land on something, as
+  MP3 has no way to go on without a minigame: it draws from all of the kind in the games the party still draws any from,
+  and from all three games only where those have none of it. So a list of MP2 minigames alone never brings MP1's or MP3's
+  where MP2 has the kind (#533). With few left, one played lately may come again, and one may be on a list twice.
 - **Kept and online.** `src/minigame_toggles.cpp` keeps both choices from one party to the next in
   `minigame_choices.txt` beside the launcher's ROMs, and only what differs from the start: a party continued draws by
   what is kept then. Online every player has the host's from the match's start (the `T` lines of the files the host

@@ -9,8 +9,9 @@
 // and edges show as light and dark lines (Crane Game's pipe under the beam's light). MP2 asks its switch,
 // mp2_see_through_smooth, for each part it draws, so it is kept in an atomic the option's callback sets.
 //
-// Mini-Game Room Pictures: whether src/room_books.cpp takes, keeps and shows the pictures in the Mini-Game Room's Mario
-// Party 1 and 2 books. cmake/inject.cmake has it for the launchers too, in the same words.
+// Mini-Game Room Pictures: whether src/room_books.cpp takes and keeps the pictures in the Mini-Game Room's Mario Party 1
+// and 2 books (On), and whether it shows those there are (On, Show Only). cmake/inject.cmake has it for the launchers
+// too, in the same words.
 #include <atomic>
 #include <string>
 #include <vector>
@@ -34,16 +35,18 @@ namespace {
 
     enum class RoomPictures : uint32_t {
         Off,
+        ShowOnly,
         On,
         OptionCount
     };
     const std::vector<recomp::config::ConfigOptionEnumOption> room_pictures_options = {
         {RoomPictures::Off, "Off", "Off"},
+        {RoomPictures::ShowOnly, "ShowOnly", "Show Only"},
         {RoomPictures::On, "On", "On"},
     };
     const std::string room_pictures_option = "room_pictures";
     constexpr RoomPictures room_pictures_default = RoomPictures::On;
-    std::atomic<bool> room_pictures{room_pictures_default == RoomPictures::On};
+    std::atomic<RoomPictures> room_pictures{room_pictures_default};
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -51,8 +54,12 @@ extern "C" int mp2_see_through_smooth(void) {
     return see_through_smooth.load(std::memory_order_relaxed);
 }
 
-bool combined_room_pictures_on() {
-    return room_pictures.load(std::memory_order_relaxed);
+bool combined_room_pictures_taken() {
+    return room_pictures.load(std::memory_order_relaxed) == RoomPictures::On;
+}
+
+bool combined_room_pictures_shown() {
+    return room_pictures.load(std::memory_order_relaxed) != RoomPictures::Off;
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {
@@ -85,9 +92,9 @@ void combined_graphics_options(recomp::config::Config& graphics) {
         "The pictures in the Mini-Game Room's Mario Party 1 and Mario Party 2 books, which the game takes on this PC as "
         "you play each minigame."
         "<br/>"
-        "<b>On:</b> pictures are taken, kept on this PC and shown. "
-        "<b>Off:</b> none is taken, saved or shown, and those books have only words. Pictures you already have are kept "
-        "for when it is On again.",
+        "<b>On:</b> pictures are taken, kept on this PC and shown, each play's in place of the last one's. "
+        "<b>Show Only:</b> the pictures you already have are shown and stay as they are, and no new one is taken. "
+        "<b>Off:</b> none is taken, saved or shown, and those books have only words. Pictures you already have are kept.",
         room_pictures_options,
         room_pictures_default
     );
@@ -95,7 +102,7 @@ void combined_graphics_options(recomp::config::Config& graphics) {
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
            recomp::config::OptionChangeContext change_context) {
             if (change_context != recomp::config::OptionChangeContext::Temporary) {
-                room_pictures.store(static_cast<RoomPictures>(std::get<uint32_t>(cur_value)) == RoomPictures::On,
+                room_pictures.store(static_cast<RoomPictures>(std::get<uint32_t>(cur_value)),
                     std::memory_order_relaxed);
             }
         });

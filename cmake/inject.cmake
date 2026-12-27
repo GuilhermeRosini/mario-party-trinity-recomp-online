@@ -71,11 +71,12 @@ string(JSON see_through SET "${see_through}" defaults see_through_models [["\"Sm
 set(room_pictures [=[{
     "id": "room_pictures",
     "label": "Mini-Game Room Pictures",
-    "help": "The pictures in the Mini-Game Room's Mario Party 1 and Mario Party 2 books, which the game takes on this PC as you play each minigame. On: pictures are taken, kept on this PC and shown. Off: none is taken, saved or shown, and those books have only words. Pictures you already have are kept for when it is On again.",
+    "help": "The pictures in the Mini-Game Room's Mario Party 1 and Mario Party 2 books, which the game takes on this PC as you play each minigame. On: pictures are taken, kept on this PC and shown, each play's in place of the last one's. Show Only: the pictures you already have are shown and stay as they are, and no new one is taken. Off: none is taken, saved or shown, and those books have only words. Pictures you already have are kept.",
     "in": "graphics",
     "group": "Graphics",
     "choices": [
         { "label": "Off", "set": { "room_pictures": "\"Off\"" } },
+        { "label": "Show Only", "set": { "room_pictures": "\"ShowOnly\"" } },
         { "label": "On", "set": { "room_pictures": "\"On\"" } }
     ],
     "defaults": { "room_pictures": "\"On\"" }

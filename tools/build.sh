@@ -134,15 +134,17 @@ guest() {
 }
 
 # MP2's picture decoder (HVQ: its colour tables, its start and a tile's), which src/logos.cpp runs to draw MP2's title
-# picture, and its stops of its song, of a song player and of its sound effects, which src/combined.cpp calls as it parks.
+# picture, and its stops of its song, of a song player and of its sound effects, which src/combined.cpp calls as it parks,
+# and its engine's end of every process, for a start over.
 bash tools/guest_patches.sh mp2 in
 guest mario-party-2-recomp MarioParty2Recompiled mp2 MP2 \
-    "func_80096C10_97810 func_80096708_97308 func_80096188_96D88 func_80079464_7A064 func_80011128_11D28 func_80079868_7A468" \
+    "func_80096C10_97810 func_80096708_97308 func_80096188_96D88 func_80079464_7A064 func_80011128_11D28 func_80079868_7A468 recomp_prc_reset" \
     "$root/cmake/guest_natives.cmake"
 # MP1's background decoder (HVQ 2.0), which src/boards.cpp runs to draw an MP1 board's background in MP3, and its
-# stops of its music and of its sound effects, which src/combined.cpp calls as it parks.
+# stops of its music and of its sound effects, which src/combined.cpp calls as it parks, and its
+# engine's end of every process.
 bash tools/guest_patches.sh mp1 in
-guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C" \
+guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "func_8007FAC0 func_8007F54C func_80060198 func_8006073C recomp_prc_reset" \
     "$root/cmake/guest_natives.cmake"
 
 step "MP3: recompile"

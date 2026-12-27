@@ -138,6 +138,8 @@ extern "C" void mp2_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* s
 extern "C" void mp2_func_80079464_7A064(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80011128_11D28(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp2_func_80079868_7A468(uint8_t* rdram, recomp_context* ctx);
+// Its engine's: every process's thread ended (src/process_threads.cpp there).
+extern "C" void mp2_recomp_prc_reset(uint8_t* rdram, recomp_context* ctx);
 #ifndef COMBINED_WITH_MP1
 #define COMBINED_WITH_MP1 0
 #endif
@@ -151,6 +153,7 @@ extern "C" void mp1_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* s
 // MP1's music stopped, and all its sound effects. tools/build.sh names them so.
 extern "C" void mp1_func_80060198(uint8_t* rdram, recomp_context* ctx);
 extern "C" void mp1_func_8006073C(uint8_t* rdram, recomp_context* ctx);
+extern "C" void mp1_recomp_prc_reset(uint8_t* rdram, recomp_context* ctx); // as MP2's
 // MP3's own sound, which mp3_music runs on its parked RDRAM under MP1's board scenes: its audio manager's ageing of its
 // DMA buffers (lib/marioparty3's __clearAudioDMA), n_audio's frame (n_alAudioFrame) and its audio microcode.
 extern "C" void func_80008BAC_main(uint8_t* rdram, recomp_context* ctx);
@@ -168,6 +171,7 @@ uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
+void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
 int combined_boards_costume(uint8_t* rdram); // src/boards.cpp: the party's board's costume (party_costumes), -1 none
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
 
@@ -7413,10 +7417,14 @@ namespace {
             .entrypoint_address = mp2_get_entrypoint_address(),
             .entrypoint = mp2_recomp_entrypoint,
         };
-        recomp::register_game(entry);
-        guest_voices::take_mp3_waves();
-        guest_dirs::take_mp3_files();
-        guest_files::take_mp3_files();
+        static bool taken = false; // a start over boots MP2 again (starts_over), its ROM and what is in it still there
+        if (!taken) {
+            taken = true;
+            recomp::register_game(entry);
+            guest_voices::take_mp3_waves();
+            guest_dirs::take_mp3_files();
+            guest_files::take_mp3_files();
+        }
         recomp::slots::set_slot_game(1, mp2_game_id, register_mp2);
         ultramodern::slots::set_frames_remaining(1, mp2_frames_remaining);
         mp2_state = Guest::Booting;
@@ -8078,9 +8086,13 @@ namespace {
             .entrypoint_address = mp1_get_entrypoint_address(),
             .entrypoint = mp1_recomp_entrypoint,
         };
-        recomp::register_game(entry);
-        mp1_guest_dirs::take_mp3_files(); // on MP3's thread (combined_boot_guests), its ROM in place
-        mp1_voices::take_mp3_waves();
+        static bool taken = false; // as MP2's
+        if (!taken) {
+            taken = true;
+            recomp::register_game(entry);
+            mp1_guest_dirs::take_mp3_files(); // on MP3's thread (combined_boot_guests), its ROM in place
+            mp1_voices::take_mp3_waves();
+        }
         recomp::slots::set_slot_game(mp1::SLOT, mp1_game_id, register_mp1);
         ultramodern::slots::set_frames_remaining(mp1::SLOT, mp2_frames_remaining);
         mp1_state = Guest::Booting;
@@ -8151,8 +8163,29 @@ namespace {
         return true;
     }
 
+    bool guests_booted = false; // combined_boot_guests
+
+    // The game starts over in the window it runs in, as an online match started from the mode select has it (the
+    // engine's restart_into_match). The runtime has ended every game's threads and is back in MP3's slot
+    // (runtime-patches/slots.patch); the guests boot again at MP3's first pad flush, so all they left goes: their
+    // processes, and what this program changed of them or knows of what they play.
+    void starts_over(uint8_t* rdram) {
+        recomp_context ctx{};
+        mp2_recomp_prc_reset(rdram, &ctx);
+#if COMBINED_WITH_MP1
+        mp1_recomp_prc_reset(rdram, &ctx);
+#endif
+        if (guests_booted) {
+            fresh_start::put_back();
+            guests_booted = false;
+        }
+        combined_online_starts_over();
+        fprintf(stderr, "[combined] %.3f s: the game starts over: MP2 and MP1 boot again\n", seconds());
+    }
+
     const bool hooked = [] {
         ultramodern::slots::set_frame_hook(frame_hook);
+        recomp::slots::set_restart_hook(starts_over);
         ultramodern::slots::set_audio_mix(audio_mix);
 #if COMBINED_WITH_MP1
         recomp::slots::set_switch_hook(mp3_music::switched);
@@ -9602,12 +9635,12 @@ int combined_room_mp2_minigame(int id) {
 // shows when the graphics are done with them, in real time: one copy was often a match frame later than another, and
 // the host had to repair it.
 void combined_boot_guests(uint8_t* rdram) {
-    static bool done = false;
-    if (done) {
+    if (guests_booted) {
         return;
     }
-    done = true;
+    guests_booted = true;
     combined_boards_map_roms(); // src/boards.cpp: the guests' ROMs in MP3's cartridge space, before MP2's boot
+    fresh_start::take(); // for starts_over; after the mapping, which a program does once
     if (env_or("COMBINED_MP2", 1) != 0) {
         boot_mp2(rdram);
     }
@@ -10256,9 +10289,10 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
 
 // What rewind puts back with the games (rewind_keep.h in MP3's engine): which game plays what for whom, what of a guest
 // is changed for its stand-ins, the records its minigames made and the minigames open in the room. The sound
-// queued across a switch goes on as it is (sound_join), as does what is only for the log.
+// queued across a switch goes on as it is (sound_join), as does what is only for the log. All but the records go back at a
+// start over too (fresh_start in src/rewind_state.h).
 namespace {
-    mp_rewind::Keep keep(mp2_state, mp2_boot_sound_set, mp2_playing, minigame, landed_game, landed, item_coins_player,
+    fresh_start::Keep keep(mp2_state, mp2_boot_sound_set, mp2_playing, minigame, landed_game, landed, item_coins_player,
         item_coins, room_game, room_id, stand_in, mp2_names, rom_kept, ram_kept, guest_voices::pointed,
         guest_dirs::dressed, records::before, records::put);
     KeptRecords records_kept(records::kept, records::save);
@@ -10266,10 +10300,10 @@ namespace {
     KeptRecords own_played_kept(own_played, save_played);
     KeptRecords<std::set<MinigameKey>> played_kept(played_minigames, [] {});
 #if COMBINED_WITH_MP1
-    mp_rewind::Keep mp1_keep(mp1_state, mp1_boot_sound_set, mp1_guest_dirs::dressed, mp1_guest_dirs::faces,
+    fresh_start::Keep mp1_keep(mp1_state, mp1_boot_sound_set, mp1_guest_dirs::dressed, mp1_guest_dirs::faces,
         mp1_guest_dirs::riders, mp1_guest_dirs::rom_kept, mp1_guest_dirs::icon_entry, mp1_names::ram_kept,
         mp1_names::words_kept, mp1_names::rom_kept, mp1_voices::pointed);
-    mp_rewind::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
+    fresh_start::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
         mp3_music::goes_on, mp3_music::song_over, mp3_music::song, mp3_music::made, mp3_music::read_at,
         mp3_music::level, mp3_music::level_was, mp3_music::fade);
 #endif
@@ -10277,6 +10311,7 @@ namespace {
     // Whose scene words a crash report reads: the game's put back, which may not be the one that ran.
     class KeptScenes final : public mp_rewind::Kept {
     public:
+        KeptScenes() { fresh_start::add(this); }
         std::shared_ptr<const void> copy() const override {
             return std::make_shared<const int>(ultramodern::slots::active());
         }

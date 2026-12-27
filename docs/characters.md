@@ -53,6 +53,16 @@ value between tracks; a motion that would is left. Daisy's root is 1, as Peach's
 "Waluigi's root scale 1.201: N motions with their root's position so" says it ran (209 in MP2, 158 in MP1). Bobsled
 Run's own motions (dir 0x30, below) are not scaled.
 
+Some of Luigi's motions leave part of the pose to the model: a joint with no track stands as the model rests, and MP3's
+Waluigi (8 0xA0) rests in a crouch with bent elbows where Luigi (3 0xD1; MP1's 2 0x9E) stands straight. Of the motions
+of the whole body, those that turn the root, MP2's 0x59 and 0xCF leave the knees, feet and the root's height, 0x20,
+0x25, 0x29, 0x2A, 0x45 and 0xB9 the height, 0x20 and 0x5D an arm; MP1's 0x07, 0x1A, 0x1B, 0x21, 0x36 and 0x37 a hand
+and 0x49 the height. `guest_dirs::pose_motions` writes those in from Luigi's model (`posed_motion`) before the root is
+scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with the rest of their pose written in" (9
+in MP2, 7 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every character) are of the arms
+and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
+in play in Rakin' 'em In, whose own two motions have the same gap (#497).
+
 ## What breaks at character 6 or 7
 
 Everything indexed by character has six rows; a seventh reads the next table or code:
@@ -556,6 +566,7 @@ The minigame's end puts the entry back.
 | 0x1E 0x0B-0x10 | Bowl Over | the pin a player stands as, low-poly, in model colours alone, with the skeleton its head is put on | made at the ROM's load: Luigi's indigo pin, its green bands turned violet and all its violet then lighter (else it is Luigi's colour, and where the two stand together they read as one pin), for Waluigi; Peach's, its pinks orange-yellow, for Daisy |
 | 0x1E 0x12-0x17 | Bowl Over | a striped pin of each character's, drawn in the bowler's far view in place of the pin a player stands as: one 16x64 texture of stripes shared by all six, each pin's UVs on its own character's stripe, and model colours | made the same way: Luigi's, its greens (stripe and model) violet and its violet lighter, for Waluigi; Peach's, its pinks orange-yellow and its yellow hair auburn, for Daisy. All six name the texture alike (`114_pin0_DEF`, its palette `114_pin0`), and of the models loaded together MP2 draws one's texture for all of a name, so the made ones' names end in a letter of their own (W, D) |
 | 0x2D 0x1B-0x20 | Speed Hockey | each character's car: a small posed body (head, torso, gloves, shoes) in their low model's textures | made at the ROM's load: Peach's car with MP3's Daisy's textures, Luigi's with Waluigi's face, colours and cap; their textures named their own (W, D) |
+| 0x2D 0x09-0x1A | Speed Hockey (its overlay's list at 0x80106B08, three by the character: 0x09 + 3 * character + 0-2) | each character's three motions in their car, of its body's joints | Luigi's for Waluigi, Peach's for Daisy, as their cars are made from those |
 | 0x32 0x0C-0x11 | Shell Shocked | each character's shell, one colour ramp | made at the ROM's load for each slot: the slot's own shell with Mario's red ramp turned orange-yellow for Daisy, violet (bluer than Wario's purple) for Waluigi |
 | 0x42 0x06-0x0B | Sneak 'n' Snore (overlay 0x32's func_80106EA4 makes 0x42 6 + the character) | each character's player model, a light one of the full model's skeleton, textures and names | MP3's low models as they are (Waluigi's 8 0xA2, Daisy's 9 0x03): the stand-in's (Luigi's 29 joints under Peach's motions of 35) was drawn mangled, and a game crashed at the close-up of a guest's win (#79) |
 | 0x42 0x00-0x05 | Sneak 'n' Snore (by character: the overlay's jump table at ROM 0x253A60) | each character's barrel: striped wood (texture 0) and a black emblem stamped on its lid (2), in the character's colour (Luigi's greens, Peach's crimson, Wario's purple) | made at the ROM's load: Luigi's with its greens a bluer violet than Wario's and the cap's L turned upside down (a Γ: the 5x5 of it at 9, 13 of texture 2, a Source's flips), for Waluigi; Peach's, its crimson gold under the crown, for Daisy. Named their own (W, D), as the six name their textures alike |
@@ -571,6 +582,7 @@ The minigame's end puts the entry back.
 | 0x35 0x10-0x15, 0x16-0x1B, 0x1C-0x21 | Mecha-Marathon | each character's Fly Guy: three pictures in their colour, with a gold belt | made at the ROM's load (`turned_picture`): Luigi's turned violet, Peach's orange-yellow |
 | 0x40 0x00-0x05 | Slot Car Derby | each character's car, its body (texture 0) and tyres (1); the head on it is the player's own, found by its name | made at the ROM's load: Luigi's with its teals violet (bluer than Wario's purple), Peach's with her pinks orange-yellow (yellower than DK's brown). Named their own (W, D) |
 | 0x1A 0x06-0x0B | Rakin' 'em In | each player's machine, a 32x128 picture in their colour, its lamps gold | made at the ROM's load (`turned_picture`): Luigi's turned violet, Peach's orange-yellow |
+| 0x1A 0x13-0x18, 0x19-0x1E | Rakin' 'em In (its overlay's list at 0x80106F78, two by the character) | each character's two motions at the levers, of that character's joints (Peach's 16, Luigi's 13) | Peach's for Daisy, whose model has those joints. Waluigi's are Luigi's with what they leave to the model at rest written in from Luigi's (3 0xD1; `posed_motion`): the angles of the knees and feet (joints 7, 8, 10, 11), the root's height and its scale. Luigi's rests on straight legs, MP3's Waluigi's (8 0xA0) in a crouch and 1.2 times as big: his legs folded under him and his gloves were above the levers, which stand where they do for everyone. So he is Luigi's size in this minigame. With the stand-in's Daisy held one arm up beside a lever nobody had hold of (#497) |
 | 0x41 0x21-0x26 | Shy Guy Says | each player's balloon, one 16x16 ramp of their colour | made at the ROM's load: Luigi's turned violet, Peach's orange-yellow, between Wario's yellow and DK's orange. Named their own (W, D) |
 | 0x4A 0x1E-0x23, 0x2A-0x2F | Torpedo Targets (a set each side) | each character's head in their sub's hatch as the other team sees it, from a distance: a few faces in model colours, no texture | made at the ROM's load: Luigi's green cap violet, Peach's yellow hair auburn |
 | 0x4C 0x03-0x08 | Deep Sea Salvage | each character's sub: the hull (textures 1 and 3; its windows are 1's pale blue) and the nose (2) | made at the ROM's load: Luigi's blue hull and green nose violet; Peach's pink hull orange-yellow and its magenta nose turquoise, as DK's hull is orange and Wario's nose yellow. Named their own (W, D) |
@@ -693,7 +705,7 @@ stands in for the other's source: `COMBINED_CHARACTERS=7136` has Waluigi in Peac
 The survey (above) plays any of them at once, in the place of one of MP3's of its kind: 4-player ones in 0x19's, 1 vs 3
 in 0x01's, 2 vs 2 in 0x0B's, Battle ones in 0x2A's. `COMBINED_CHARACTERS=6712` has Luigi and Peach beside the guests, so
 what was made from theirs stands next to it. MP2's Mecha-Marathon is the event `0x4D500229` (its 0x800FA63C 0x25 while
-it plays), Slot Car Derby `0x4D500235` (0x30), Rakin' 'em In `0x4D500209` (0x0A), Shy Guy Says `0x4D500236` (0x31),
+it plays), Slot Car Derby `0x4D500235` (0x30), Rakin' 'em In `0x4D500209` (0x0A), Speed Hockey `0x4D500220` (0x1D), Shy Guy Says `0x4D500236` (0x31),
 Torpedo Targets `0x4D500243` (0x3A) and Deep Sea Salvage `0x4D500248` (0x3C).
 
 Left as they are, being no character's: Coffin Congestion's 0x13 0x05-0x0A, dirs 0x14, 0x21 and 0x28, Face Lift's

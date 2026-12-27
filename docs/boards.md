@@ -114,7 +114,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (`guest_mushroom`), not counted for the ? space star; MP3's message for an item handed over calls it a very rare item,
   so there it says only which mushroom you got (`mushroom_line`). Its Chance Time and Bowser spaces are ? spaces too,
   marked with their MP1 kind (`guest_marks`): landing on one plays MP1's own Chance Time or Bowser space
-  (`guest_mp1_space`, trace 27; A board's own scenes, below), and isn't counted for the ? space star.
+  (`guest_mp1_space`, trace 27; A board's own scenes, below), and isn't counted for the ? space star but as a ! or
+  Bowser space, as the results screen shows.
 - **The spaces' look.** A guest board's spaces are drawn as its own game draws them, not by MP3's `MBMasuDraw` (its
   octagons): `guest_masu_draw`, which `MBMasuCreate` registers in its place, draws each space with its own game's
   picture (MP2's or MP1's round ones, read from that game's ROM, directory 0x0A) at its own size, even where the space

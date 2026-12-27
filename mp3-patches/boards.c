@@ -2330,7 +2330,8 @@ static void guest_mushroom(void) {
 // in MP1 as its minigames are (mp3-patches/chance_time.c), not MP3's. MP1's Bowser space is all of MP1's: his
 // roulette of coins, a Star, Bowser's Chance Time, and his minigame, whose losers pay him. Traced (27: the space, the
 // player, its MP1 kind << 12 | what the scene returned, 0 if MP1 was not there and nothing happened). MP3 counted it
-// for the ? space star, as a ? space; it is not one, so the count is taken back.
+// for the ? space star, as a ? space; it is not one, so the count is taken back and goes to its own kind's, MP3's !
+// or Bowser spaces, which the results screen shows.
 s32 combined_mp1_play(s32 overlay, s32 player);
 #define MP1_SCENE_CHANCE_TIME 0x01
 #define MP1_SCENE_BOWSER_SPACE 0x46
@@ -2344,6 +2345,11 @@ static void guest_mp1_space(s32 kind) {
 
     if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
         GwPlayer[p].stats.prize.hatenaPrize--;
+    }
+    if (kind == MP1_CHANCE) {
+        GwPlayer[p].stats.prize.eventPrize++;
+    } else {
+        GwPlayer[p].stats.prize.kupaPrize++;
     }
     played = combined_mp1_play(kind == MP1_CHANCE ? MP1_SCENE_CHANCE_TIME : MP1_SCENE_BOWSER_SPACE, p);
     combined_board_trace(27, MBMasuCurGet(), p, (kind << 12) | played);

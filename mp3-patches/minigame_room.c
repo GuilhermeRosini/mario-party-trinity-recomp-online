@@ -917,12 +917,27 @@ static s32 shelf_open(s32 shelf, s32* of) {
     return open;
 }
 
-// The shelf's hover text: how many of its minigames are open, and MP3's words for none, some or all.
+// Whether a shelf sells minigames: all but the special one do, unless in an online match.
+static s32 shelf_sells(s32 shelf) {
+    return D_801191E4_mgmode[shelf] != KIND_SPECIAL && combined_bank_coins() >= 0;
+}
+
+// The shelf's hover text: how many of its minigames are open, and MP3's words for none, some or all. MP3's for none say
+// there is nothing to play, which reads as a shelf not worth picking, so one that sells them says that instead.
 RECOMP_PATCH void func_80108CF4_mgmode(s16 shelf) {
+    static const char* const kinds[KIND_SPECIAL] = { "4=Player", "1=vs=3", "2=vs=2", "Item", "Battle", "Duel",
+                                                     "Game Guy" };
     s32 all;
     s32 open = shelf_open(shelf, &all);
     s32 state = open == all ? 0xE : open != 0 ? 7 : 0;
 
+    if (open == 0 && shelf_sells(shelf)) {
+        char* at = text_add(book_text, "\x0B" "No \x05\x0F");
+        at = text_add(at, kinds[D_801191E4_mgmode[shelf]]);
+        text_add(at, " Mini=Games\x16\x19\x0A" "are open yet\x85 You can open\x0A" "them with your coins\x85");
+        func_8005B43C_main(D_8011B6A0_mgmode, (u32)book_text, -1, -1);
+        return;
+    }
     number_add(D_8011A708_mgmode, open);
     func_8005B6BC_main(D_8011B6A0_mgmode, (u32)D_8011A708_mgmode, 0);
     func_8005B43C_main(D_8011B6A0_mgmode, D_80119190_mgmode[state + shelf], -1, -1);
@@ -972,8 +987,7 @@ RECOMP_PATCH void func_80108DDC_mgmode(s16 shelf) {
             continue;
         }
 
-        if ((pressed & BUTTON_A) &&
-            (shelf_open(shelf, &all) != 0 || (D_801191E4_mgmode[shelf] != KIND_SPECIAL && combined_bank_coins() >= 0))) {
+        if ((pressed & BUTTON_A) && (shelf_open(shelf, &all) != 0 || shelf_sells(shelf))) {
             HuAudFXPlay(2);
             func_801182B4_mgmode(0);
             func_80061A5C_main(D_8011B6A0_mgmode, 0);

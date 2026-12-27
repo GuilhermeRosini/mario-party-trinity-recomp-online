@@ -1426,6 +1426,7 @@ RECOMP_PATCH s32 MBKettouExec(GW_PLAYER* arg0, s32 arg1) {
 extern u16 D_80101DE0_shared_board[];
 extern u16 D_80101E44_shared_board[];
 extern u8 (*D_80101E50_shared_board[])[3][5];
+extern s16 D_800CC698_main;
 s32 BoardGetTurnTier(s32 turn);
 
 RECOMP_PATCH s32 func_800FB624_shared_board_0010F244(GW_PLAYER* arg0) {

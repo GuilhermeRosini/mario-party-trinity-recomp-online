@@ -632,6 +632,7 @@ typedef struct Motion {
     /* 0x08 */ MotionTrack** tracks;
     /* 0x0C */ char unk0C[0xC];
 } Motion; // MP3's D_800CCF58_main_Struct, 0x18
+extern D_800CCF58_main_Struct* D_800CCF58_main;
 
 static void mp1_motion_whole(s16 model) {
     u8 motion = HmfModelData[model].unk02;

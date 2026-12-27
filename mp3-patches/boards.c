@@ -13002,7 +13002,7 @@ static const f32 bl_pile_off[5][3] = { { 0.0f, 0.0f, 0.0f }, { -3.0f, 2.0f, -2.0
 #define BL_SHOP 131
 #define BL_SHOP_FACE 101
 // Bowser's Item Shop's stock (MP2's 80113BFC to 80113C34): its chances out of 100 (as running totals), MP3's item, its
-// price and MP2's name of it; in the Bowser Suit, its other stock, free.
+// price and MP2's line for it, name and price, which the shop says whole; in the Bowser Suit, its other stock, free.
 static const s16 bl_shop_odds[5] = { 40, 65, 70, 90, 100 };
 static const s8 bl_shop_item[5] = { ITEM_MUSHROOM, ITEM_SKELETON_KEY, 20, ITEM_WARP_BLOCK, ITEM_BOWSER_SUIT };
 static const s8 bl_shop_price[5] = { 12, 12, 12, 17, 12 };
@@ -13320,23 +13320,6 @@ static void BlBank(void) {
     dk_turn_back();
 }
 
-// MP2's name of an item, out of its shop's line for it (its price, after the coin's mark, cut off).
-static s32 bl_item_name(s32 id) {
-    char* c;
-
-    combined_board_message(id, bl_name);
-    for (c = bl_name; *c != 0; c++) {
-        if (*c == ')') {
-            *c = 0;
-            break;
-        }
-    }
-    while (c > bl_name && (c[-1] == ' ' || (u8)c[-1] == 0x1A)) {
-        *--c = 0;
-    }
-    return (s32)bl_name;
-}
-
 static void bl_shop_say(s32 id) {
     GuestBoard* g = guest_board();
 
@@ -13383,7 +13366,7 @@ static void BlItemShop(void) {
         }
     } while (!suit && bl_shop_item[k] == 20 && bl_bomb_held());
     item = suit ? bl_suit_item[k] : bl_shop_item[k];
-    bl_item_name(suit ? bl_suit_name[k] : bl_shop_name[k]);
+    combined_board_message(suit ? bl_suit_name[k] : bl_shop_name[k], bl_name);
     combined_board_trace(93, MBMasuCurGet(), item, me->coin | suit << 12);
     dk_turn_to(BL_SHOP_FACE);
     if (MBItemFindEmpty(cur) == -1) {

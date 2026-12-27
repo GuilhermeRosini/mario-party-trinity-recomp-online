@@ -2789,6 +2789,11 @@ static s32 mp1_star_stays(void) {
     return g != NULL && g->game == GAME_MP1 && (g->stars == 1 || guest_read == YOSHI_ISLAND);
 }
 
+// An MP1 board whose Star goes round its places: DK's, Wario's, Luigi's and Magma Mountain.
+static s32 mp1_star_travels(GuestBoard* g) {
+    return g != NULL && g->game == GAME_MP1 && !mp1_star_stays() && guest_read != ETERNAL_STAR;
+}
+
 // The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
 // Toad; MP2's fake one's own (Multiplying Toads); MP2's Baby Bowser's at his place (baby_bowser_event). A Star bought
 // where it stays (mp1_star_stays) drops the board's exit to MP3's next-star show that both ask for, so the walk goes on
@@ -4889,10 +4894,17 @@ static void mp1_say(s32 speaker, s32 id) {
     MBDlgWinKill();
 }
 
-// A space it can be hidden on: a blue or red one without one of MP3's hidden blocks.
+// A space it can be hidden on: a blue or red one without one of MP3's hidden blocks, and no Star place, which is blue
+// only until the Star has been there (mp1_star_places_set).
 static s32 mp1_event_space(s32 space) {
     s32 type = MBMasuGet(space)->space_type;
+    s32 i;
 
+    for (i = 0; mp1_star_travels(guest_board()) && i < STAR_POSITIONS_TOTAL; i++) {
+        if (mb1ev_StarMasu[i] == space) {
+            return FALSE;
+        }
+    }
     return (type == 1 || type == 2) && space != kakusiMasuCoin && space != kakusiMasuStar && space != kakusiMasuItem;
 }
 
@@ -16022,6 +16034,28 @@ static void guest_arrows_set(void) {
     }
 }
 
+// The Star places of an MP1 board whose Star travels (DK's, Wario's, Luigi's and Magma Mountain, whose code for it is one
+// and the same, DK's 0x2418D0): blue where the Star hasn't been, Chance Time where it has, and all but the Star's own
+// Chance Time once it has been round them all (the board's flag 4). The Star's own is MB1Ev_StarMasuInit's. Told from
+// the party's own order of places, which a saved party keeps.
+static void mp1_star_places_set(GuestBoard* g) {
+    s32 i;
+
+    if (!mp1_star_travels(g)) {
+        return;
+    }
+    for (i = 0; i < g->stars; i++) {
+        s16 space = mb1ev_StarMasu[GwSystem.star_spawn_indices[i]];
+        s32 been = i < GwSystem.current_star_spawn || GWBoardFlagCheck(4) != 0;
+
+        if (i == GwSystem.current_star_spawn) {
+            continue;
+        }
+        MBMasuTypeSet(space, been ? 4 : 1);
+        guest_marks[space] = been ? MP1_CHANCE : 0;
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -16074,6 +16108,7 @@ static void guest_object_setup(GuestBoard* g) {
         yti_star_set(); // its star at its island's place, not where MP3's shuffle put it
     }
     test_star(g);
+    mp1_star_places_set(g);
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
     if (guest_mp3_boo(g)) {

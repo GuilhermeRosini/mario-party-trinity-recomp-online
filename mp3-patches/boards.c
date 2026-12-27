@@ -232,8 +232,12 @@ static s32 guest_read = -1; // the board guest holds (-1: none yet)
 // and clears boardData at a new party's start before the board's MB1_SaveInit runs): GUEST_SAVED with the guest's
 // number, GUEST_SAVED alone for Chilly Waters itself. 0 is a party MB1_SaveInit has not reached yet, or one saved
 // before the guest was, which plays board select's pick. A guest board's own saved state takes the bytes below it.
+// NO_BOMB is in it too, on every party board, MP3's own others with it alone: the party's Bowser Bomb option off, so a
+// party saved before the option was there has the Bomb on, as it had it.
 #define GUEST_SAVE_BYTE 17
 #define GUEST_SAVED 0x80
+#define GUEST_ID 0x3F
+#define NO_BOMB 0x40
 
 // The guest board this party plays, while MP3 is on its host, or NULL.
 static GuestBoard* guest_board(void) {
@@ -243,7 +247,7 @@ static GuestBoard* guest_board(void) {
         return NULL;
     }
     id = (u8)GwSystem.boardData.bytes[GUEST_SAVE_BYTE];
-    id = (id & GUEST_SAVED) ? (id & ~GUEST_SAVED) : combined_board_guest();
+    id = (id & GUEST_SAVED) ? (id & GUEST_ID) : combined_board_guest();
     if (id == 0) {
         return NULL;
     }
@@ -4783,7 +4787,8 @@ static s32 wl_direction_block(s32 p) {
 #define MP1_BOWSER_NONE 0x185
 
 // The native (src/boards.cpp), at an address of its own past MP3's patches/syms.ld: 0 the party's MP1 options as set
-// at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM.
+// at its setup, a test's bits (MP1_TEST_ANY and on) with them; 1 where MP1's own files are, 0 without its ROM; 2 whether
+// the setup has the Bowser Bomb off (NO_BOMB).
 s32 combined_mp1_blocks(s32 what);
 __asm__(".globl combined_mp1_blocks\n combined_mp1_blocks = 0x8F000FE8\n");
 #define MP1_FS ((u32)combined_mp1_blocks(1))
@@ -5351,6 +5356,9 @@ void mp1_turn_start(void) {
         if (!((u8)OWN_OPTIONS & OWN_OPTIONS_KEPT)) {
             if (GwSystem.current_turn <= 1 && !(GwSystem.playMode & 4)) {
                 options = combined_mp1_blocks(0) & (MP1_EVENT_BLOCK | MP1_DICE_BLOCKS);
+                if (combined_mp1_blocks(2)) {
+                    GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_BOMB;
+                }
             }
             OWN_OPTIONS = OWN_OPTIONS_KEPT | options;
             MP1_EVENT_SPACE = 0;
@@ -13472,7 +13480,7 @@ static s32 bl_bomb_held(void) {
 }
 
 // Bowser's Item Shop (passed, MP2's 80111EDC): an item at random, for its price or all the player has, or free with
-// no coins; no second Bowser Bomb on the board. Bowser is handed one of his own, free. MP3's hand holds three: a full
+// no coins; no second Bowser Bomb on the board, and none in a party that has it off. Bowser is handed one of his own, free. MP3's hand holds three: a full
 // one is turned away, as MP2's one item is.
 static void BlItemShop(void) {
     s32 cur = GwSystem.current_player_index;
@@ -13492,7 +13500,7 @@ static void BlItemShop(void) {
         roll = MBRand(100.0f);
         for (k = 0; k < (suit ? 3 : 4) && roll >= (suit ? bl_suit_odds[k] : bl_shop_odds[k]); k++) {
         }
-    } while (!suit && bl_shop_item[k] == 20 && bl_bomb_held());
+    } while (!suit && bl_shop_item[k] == 20 && ((GwSystem.boardData.bytes[GUEST_SAVE_BYTE] & NO_BOMB) || bl_bomb_held()));
     item = suit ? bl_suit_item[k] : bl_shop_item[k];
     combined_board_message(suit ? bl_suit_name[k] : bl_shop_name[k], bl_name);
     combined_board_trace(93, MBMasuCurGet(), item, me->coin | suit << 12);
@@ -14911,6 +14919,9 @@ RECOMP_PATCH void MB1_SaveInit(void) {
     guest_read = -1; // read again: none, where the party's is Chilly Waters itself and the last was a guest's
     GwSystem.boardData.bytes[8] = // MP1_OPTIONS
         guest_board() != NULL ? combined_mp1_blocks(0) & 0xFF : 0; // a test's bits left out
+    if (guest_board() != NULL && combined_mp1_blocks(2)) {
+        GwSystem.boardData.bytes[GUEST_SAVE_BYTE] |= NO_BOMB; // MP3's own boards' at the first turn (mp1_turn_start)
+    }
     if (guest_read == HORROR_LAND && (guest_board()->options & TEST_NIGHT)) {
         GwSystem.boardData.bytes[12] = 2; // a test's night (HL_TIME), before the background is loaded
     }

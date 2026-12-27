@@ -1710,6 +1710,12 @@ namespace {
             return done;
         }
 
+        // A character's model, decoded, without its size (the models are of a compression ::decoded has not), or empty.
+        std::vector<uint8_t> rest_model(const std::vector<uint8_t>& rom, uint32_t fs, int dir, uint32_t file) {
+            const std::vector<uint8_t> model = uncompressed(file_bytes(rom, fs, dir, file));
+            return model.size() < 8 ? std::vector<uint8_t>{} : std::vector<uint8_t>(model.begin() + 8, model.end());
+        }
+
         // Some of Luigi's motions of the whole body (those that turn the root) leave a joint, or his height, to his model
         // at rest: MP2's 0x59 and 0xCF his knees, feet and height, six more his height, 0x20 and 0x5D his elbows; MP1's
         // six an elbow, 0x49 his height. MP3's Waluigi rests in a crouch, his elbows bent, so there his legs folded or
@@ -2147,7 +2153,7 @@ namespace {
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 if (what & 2) { // its motions, 0-0xD0, on their model
                     const std::vector<uint8_t> model = uncompressed(g.bytes[0]);
-                    pose_motions(rom, at, 0xD1, model, mp2_file(rom, g.source_dir, 0xD1), "MP2", g.name);
+                    pose_motions(rom, at, 0xD1, model, rest_model(rom, MP2_FS, g.source_dir, 0xD1), "MP2", g.name);
                     scale_root_motions(rom, at, 0xD1, model, "MP2", g.name);
                 }
                 std::vector<std::vector<uint8_t>> decoded(g.files.size());
@@ -4798,7 +4804,8 @@ namespace {
                     }
                     else if (ours && from.from == From::Posed) {
                         entry = put(posed_motion(mp2_file(rom, s.dir, s.files[from.character]),
-                            mp2_file(rom, guest_dirs::MP2_SLOT_DIRS[from.character], 0xD1), true));
+                            guest_dirs::rest_model(rom, guest_dirs::MP2_FS,
+                                guest_dirs::MP2_SLOT_DIRS[from.character], 0xD1), true));
                     }
                     bool all = true;
                     for (int c = 0; c < mp2::CHARACTERS; c++) {
@@ -6002,10 +6009,8 @@ namespace {
                 const size_t at = rom.size();
                 rom.insert(rom.end(), copy.begin(), copy.end());
                 // On MP1's own joints: before they are MP3's.
-                std::vector<uint8_t> posed_as = guest_dirs::uncompressed(
-                    guest_dirs::file_bytes(rom, MP1_FS, g.source_dir, HIGH));
-                posed_as.erase(posed_as.begin(), posed_as.begin() + std::min<size_t>(8, posed_as.size()));
-                guest_dirs::pose_motions(rom, at, HIGH, g.high_bytes, posed_as, "MP1", g.name);
+                guest_dirs::pose_motions(rom, at, HIGH, g.high_bytes,
+                    guest_dirs::rest_model(rom, MP1_FS, g.source_dir, HIGH), "MP1", g.name);
                 const int motions = remap_motions(rom, at, g.joints);
                 guest_dirs::scale_root_motions(rom, at, DIR_FILES, g.high_bytes, "MP1", g.name);
                 const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models = { { HIGH, &g.high_bytes },

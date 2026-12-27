@@ -8994,6 +8994,12 @@ namespace {
     }
 }
 
+// src/bank.cpp's: a minigame bought with the coin bank's coins, open as one that came up in a party is. MP3's own are
+// put in its save's bits by the patch that sells them, and by mp3_unlocks from the list.
+void combined_room_open(int game, int id) {
+    minigame_played(game, id);
+}
+
 // combined_room_unlocked(game, id): a guest's minigame (2 MP2, 1 MP1, by its ID) open in the room (1: it has come up
 // in a party, or every one with COMBINED_ROOM_ALL), not yet (0), or its game not there to play it (-1). MP2's Driver's
 // Ed, which no party has, is open from the start.

@@ -87,8 +87,20 @@ has come up in a party.
   picked in the room (from mgenter) opens nothing.
   A book not open yet, a guest's or MP3's own, is grey and its window says so ("??? Not played yet..."): MP3's own text
   for a locked book, message 0x4401, is another minigame's blurb, as MP3's glove never stops on one. A page turned
-  under the glove does. Text written for MP3 uses its own
+  under the glove does. That window is the online match's now: offline the glove stops on a grey book, which is for sale
+  (The coin bank, below). Text written for MP3 uses its own
   codes for punctuation (? 0xC3, . 0x85, ! 0xC2, comma 0x82, ' 0x5C): an ASCII ? or . crashes its text.
+- **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", at most 99999) beside
+  `played_minigames.txt`, for every save file. A party puts in its four players' coins and 50 for each of their Stars as
+  boardresult closes it (`party_over`, `mp3-patches/boards.c`: MP3's boards and the guests', not Story Mode or a duel),
+  through `combined_bank_deposit(coins, stars)` (0x8F000FCC); the Results' first message tells it
+  (`mp3-patches/results.c`), and moving its cursor brings MP3's own. In the room a grey book for sale has the minigame's
+  name, the price (`BOOK_PRICE`, 100) and what the bank holds (`combined_bank_coins()`, 0x8F000FC8), and A asks before it
+  buys (`combined_bank_buy(game, id, price)`, 0x8F000FD0), which puts it in `played_minigames.txt` as one that came up.
+  MP3's list has 0xFF for a locked book, not which minigame it is, so `mp3_index_make` walks MP3's table in the order its
+  builder does; where its count or an open book doesn't match, none of MP3's is sold. The special shelf's three open by
+  what was done in the game and are not for sale. In an online match the natives answer -1 and 0: nothing is sold, and
+  the Results leave out what the bank holds, which differs per PC where the game's memory must not.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,

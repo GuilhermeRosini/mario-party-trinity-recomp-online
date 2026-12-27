@@ -8,6 +8,9 @@
 // for an earlier screen: the member's picture is changed in place (func_80055024_main keeps its place, priority and
 // whether it shows), the old one killed and the new one put in the group's list, which the screen's end kills.
 
+//
+// The first message after a party is the coin bank's (src/bank.cpp): what the party put in, and what it holds now.
+
 #include "patches.h"
 #include "game/board.h"
 
@@ -41,6 +44,33 @@ typedef struct ResultsGroup {
 #define MOTIONS ((s32*)0x801099F8)               // by CHOICE, an index of MOTION_IDS
 #define MOTION_IDS ((s16*)0x80109A38)
 
+// The coins the party that just ended put in the bank (mp3-patches/boards.c's party_bank), until they were told of; what
+// the bank holds, -1 in an online match, which has the same words on every PC; and minigame_room.c's text.
+extern s32 party_banked;
+s32 combined_bank_coins(void);
+char* text_add(char* at, const char* text);
+char* number_add(char* at, s32 n);
+static char bank_text[192] __attribute__((aligned(8)));
+
+static s32 results_message(void) {
+    char* at;
+
+    if (party_banked <= 0) {
+        return MESSAGES[CHOICE];
+    }
+    at = text_add(bank_text, "\x0B" "This party\\s \x05\x0F");
+    at = number_add(at, party_banked);
+    at = text_add(at, " coins\x16\x19 went into the coin bank\x85\x0A");
+    if (combined_bank_coins() >= 0) {
+        at = text_add(at, "It holds ");
+        at = number_add(at, combined_bank_coins());
+        at = text_add(at, " now\x85 ");
+    }
+    text_add(at, "Open minigames with them\x0A" "in the Mini\x3DGame Room\x85");
+    party_banked = 0;
+    return (s32)(u32)bank_text;
+}
+
 static void guest_thumbnail(void) {
     ResultsGroup* g = THUMBNAIL;
     void* frame;
@@ -72,6 +102,6 @@ RECOMP_PATCH void func_80108958_boardresult2(void) {
     guest_thumbnail();
     window = *(s16*)((u8*)SCREEN + 8);
     func_8005D294_main(window);
-    func_8005B43C_main(window, MESSAGES[CHOICE], -1, -1);
+    func_8005B43C_main(window, results_message(), -1, -1);
     func_80105B98_boardresult2(**(s16**)(*(u8**)((u8*)SCREEN[0] + 0x3C) + 0x40), MOTION_IDS[MOTIONS[CHOICE]]);
 }

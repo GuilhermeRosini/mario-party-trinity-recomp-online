@@ -8,8 +8,8 @@
 // for an earlier screen: the member's picture is changed in place (func_80055024_main keeps its place, priority and
 // whether it shows), the old one killed and the new one put in the group's list, which the screen's end kills.
 
-//
-// The first message after a party is the coin bank's (src/bank.cpp): what the party put in, and what it holds now.
+// Once the ranking has dropped in after a party, a window over it says what the party put in the coin bank (src/bank.cpp)
+// and what it holds now, until a player's A.
 
 #include "patches.h"
 #include "game/board.h"
@@ -50,25 +50,66 @@ extern s32 party_banked;
 s32 combined_bank_coins(void);
 char* text_add(char* at, const char* text);
 char* number_add(char* at, s32 n);
-static char bank_text[192] __attribute__((aligned(8)));
+extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame, as the screen reads them
+static char bank_text[256] __attribute__((aligned(8)));
 
-static s32 results_message(void) {
+#define BUTTON_A 0x8000
+#define BUTTON_START 0x1000
+#define BANK_WAIT 150         // frames until the four rows, the title and the crown are in place
+#define BANK_PRIORITY 0x4800  // before the screen's own process (0x300), which so never sees the window's A
+
+// Whether a player presses any of the buttons, which are taken from the screen; -1 with only computers playing.
+static s32 bank_pressed(u16 buttons) {
+    s32 players = 0;
+    s32 pressed = 0;
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        if (GwPlayer[i].stat & PLAYER_IS_CPU) {
+            continue;
+        }
+        players++;
+        pressed |= D_800C9520_main[GwPlayer[i].pad] & buttons;
+        D_800C9520_main[GwPlayer[i].pad] &= ~(BUTTON_A | BUTTON_START);
+    }
+    return players == 0 ? -1 : pressed != 0;
+}
+
+static void bank_window(void) {
+    s32 coins = party_banked;
     char* at;
+    s16 window;
+    s32 i;
 
-    if (party_banked <= 0) {
-        return MESSAGES[CHOICE];
+    party_banked = 0;
+    for (i = 0; i < BANK_WAIT; i++) {
+        if (bank_pressed(0) < 0) { // the screen goes on by itself
+            omDelPrcObj(NULL);
+        }
+        HuPrcVSleep();
     }
     at = text_add(bank_text, "\x0B" "This party\\s \x05\x0F");
-    at = number_add(at, party_banked);
-    at = text_add(at, " coins\x16\x19 went into the coin bank\x85\x0A");
+    at = number_add(at, coins);
+    at = text_add(at, " coins\x16\x19 went\x0A" "into the coin bank\x85\x0A");
     if (combined_bank_coins() >= 0) {
-        at = text_add(at, "It holds ");
+        at = text_add(at, "It holds \x05\x0F");
         at = number_add(at, combined_bank_coins());
-        at = text_add(at, " now\x85 ");
+        text_add(at, "\x16\x19 now\x85 Open minigames\x0A" "with them in the Mini=Game Room\x85");
+    } else {
+        text_add(at, "Open minigames with them\x0A" "in the Mini=Game Room\x85");
     }
-    text_add(at, "Open minigames with them\x0A" "in the Mini\x3DGame Room\x85");
-    party_banked = 0;
-    return (s32)(u32)bank_text;
+    window = func_80061188_main(-1, 0x28, 0x58, 0xF0, 0x44, 0);
+    func_8005B43C_main(window, (s32)(u32)bank_text, -1, -1);
+    func_80061388_main(window);
+    HuAudFXPlay(0x105);
+    while (bank_pressed(BUTTON_A) == 0) {
+        HuPrcVSleep();
+    }
+    HuAudFXPlay(2);
+    func_80061A5C_main(window, 0);
+    func_8005F364_main(window);
+    HuPrcVSleep();
+    omDelPrcObj(NULL);
 }
 
 static void guest_thumbnail(void) {
@@ -100,8 +141,11 @@ RECOMP_PATCH void func_80108958_boardresult2(void) {
     s16 window;
 
     guest_thumbnail();
+    if (party_banked > 0) {
+        omAddPrcObj(bank_window, BANK_PRIORITY, 0x1000, 0);
+    }
     window = *(s16*)((u8*)SCREEN + 8);
     func_8005D294_main(window);
-    func_8005B43C_main(window, results_message(), -1, -1);
+    func_8005B43C_main(window, MESSAGES[CHOICE], -1, -1);
     func_80105B98_boardresult2(**(s16**)(*(u8**)((u8*)SCREEN[0] + 0x3C) + 0x40), MOTION_IDS[MOTIONS[CHOICE]]);
 }

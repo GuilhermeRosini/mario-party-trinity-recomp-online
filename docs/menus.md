@@ -93,7 +93,7 @@ has come up in a party.
 - **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", at most 99999) beside
   `played_minigames.txt`, for every save file. A party puts in its four players' coins and 50 for each of their Stars as
   boardresult closes it (`party_over`, `mp3-patches/boards.c`: MP3's boards and the guests', not Story Mode or a duel),
-  through `combined_bank_deposit(coins, stars)` (0x8F000FCC); the Results' first message tells it
+  through `combined_bank_deposit(coins, stars)` (0x8F000FCC); a window over the Results tells it once the ranking is in, until A
   (`mp3-patches/results.c`), and moving its cursor brings MP3's own. In the room a grey book for sale has the minigame's
   name, the price (`BOOK_PRICE`, 100) and what the bank holds (`combined_bank_coins()`, 0x8F000FC8), and A asks before it
   buys (`combined_bank_buy(game, id, price)`, 0x8F000FD0), which puts it in `played_minigames.txt` as one that came up.

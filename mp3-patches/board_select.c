@@ -372,7 +372,6 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
         HuPrcVSleep();
     }
 
-    combined_menu_colour(GAME_MP3, NULL); // the steps before and after board select are MP3's own
     if (tabs) {
         logo_tabs_hide();
     }
@@ -393,6 +392,7 @@ RECOMP_PATCH s32 func_80113ED4_msetup(UnkStarLift* arg0) {
             arg0->unk4 = curBoardIndex;
         }
     } else {
+        combined_menu_colour(GAME_MP3, NULL); // back to the steps before; a board picked keeps its game's for the rest
         arg0->unk4 = -1;
     }
 

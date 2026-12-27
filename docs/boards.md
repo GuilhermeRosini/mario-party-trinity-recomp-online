@@ -96,7 +96,7 @@ played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_l
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
-0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0 and 0x8F000FD8 the coin bank's, and
+0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC and 0x8F000FF0 the coin bank's, and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
 
@@ -647,6 +647,14 @@ minigame left the player, which the board, back, pays where it gives an Item min
   others. A minigame that draws a character from files of its own (a car, a tank, a bowling pin, a rider) draws them as
   ever. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14 that costume in every scene, on any
   board or none.
+- **A costume from the coin bank** (issue 484, `docs/menus.md`). The one worn goes over the board's own on every board of
+  all three games, for all four players, until it is taken off (`combined_boards_costume` in src/boards.cpp;
+  `combined_bank::worn` is the bank's). The guests' boards make their pieces from it as from their own. MP3's boards make
+  theirs from the characters' own files, so there `dress_mp3` changes the file table on the board as it does in a
+  minigame (`of_mp3_scene`), but not in Story or Duel Mode. MP2's own scenes ask for the costume of the board they are
+  on, so `dress_mp2` puts the worn one in the place of the other four. The minigames, their explanation and results go by
+  Costumes in Minigames, as with a board's own. In an online match it is the host's, a line of the files it sends
+  ("C 2", `combined_own_files`). The Mini-Game Room keeps the usual clothes.
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,

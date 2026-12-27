@@ -104,6 +104,12 @@ has come up in a party.
   put the bank and `played_minigames.txt` back together (`KeptRecords`, `src/rewind_state.h`): a party taken back pays in
   once, and a book bought is grey again as its coins return. The Stars are only a count of all that came in
   (`combined_bank_stars()`, 0x8F000FD8): each has already paid its 50 coins, and buying takes none.
+- **The bank's costumes.** A on the green computer's bank page opens MP2's five on the same sheet (`costumes_page`,
+  `mp3-patches/records.c`): 500 coins each (`COSTUME_PRICE`), asked for before they are taken. A bought one is put on at
+  once, A on it takes it off or puts it on again, and only one is worn at a time. `coin_bank.txt` keeps them ("costumes 5",
+  a bit each in `board_costume`'s numbers, and "worn 2"). `combined_bank_costumes()` (0x8F000FEC) is what is bought and
+  worn, and `combined_bank_costume(costume, price)` (0x8F000FF0) buys, puts on and takes off. Without MP2's ROM there are
+  none, and A does nothing there. What wearing one does is in `docs/boards.md`, A costume from the coin bank.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
@@ -152,7 +158,7 @@ has come up in a party.
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
   own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`). After MP3's page the green one has
-  the coin bank's (`PAGE_BANK`, `bank_page`): its coins, the Stars that came in and what they are for, its tab a mark of
+  the coin bank's (`PAGE_BANK`, `bank_page`): its coins, the Stars that came in and what they are for, A for the costumes it sells, its tab a mark of
   our own (`bank_mark`, `src/logos.cpp`). An online match has no such page, since the bank is each PC's own.
 - **The castle's Sound Room.** Toad's Music Box and the Parrot Box, in the same castle, have pages for each game too,
   MP3's shown first and as they were (what they hide until it is won still hidden): L and R turn the games, with the

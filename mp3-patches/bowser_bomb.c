@@ -81,8 +81,8 @@ s32 combined_bowser_way(s16 space, s16 from, s32* link, s32* idx);
 // boards.c's: the board's view wiped shut (func_800F29EC opens it).
 Process* func_800F292C_shared_board(void);
 
-// mp3-patches/boards.c's: Baby Bowser's figure at his place shown (1) or hidden (0), where there is one.
-void combined_baby_bowser_show(s32 on);
+// boards.c's: the board's own Bowser's figure (Baby Bowser on MP2's) shown (1) or hidden (0), where there is one.
+void combined_board_bowser_show(s32 on);
 
 // F5E80.c's.
 typedef struct Unk3 Unk3;
@@ -245,8 +245,8 @@ static void bowser_take_at(s16 at, s32* taken) {
     }
 }
 
-// Bowser put down elsewhere, where a board's own event sends a player (a cannon's shot, a warp, a pipe): he goes where he
-// stands as he does at his walk's end, the view wipes shut and open again there, and he comes out of the ground.
+// Bowser put down elsewhere, where a board's own event sends a player (a cannon's shot, a warp, a pipe): he goes where
+// he stands as he does at his walk's end, the view wipes shut and open again there, and he comes out of the ground.
 static void bowser_send(Object* obj, s32 link, s32 idx) {
     MBPlayerMotionSet(-1, -1, 2);
     HuAudFXPlay(0x143);
@@ -340,9 +340,7 @@ static void bomb_go_off(void) {
     }
     HuVecCopyXYZ(&obj->scale, 0.0f, 0.0f, 0.0f);
     MBModelDispOn(obj);
-    if (baby) {
-        combined_baby_bowser_show(0); // he turns into Bowser
-    }
+    combined_board_bowser_show(0); // Baby Bowser turns into Bowser, an MP1 board's own Bowser is the one who walks
     HuAudFXPlay(0x143);
     bowser_scale(obj, 0.0f, 1.0f, 15);
     MBDlgWinExec(CHAR_BOWSER, (s32)(u32)bomb_bowser);
@@ -360,8 +358,9 @@ static void bomb_go_off(void) {
     combined_board_trace(123, at, walk, GwSystem.current_board_index);
 
     // The walk, MBMain's, but a junction's or path end's events alone and at random (MBComTreeExec), and the coins of
-    // each player on a space he steps on. Where a board's own event would send a player on or hold them up, the way on is
-    // combined_bowser_way's. Spaces that count no step (a Star's, a sign's) can't keep him walking for ever: moves ends it.
+    // each player on a space he steps on. Where a board's own event would send a player on or hold them up, the way on
+    // is combined_bowser_way's. Spaces that count no step (a Star's, a sign's) can't keep him walking for ever: moves
+    // ends it.
     MBPlayerMotionSet(-1, 0, 2);
     for (moves = 100 + walk * 4; walk > 0 && moves > 0; moves--) {
         at = MBMasuLinkMasuIdGet(bowser->clink, bowser->cidx);
@@ -460,9 +459,7 @@ static void bomb_go_off(void) {
     MBKSuitKill();
     bowser->player_obj = NULL;
     GwSystem.current_player_index = saved_player;
-    if (baby) {
-        combined_baby_bowser_show(1);
-    }
+    combined_board_bowser_show(1);
     HuPrcChildLink(HuPrcCurrentGet(), func_800F29EC_shared_board());
     HuPrcChildWait();
     HuPrcSleep(10);

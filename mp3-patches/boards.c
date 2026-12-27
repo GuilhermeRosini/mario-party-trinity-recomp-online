@@ -663,6 +663,11 @@ static void mp1_motion_whole(s16 model) {
     }
 }
 
+// The MP1 board's own Bowser (its model 0x3B, made by guest_model), who stands by his space: NULL where there is none.
+// Hidden while the Bowser Bomb's Bowser is out (combined_board_bowser_show).
+#define MP1_BOWSER_MODEL 0x3B
+static Object* mp1_bowser;
+
 // The guest's board model number index (MP2's func_80043510's, MP1's MBModelCreate's), with no shadow; its own motion
 // playing if its game plays it (guest_moving). guest_model_as: the model of data number `data` (the guest's), made as
 // index's is (its scale, its motion); 0 index's own.
@@ -674,6 +679,9 @@ static Object* guest_model_as(s32 index, u32 data) {
     o = MBModelFileCreate(GUEST_DATA | (data != 0 ? data : e[0]), -1, *(f32*)&e[2], 0.0f, NULL);
     if (o != NULL && guest.game == GAME_MP1) {
         mp1_motion_whole(o->omObj1->model[0]);
+        if (index == MP1_BOWSER_MODEL) {
+            mp1_bowser = o;
+        }
     }
     if (o != NULL && guest_moving(index)) {
         MBModelTempAllocFree(o);
@@ -1771,7 +1779,7 @@ static void star_figure_kill(s32 i) {
 // 0x800F8D12), and Baby Bowser again once the fake is found out. Here: the place combined_baby_bowser_space() is on
 // (the Star's before the current one in the party's order), made with the board's Stars (MB1_StarGuideCreateAll), so a
 // bought Star's place has him at the board's next setup; not while the fake stands there. The Bowser Bomb's Bowser
-// comes out of him (mp3-patches/bowser_bomb.c, combined_baby_bowser_show): hidden while Bowser is out. MP2 marks him
+// comes out of him (mp3-patches/bowser_bomb.c, combined_board_bowser_show): hidden while Bowser is out. MP2 marks him
 // on its map too (baby_bowser_mark).
 static Object* baby_bowser;
 
@@ -1873,18 +1881,6 @@ static void baby_bowser_stand(void) {
     HuVecCopy3F(&o->coords, &MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
     baby_bowser = o;
     combined_board_trace(36, at, D_8011D37C_ChillyWaters[at], 1);
-}
-
-// mp3-patches/bowser_bomb.c's: Baby Bowser hidden while the Bomb's Bowser is out, and back after.
-void combined_baby_bowser_show(s32 on) {
-    if (baby_bowser == NULL) {
-        return;
-    }
-    if (on) {
-        MBModelDispOn(baby_bowser);
-    } else {
-        MBModelDispOff(baby_bowser);
-    }
 }
 
 // ---- MP2's pads: a round picture under the Star's Toad (yellow, MP2's picture 16) and under Baby Bowser or the fake Toad
@@ -12186,6 +12182,24 @@ static void mrc_stand_set(void) {
     }
 }
 
+// mp3-patches/bowser_bomb.c's: the board's own Bowser (an MP2 board's Baby Bowser, an MP1 board's Bowser) hidden while
+// the Bomb's Bowser is out, and back after.
+void combined_board_bowser_show(s32 on) {
+    GuestBoard* g = guest_board();
+    Object* o = g == NULL ? NULL : g->game == GAME_MP2 ? baby_bowser : g->game == GAME_MP1 ? mp1_bowser : NULL;
+
+    if (o == NULL) {
+        return;
+    }
+    if (!on) {
+        MBModelDispOff(o);
+    } else if (guest_read == MARIO_CASTLE) {
+        mrc_stand_set(); // he or Toad, whoever stands there now
+    } else {
+        MBModelDispOn(o);
+    }
+}
+
 void guest_wipe(s32 pic, s32 out, s32 frames);
 
 // MP1's wipes here are irises through its 64x64 masks (its fade types 1 to 4, pictures 0/44 to 0/47), drawn by MP3's
@@ -15577,7 +15591,6 @@ static void guest_clip_set(void) {
 // es_bowser), so only DK's, Peach's and Luigi's are here; MP1 leaves his out there under its flag 0xD, which no party
 // sets. Rainbow Castle has no Bowser here, Eternal Star no Koopa. Traced (97: Koopa made, Bowser made, Boos made).
 #define MP1_KOOPA_MODEL 0x39
-#define MP1_BOWSER_MODEL 0x3B
 #define MP1_BOO_MODEL 0x6A
 static const s16 mp1_koopa_at[15] = { -1, -1, 0x5D, 0x3A, 0x37, -1, 0x3D, -1, -1, -1, 0x46, 0x39, 0, -1, -1 };
 static const s16 mp1_bowser_at[15] = { -1, -1, 0x70, 0x43, -1, -1, -1, -1, -1, -1, 0x48, -1, -1, -1, -1 };
@@ -15881,6 +15894,7 @@ static void guest_object_setup(GuestBoard* g) {
         MB1_BankCoinCreateAll();
     }
     guest_happening = NULL;
+    mp1_bowser = NULL;
     if (guest_read == WESTERN_LAND) {
         western_land_setup(g);
     }

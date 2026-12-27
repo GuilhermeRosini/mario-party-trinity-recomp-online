@@ -363,14 +363,15 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
   `combined_baby_bowser_space()` gives for every MP2 board alike. MP1's and MP3's boards have no Baby Bowser: there
   Bowser comes out by himself at one of the board's own Bowser spaces, at random, one with nobody on it if there is one
-  (`combined_bowser_start`). What hands the Bomb out is MP2's on every board: its Item minigames (and Bowser Land's
-  shop). MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
+  (`combined_bowser_start`), and an MP1 board's own Bowser (its model 0x3B, `mp1_bowser`) is hidden until he is gone
+  again (`combined_board_bowser_show`). What hands the Bomb out is MP2's on every board: its Item minigames (and Bowser
+  Land's shop). MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
   bought, so his space is the Star space of the Star before the current one in the party's order (the order's last at
   the party's first Star). He stands there (`baby_bowser_stand`), MP2's model 0x1D at that Star's Toad place in his
   own motion, as MP2's board setup makes him (its `func_80105DDC`, which every MP2 board calls, at Toad's place
   `0x800F93C4`). A Star bought moves him with the Stars (`stars_rebuild`); he isn't there while a fake Toad stands at
   his place, and once the fake's smoke has turned into him he stays. A Bomb's Bowser hides him while Bowser is out
-  (`combined_baby_bowser_show`), as MP2's Bowser comes out of him. The Board view (Z before a roll) marks him there
+  (`combined_board_bowser_show`), as MP2's Bowser comes out of him. The Board view (Z before a roll) marks him there
   with MP2's own icon (file 0xA00AD, its mark 0xB), but while the fake Toad is out, who has a Star's mark. MP3's map
   draws only its own marks' pictures (`D_801007A0`), so his is a sprite beside them (`baby_bowser_mark`), put up as
   `MBMapFullMain` loads the map's picture (`MBBackLoad`) and taken down as it loads the board's again. Traced (36:

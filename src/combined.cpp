@@ -7061,7 +7061,7 @@ namespace {
     };
     Minigame minigame;
     // The minigame the roulette landed on, until MP3 leaves for it: its game (0 MP3, 2 MP2, 1 MP1, as Minigame's) and
-    // that game's ID.
+    // that game's ID. The game alone says whether a guest's was landed on: MP1's ID 0 is a minigame, Memory Match.
     int landed_game = 0;
     int landed = 0;
     // An MP1 Item minigame's coins, until MP3's board, back, pays them (combined_item_coins): whose, and how many (a
@@ -8161,7 +8161,7 @@ extern "C" void combined_roulette_landed(uint8_t* rdram, recomp_context* ctx) {
         snprintf(entry, sizeof entry, "%sMP%d 0x%02X", i == 0 ? "" : ", ", game, id);
         entries += entry;
     }
-    if (landed != 0) {
+    if (landed_game != 0) {
         fprintf(stderr, "[combined] %.3f s: the roulette landed on MP%d's minigame 0x%02X (of %s)\n", seconds(),
             landed_game, landed, entries.c_str());
     } else {
@@ -9525,26 +9525,26 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     // A guest's when the roulette landed on one of a guest's, MP3's first of the kind standing in for it as the
     // minigame_index.
     int id = landed;
-    const int game = landed_game;
+    int game = landed_game;
     landed = 0;
     landed_game = 0;
-    const bool to_mp1 = game == 1;
     if (asked) {
 #if COMBINED_WITH_MP1
-        const Kind guest_kind = to_mp1 ? mp1::kind(id) : game == 2 ? mp2::kind_of(id) : Kind::None;
+        const Kind guest_kind = game == 1 ? mp1::kind(id) : game == 2 ? mp2::kind_of(id) : Kind::None;
 #else
         const Kind guest_kind = game == 2 ? mp2::kind_of(id) : Kind::None;
 #endif
         fprintf(stderr, "[combined] %.3f s: the survey asks for MP%d's minigame 0x%02X in MP3's 0x%02X's place%s\n",
             seconds(), game, id, index, guest_kind == kind && kind != Kind::None ? "" : ": not of its kind, MP3's plays");
         if (guest_kind != kind) {
-            id = 0;
+            game = 0;
         }
     }
+    const bool to_mp1 = game == 1;
     // MP2's ones for a test (COMBINED_MP2_MINIGAME), in turn, each for one of MP2's of its kind it landed on.
     static const std::vector<int> mp2_test = env_ids("COMBINED_MP2_MINIGAME");
     static size_t mp2_test_next = 0;
-    for (size_t tried = 0; id != 0 && !to_mp1 && tried < mp2_test.size(); tried++) {
+    for (size_t tried = 0; game == 2 && tried < mp2_test.size(); tried++) {
         const int test = mp2_test[mp2_test_next++ % mp2_test.size()];
         if (mp2::kind_of(test) == kind) {
             id = test;
@@ -9555,7 +9555,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     // MP1's for a test (COMBINED_MP1_MINIGAME), in turn, the next listed of the kind for one of MP1's it landed on.
     static const std::vector<int> mp1_test = env_ids("COMBINED_MP1_MINIGAME");
     static size_t mp1_test_next = 0;
-    for (size_t tried = 0; id != 0 && to_mp1 && tried < mp1_test.size(); tried++) {
+    for (size_t tried = 0; to_mp1 && tried < mp1_test.size(); tried++) {
         const int test = mp1_test[mp1_test_next++ % mp1_test.size()];
         if (mp1::kind(test) == kind) {
             id = test;
@@ -9564,9 +9564,9 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
     }
 #endif
     const Guest state = to_mp1 ? mp1_state : mp2_state;
-    if (kind == Kind::None || id == 0 || state != Guest::Parked) {
+    if (kind == Kind::None || game == 0 || state != Guest::Parked) {
         fprintf(stderr, "[combined] %.3f s: MP3's minigame 0x%02X, of type %d%s: MP3's own, %s\n", seconds(), index, type,
-            id != 0 ? ", a guest's landed on but its teams or the guest not there" : "", memory().c_str());
+            game != 0 ? ", a guest's landed on but its teams or the guest not there" : "", memory().c_str());
         mp3_minigame_played(rdram, from, (int32_t)*overlay);
         return;
     }

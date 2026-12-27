@@ -220,11 +220,14 @@ board's `MB1_SaveInit` reads the board's data again (board select read it before
 
 The Mini-Game option's star has buttons at its left (`mp3-patches/minigame_toggles.c`, #498). On ALL (Normal Play) there
 is one for each game, by its logo: one pressed off leaves that game's minigames out, its button grey, and ALL's picture
-turns grey while any game is out. On EASY one button opens a list of every minigame of the three games, each ON or OFF,
-which grows out of Tumble's caption and shrinks back into it. Up and Down go from the star to the buttons and on through
-them, A presses one, and Left, Right or B go back to the star, whose A and B are MP3's. In the list Up and Down move a
-row, Left and Right a page, L and R a game (each game's first line turns all of its own on or off), A switches a row and
-B closes it.
+turns grey while any game is out. On EASY one button opens a list of every minigame, each ON or OFF, which grows out of
+Tumble's caption and shrinks back into it. Up and Down go from the star to the buttons and on through them, A presses
+one, and Left, Right or B go back to the star, whose A and B are MP3's.
+
+The list has a page for each game, its logo at the top, as the #498 mockup has it. A page's first line turns all of its
+game's minigames on or off, and each kind (4-Player, 1-vs-3 and so on) starts with a line that does so for the kind. Left
+and Right go to another game's page, Up and Down move a row, L and R as many rows as are shown, A switches a row, and B
+or Start closes the list.
 
 - **Each choice is its own option's.** A Normal party draws from the games left on. An Easy party draws from the list,
   which starts as the easy set and can have any minigame in it. Left alone, both draw as they did without the buttons.
@@ -241,7 +244,7 @@ B closes it.
 
 How it is made: the option's screen is MP3's `func_801138F8_msetup`, which other options share, so
 `func_80113E88_msetup` runs a copy of it with the buttons for a party and MP3's own for a duel. The buttons, the ON and
-OFF marks and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FCC, `src/logos.cpp`), the
+OFF marks, the arrows and the box come from `combined_minigames_picture(kind, dst, look, detail)` (0x8F000FCC, `src/logos.cpp`), the
 box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it can be any size. ALL and EASY are 16-colour
 pictures of one palette, so ALL turns grey by the palette while its side shows. `combined_minigame_choices(choices, put)`
 is 0x8F000FC8. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board

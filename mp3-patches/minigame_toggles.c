@@ -1,7 +1,7 @@
 // The combined program's: which minigames a party draws from, at MP3's party setup (its msetup overlay, 0x78). Its
 // Mini-Game option is a star with ALL (Normal Play) on one side and EASY on the other; Normal Play has a button for
 // each game beside it here, which leaves that game's minigames out, and Easy Play one that opens a list of every
-// minigame to draw from. Up and Down go from the star to the buttons, A presses one, Left, Right or B go back to the
+// minigame to draw from, a page for each game. Up and Down go from the star to the buttons, A presses one, Left, Right or B go back to the
 // star. The list grows out of Tumble's caption and shrinks back into it.
 //
 // Each choice is its own option's: a Normal party draws from the games left on, an Easy one from the list's, which is
@@ -482,11 +482,12 @@ static s32 games_all_on(void) {
     return (choices.games & here) == here;
 }
 
-// The list: every minigame of the games here, each game's after a line that turns all of its own on or off.
-#define ROWS 9
-#define ROWS_MAX 200
+// The list: a page for each game here, its logo at the top. A page has a line for all of its game's minigames, then each
+// kind's: a line for all of the kind, and its minigames.
+#define ROWS 8
+#define ROWS_MAX 100
 #define ROW_STEP 18
-#define ROWS_Y 63 // the first one's middle
+#define ROWS_Y 80 // the first one's middle
 #define BOX_X 20
 #define BOX_Y 24
 #define BOX_W 280
@@ -498,13 +499,19 @@ static s32 games_all_on(void) {
 #define BOX_CORNER 16
 #define BOX_FRAMES 10
 #define BOX_ALPHA 0xE0
+#define PAGE_X (BOX_X + BOX_W / 2) // the logo's and the title's middle
+#define PAGE_LOGO_Y 34
+#define PAGE_LOGO_W 108
+#define PAGE_LOGO_H 37
+#define PAGE_LOGO_DETAIL 2
+#define TITLE_Y 61
+#define TITLE_ARROW 98 // from the middle to an arrow's
 #define TEXT_LEFT 36
-#define TEXT_W 176
-#define LIST_LOGO_X 226
+#define TEXT_W 208
 #define PILL_X 268
 #define SCROLL_X 290
-#define SCROLL_Y 56
-#define SCROLL_H 156
+#define SCROLL_Y 73
+#define SCROLL_H 140
 #define REPEAT_AFTER 18
 #define REPEAT_EVERY 3
 #define MENU_DETAIL 3
@@ -514,9 +521,11 @@ static s32 games_all_on(void) {
 #define PILL_PRIORITY 0x120
 #define LIST_TEXT_PRIORITY 0x110
 
+#define ALL_KINDS -1
+
 typedef struct Row {
-    u8 game;
-    s8 id; // -1 the game's line
+    s8 kind;
+    s8 id; // -1 the line of all of the kind, or of the game with ALL_KINDS
     s32 name;
 } Row;
 
@@ -525,27 +534,40 @@ enum { // the group's sprites
     AT_BAR = 9,
     AT_TRACK,
     AT_THUMB,
-    AT_PILLS,
-    AT_LOGOS = AT_PILLS + ROWS * 4, // each row's OFF, ON, and those two on the row chosen
-    AT_END = AT_LOGOS + ROWS * GAMES
+    AT_LOGO,
+    AT_ARROWS,
+    AT_PILLS = AT_ARROWS + 2, // each row's OFF, ON, and those two on the row chosen
+    AT_END = AT_PILLS + ROWS * 4
+};
+enum { // their pictures, the same up to the pills
+    ANIM_PILLS = AT_PILLS,
+    ANIM_END = ANIM_PILLS + 4
+};
+
+static const char* const kind_lines[KINDS] = {
+    "\x0B\x05\x0F" "4\x3D" "Player Mini\x3DGames\x16\x19", "\x0B\x05\x0F" "1\x3Dvs\x3D" "3 Mini\x3DGames\x16\x19",
+    "\x0B\x05\x0F" "2\x3Dvs\x3D" "2 Mini\x3DGames\x16\x19", "\x0B\x05\x0F" "Item Mini\x3DGames\x16\x19",
+    "\x0B\x05\x0F" "Battle Mini\x3DGames\x16\x19",         "\x0B\x05\x0F" "Duel Mini\x3DGames\x16\x19",
 };
 
 static Row rows[ROWS_MAX];
 static s32 row_count;
+static s32 page_game;
 static s16 menu_group;
-enum { // their pictures
-    ANIM_BAR = 9, // after the box's pieces; the track's and the thumb's next
-    ANIM_PILLS = 12,
-    ANIM_LOGOS = 16,
-    ANIM_END = ANIM_LOGOS + GAMES
-};
 static s16 menu_anims[ANIM_END];
 static s16 menu_title;
 static s16 menu_names[ROWS];
 
+static void row_add(s32 kind, s32 id, s32 name) {
+    if (row_count < ROWS_MAX) {
+        rows[row_count].kind = kind;
+        rows[row_count].id = id;
+        rows[row_count++].name = name;
+    }
+}
+
+// The page's rows, of page_game.
 static void rows_make(void) {
-    s32 here = games_here();
-    s32 game;
     s32 kind;
     s32 i;
     s32 id;
@@ -553,59 +575,58 @@ static void rows_make(void) {
     s32 easy;
 
     row_count = 0;
-    for (game = 1; game <= GAMES; game++) {
-        if (!(here >> (game - 1) & 1)) {
-            continue;
-        }
-        rows[row_count].game = game;
-        rows[row_count].id = -1;
-        rows[row_count++].name = (s32)(u32) "\x0B\x05\x0F" "All Mini\x3DGames\x16\x19";
-        for (kind = 0; kind < KINDS; kind++) {
-            for (i = 0; row_count < ROWS_MAX && minigame_at(game, kind, i, &id, &name, &easy); i++) {
-                rows[row_count].game = game;
-                rows[row_count].id = id;
-                rows[row_count++].name = name;
+    row_add(ALL_KINDS, -1, (s32)(u32) "\x0B\x05\x0F" "All Mini\x3DGames\x16\x19");
+    for (kind = 0; kind < KINDS; kind++) {
+        for (i = 0; minigame_at(page_game, kind, i, &id, &name, &easy); i++) {
+            if (i == 0) {
+                row_add(kind, -1, (s32)(u32)kind_lines[kind]);
             }
+            row_add(kind, id, name);
         }
     }
 }
 
-// How many of the list are on, a game's own (0: every game's), and with off, how many are not.
-static s32 rows_count(s32 game, s32 off) {
+// How many of a game's minigames of a kind (or ALL_KINDS) are on, or off.
+static s32 list_count(s32 game, s32 of_kind, s32 on) {
     s32 n = 0;
+    s32 kind;
     s32 i;
+    s32 id;
+    s32 name;
+    s32 easy;
 
-    for (i = 0; i < row_count; i++) {
-        if (rows[i].id >= 0 && (game == 0 || rows[i].game == game) && list_has(rows[i].game, rows[i].id) != off) {
-            n++;
+    for (kind = 0; kind < KINDS; kind++) {
+        for (i = 0; (of_kind == ALL_KINDS || kind == of_kind) && minigame_at(game, kind, i, &id, &name, &easy); i++) {
+            n += list_has(game, id) == on;
         }
     }
     return n;
 }
 
 static s32 row_on(const Row* row) {
-    return row->id < 0 ? rows_count(row->game, TRUE) == 0 : list_has(row->game, row->id);
+    return row->id < 0 ? list_count(page_game, row->kind, FALSE) == 0 : list_has(page_game, row->id);
 }
 
-// A row pressed; FALSE if that would leave nothing to draw.
+// A row pressed; FALSE, and nothing changed, if that would leave no minigame of any game.
 static s32 row_press(const Row* row) {
+    u8 before[16];
     s32 on = !row_on(row);
+    s32 left = 0;
     s32 i;
 
-    if (row->id >= 0) {
-        if (!on && rows_count(0, FALSE) == 1) {
-            return FALSE;
-        }
-        list_set(choices.easy, row->game, row->id, on);
-        return TRUE;
-    }
-    if (!on && rows_count(row->game, FALSE) == rows_count(0, FALSE)) {
-        return FALSE;
-    }
+    bcopy(choices.easy[page_game - 1], before, sizeof(before));
     for (i = 0; i < row_count; i++) {
-        if (rows[i].game == row->game && rows[i].id >= 0) {
-            list_set(choices.easy, row->game, rows[i].id, on);
+        if (rows[i].id >= 0 && (row->id >= 0 ? rows[i].id == row->id
+                                             : row->kind == ALL_KINDS || rows[i].kind == row->kind)) {
+            list_set(choices.easy, page_game, rows[i].id, on);
         }
+    }
+    for (i = 1; i <= GAMES; i++) {
+        left += game_here(i) ? list_count(i, ALL_KINDS, TRUE) : 0;
+    }
+    if (left == 0) {
+        bcopy(before, choices.easy[page_game - 1], sizeof(before));
+        return FALSE;
     }
     return TRUE;
 }
@@ -650,7 +671,17 @@ static s32 row_y(s32 i) {
     return ROWS_Y + ROW_STEP * i;
 }
 
-// The rows' pills, logos and the bar, of the list from its row top on, the row at chosen.
+static s32 sprite_anim(s32 member) {
+    return menu_anims[member < AT_PILLS ? member : ANIM_PILLS + (member - AT_PILLS) % 4];
+}
+
+static void menu_show(s32 member, s32 shown) {
+    if (sprite_anim(member) != -1) {
+        sprite_show(menu_group, member, shown);
+    }
+}
+
+// The rows' pills, the bar and the thumb, of the page from its row top on, the row at chosen.
 static void rows_marks(s32 top, s32 at) {
     s32 i;
     s32 j;
@@ -659,29 +690,21 @@ static void rows_marks(s32 top, s32 at) {
         s32 pill = top + i < row_count ? row_on(&rows[top + i]) + (top + i == at ? 2 : 0) : -1;
 
         for (j = 0; j < 4; j++) {
-            if (menu_anims[ANIM_PILLS + j] != -1) {
-                sprite_show(menu_group, AT_PILLS + i * 4 + j, j == pill);
-            }
-        }
-        for (j = 0; j < GAMES; j++) {
-            if (menu_anims[ANIM_LOGOS + j] != -1) {
-                sprite_show(menu_group, AT_LOGOS + i * GAMES + j, top + i < row_count && rows[top + i].game == j + 1);
-            }
+            menu_show(AT_PILLS + i * 4 + j, j == pill);
         }
     }
-    if (menu_anims[ANIM_BAR + 2] != -1) { // the last made: all three are
+    if (menu_anims[AT_BAR] != -1) {
+        func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + SCROLL_X) / 2 - 3, row_y(at - top));
+        menu_show(AT_BAR, TRUE);
+    }
+    if (menu_anims[AT_THUMB] != -1 && row_count > ROWS) {
         s32 long_y = SCROLL_H * ROWS / row_count;
 
-        func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + SCROLL_X) / 2 - 3, row_y(at - top));
-        sprite_show(menu_group, AT_BAR, TRUE);
-        sprite_show(menu_group, AT_TRACK, TRUE);
-        if (long_y < 10) {
-            long_y = 10;
-        }
         HuSprScaleSet(menu_group, AT_THUMB, 1.0f, long_y / 4.0f);
         func_80054904_main(menu_group, AT_THUMB, SCROLL_X,
                            SCROLL_Y + long_y / 2 + (SCROLL_H - long_y) * top / (row_count - ROWS));
-        sprite_show(menu_group, AT_THUMB, TRUE);
+        menu_show(AT_TRACK, TRUE);
+        menu_show(AT_THUMB, TRUE);
     }
 }
 
@@ -689,16 +712,41 @@ static void rows_names(s32 top) {
     s32 i;
 
     for (i = 0; i < ROWS; i++) {
-        text_set(menu_names[i], rows[top + i].name);
+        text_set(menu_names[i], top + i < row_count ? rows[top + i].name : (s32)(u32) "\x0B");
     }
+}
+
+// The page of a game from its top: its logo, rows and marks. The logo is large, so only this one's is loaded.
+static void page_open(s32 game) {
+    page_game = game;
+    rows_make();
+    menu_show(AT_LOGO, FALSE);
+    if (menu_anims[AT_LOGO] != -1) {
+        HuSprKill(menu_anims[AT_LOGO]);
+    }
+    menu_anims[AT_LOGO] = logo_make(game, PAGE_LOGO_W, PAGE_LOGO_H, PAGE_LOGO_DETAIL);
+    sprite_set(menu_group, AT_LOGO, menu_anims[AT_LOGO], PILL_PRIORITY, PAGE_X, PAGE_LOGO_Y, 1.0f / PAGE_LOGO_DETAIL,
+               1.0f / PAGE_LOGO_DETAIL);
+    menu_show(AT_LOGO, TRUE);
+    rows_names(0);
+    rows_marks(0, 0);
+}
+
+// The next game here from page_game, step 1 or -1.
+static s32 page_next(s32 step) {
+    s32 game = page_game;
+
+    do {
+        game = (game - 1 + step + GAMES) % GAMES + 1;
+    } while (!game_here(game));
+    return game;
 }
 
 static void menu_make(void) {
     void* caption = DataRead(0x87);
     s32 i;
-    s32 j;
 
-    for (i = 0; i < ARRAY_COUNT(menu_anims); i++) {
+    for (i = 0; i < ANIM_END; i++) {
         menu_anims[i] = -1;
     }
     menu_title = -1;
@@ -706,65 +754,52 @@ static void menu_make(void) {
         menu_names[i] = -1;
     }
     for (i = 0; caption != NULL && i < 9; i++) {
-        menu_anims[i] = picture_make(10 + i, (s32)(u32)caption, 1);
+        menu_anims[AT_BOX + i] = picture_make(10 + i, (s32)(u32)caption, 1);
     }
     if (caption != NULL) {
         HuMemMemoryFreePerm(caption);
     }
-    menu_anims[ANIM_BAR] = picture_make(20, 0xF0D0B0FF, 1);
-    menu_anims[ANIM_BAR + 1] = picture_make(20, 0xE0CCBCFF, 1);
-    menu_anims[ANIM_BAR + 2] = picture_make(20, 0xE08848FF, 1);
+    menu_anims[AT_BAR] = picture_make(20, 0xF0D0B0FF, 1);
+    menu_anims[AT_TRACK] = picture_make(20, 0xE0CCBCFF, 1);
+    menu_anims[AT_THUMB] = picture_make(20, 0xE08848FF, 1);
+    if (games_here() != 1 << (GAME_MP3 - 1)) { // more pages than one
+        menu_anims[AT_ARROWS] = picture_make(6, 0, MENU_DETAIL);
+        menu_anims[AT_ARROWS + 1] = picture_make(6, 1, MENU_DETAIL);
+    }
     for (i = 0; i < 4; i++) {
         menu_anims[ANIM_PILLS + i] = picture_make(5, i, MENU_DETAIL);
     }
-    for (i = 0; i < GAMES; i++) {
-        menu_anims[ANIM_LOGOS + i] = game_here(i + 1) ? logo_make(i + 1, 36, 13, MENU_DETAIL) : -1;
-    }
 
     menu_group = HuSprGrpCreate(AT_END, 0);
+    if (menu_group == -1) {
+        return;
+    }
     for (i = 0; i < 9; i++) {
-        sprite_set(menu_group, AT_BOX + i, menu_anims[i], BOX_PRIORITY, 0, 0, 1.0f, 1.0f);
-        if (menu_anims[i] != -1) {
+        sprite_set(menu_group, AT_BOX + i, menu_anims[AT_BOX + i], BOX_PRIORITY, 0, 0, 1.0f, 1.0f);
+        if (menu_anims[AT_BOX + i] != -1) {
             func_80055458_main(menu_group, AT_BOX + i, BOX_ALPHA);
         }
     }
-    if (menu_anims[ANIM_BAR + 2] != -1) {
-        sprite_set(menu_group, AT_BAR, menu_anims[ANIM_BAR], BAR_PRIORITY, 0, 0, (SCROLL_X - TEXT_LEFT - 6) / 4.0f, 17 / 4.0f);
-        sprite_set(menu_group, AT_TRACK, menu_anims[ANIM_BAR + 1], BAR_PRIORITY, SCROLL_X, SCROLL_Y + SCROLL_H / 2, 0.75f,
-                   SCROLL_H / 4.0f);
-        sprite_set(menu_group, AT_THUMB, menu_anims[ANIM_BAR + 2], PILL_PRIORITY, SCROLL_X, SCROLL_Y, 1.0f, 1.0f);
-        for (i = AT_BAR; i <= AT_THUMB; i++) {
-            sprite_show(menu_group, i, FALSE);
-        }
+    sprite_set(menu_group, AT_BAR, menu_anims[AT_BAR], BAR_PRIORITY, 0, 0, (SCROLL_X - TEXT_LEFT - 6) / 4.0f, 17 / 4.0f);
+    sprite_set(menu_group, AT_TRACK, menu_anims[AT_TRACK], BAR_PRIORITY, SCROLL_X, SCROLL_Y + SCROLL_H / 2, 0.75f,
+               SCROLL_H / 4.0f);
+    sprite_set(menu_group, AT_THUMB, menu_anims[AT_THUMB], PILL_PRIORITY, SCROLL_X, SCROLL_Y, 1.0f, 1.0f);
+    for (i = 0; i < 2; i++) {
+        sprite_set(menu_group, AT_ARROWS + i, menu_anims[AT_ARROWS + i], PILL_PRIORITY,
+                   PAGE_X + (i == 0 ? -TITLE_ARROW : TITLE_ARROW), TITLE_Y, 1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
     }
-    for (i = 0; i < ROWS; i++) {
-        for (j = 0; j < 4; j++) {
-            if (menu_anims[ANIM_PILLS + j] != -1) {
-                sprite_set(menu_group, AT_PILLS + i * 4 + j, menu_anims[ANIM_PILLS + j], PILL_PRIORITY, PILL_X, row_y(i),
-                           1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
-                sprite_show(menu_group, AT_PILLS + i * 4 + j, FALSE);
-            }
-        }
-        for (j = 0; j < GAMES; j++) {
-            if (menu_anims[ANIM_LOGOS + j] != -1) {
-                sprite_set(menu_group, AT_LOGOS + i * GAMES + j, menu_anims[ANIM_LOGOS + j], PILL_PRIORITY, LIST_LOGO_X, row_y(i),
-                           1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
-                sprite_show(menu_group, AT_LOGOS + i * GAMES + j, FALSE);
-            }
-        }
+    for (i = 0; i < ROWS * 4; i++) {
+        sprite_set(menu_group, AT_PILLS + i, menu_anims[ANIM_PILLS + i % 4], PILL_PRIORITY, PILL_X, row_y(i / 4),
+                   1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
     }
 }
 
+// All but the box.
 static void menu_marks_hide(void) {
     s32 i;
 
     for (i = AT_BAR; i < AT_END; i++) {
-        s32 anim = i <= AT_THUMB ? ANIM_BAR + 2 : i < AT_LOGOS ? ANIM_PILLS + (i - AT_PILLS) % 4
-                                                                : ANIM_LOGOS + (i - AT_LOGOS) % GAMES;
-
-        if (menu_anims[anim] != -1) {
-            sprite_show(menu_group, i, FALSE);
-        }
+        menu_show(i, FALSE);
     }
 }
 
@@ -780,31 +815,32 @@ static void menu_run(void) {
     s16 held;
     s32 i;
 
-    rows_make();
     func_8010B998_msetup();
     menu_make();
-    if (menu_group == -1) {
-        return;
+    if (menu_group != -1) {
+        HuAudFXPlay(SOUND_OPEN);
+        caption_show(FALSE);
+        menu_marks_hide();
+        for (i = 0; i <= BOX_FRAMES; i++) {
+            box_place(i);
+            HuPrcVSleep();
+        }
+        menu_title = text_make(PAGE_X, TITLE_Y, BOX_W - 24, 0x14, 1.0f, LIST_TEXT_PRIORITY);
+        text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
+        for (i = 0; i < ROWS; i++) {
+            menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
+        }
+        menu_show(AT_ARROWS, TRUE);
+        menu_show(AT_ARROWS + 1, TRUE);
+        page_game = GAME_MP3;
+        page_open(page_next(1)); // the first one here
+        func_8010D684_msetup(D_8011A948_msetup, &held);
     }
-    HuAudFXPlay(SOUND_OPEN);
-    caption_show(FALSE);
-    for (i = 0; i <= BOX_FRAMES; i++) {
-        box_place(i);
-        HuPrcVSleep();
-    }
-    menu_title = text_make(BOX_X + BOX_W / 2, 43, BOX_W - 24, 0x14, 1.0f, LIST_TEXT_PRIORITY);
-    text_set(menu_title, (s32)(u32) "\x0B\x05\x0F" "Enable\x5F" "Disable Mini\x3DGames\x16\x19");
-    for (i = 0; i < ROWS; i++) {
-        menu_names[i] = text_make(TEXT_LEFT + TEXT_W / 2, row_y(i), TEXT_W, 0x14, 1.0f, LIST_TEXT_PRIORITY);
-    }
-    rows_names(top);
-    rows_marks(top, at);
-
-    func_8010D684_msetup(D_8011A948_msetup, &held);
-    while (1) {
+    while (menu_group != -1) {
         s32 pad;
         s32 to = at;
         s32 step;
+        s32 new_top = top;
 
         HuPrcVSleep();
         pad = func_8010D684_msetup(D_8011A948_msetup, &held);
@@ -820,9 +856,19 @@ static void menu_run(void) {
             }
             continue;
         }
-        frames = held & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT) ? frames + 1 : 0;
+        if (pad & (PAD_LEFT | PAD_RIGHT)) { // the game before, or the next
+            s32 game = page_next(pad & PAD_LEFT ? -1 : 1);
+
+            if (game != page_game) {
+                HuAudFXPlay(SOUND_MOVE);
+                at = top = frames = 0;
+                page_open(game);
+            }
+            continue;
+        }
+        frames = held & (PAD_UP | PAD_DOWN | PAD_L | PAD_R) ? frames + 1 : 0;
         if (frames > REPEAT_AFTER && (frames - REPEAT_AFTER) % REPEAT_EVERY == 0) {
-            pad |= held & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);
+            pad |= held & (PAD_UP | PAD_DOWN | PAD_L | PAD_R);
         }
         step = pad & PAD_UP ? -1 : pad & PAD_DOWN ? 1 : 0;
         if (step != 0) {
@@ -830,24 +876,15 @@ static void menu_run(void) {
             if (to < 0 || to >= row_count) { // around the ends, but not while held
                 to = frames > REPEAT_AFTER ? at : to < 0 ? row_count - 1 : 0;
             }
-        } else if (pad & (PAD_LEFT | PAD_RIGHT)) {
-            to = clamped(at + (pad & PAD_LEFT ? -ROWS : ROWS), 0, row_count - 1);
-        } else if (pad & (PAD_L | PAD_R)) { // the game before's line, or the next's
-            step = pad & PAD_L ? -1 : 1;
-            for (i = at + step; i >= 0 && i < row_count; i += step) {
-                if (rows[i].id < 0) {
-                    to = i;
-                    break;
-                }
-            }
+        } else if (pad & (PAD_L | PAD_R)) { // as many as are shown
+            to = clamped(at + (pad & PAD_L ? -ROWS : ROWS), 0, row_count - 1);
+            new_top = top + to - at;
         }
         if (to != at) {
-            s32 new_top = pad & (PAD_L | PAD_R) ? to : pad & (PAD_LEFT | PAD_RIGHT) ? top + to - at : top;
-
             HuAudFXPlay(SOUND_MOVE);
             at = to;
             new_top = clamped(new_top, at - ROWS + 1, at);
-            new_top = clamped(new_top, 0, row_count - ROWS);
+            new_top = clamped(new_top, 0, row_count > ROWS ? row_count - ROWS : 0);
             if (new_top != top) {
                 top = new_top;
                 rows_names(top);
@@ -856,28 +893,30 @@ static void menu_run(void) {
         }
     }
 
-    choices_keep();
-    HuAudFXPlay(SOUND_CLOSE);
-    menu_marks_hide();
-    if (menu_title != -1) {
-        func_8005F364_main(menu_title);
-    }
-    for (i = 0; i < ROWS; i++) {
-        if (menu_names[i] != -1) {
-            func_8005F364_main(menu_names[i]);
+    if (menu_group != -1) {
+        choices_keep();
+        HuAudFXPlay(SOUND_CLOSE);
+        menu_marks_hide();
+        if (menu_title != -1) {
+            func_8005F364_main(menu_title);
         }
+        for (i = 0; i < ROWS; i++) {
+            if (menu_names[i] != -1) {
+                func_8005F364_main(menu_names[i]);
+            }
+        }
+        for (i = BOX_FRAMES; i >= 0; i--) {
+            box_place(i);
+            HuPrcVSleep();
+        }
+        HuSprGrpKill(menu_group);
+        caption_show(TRUE);
     }
-    for (i = BOX_FRAMES; i >= 0; i--) {
-        box_place(i);
-        HuPrcVSleep();
-    }
-    HuSprGrpKill(menu_group);
-    for (i = 0; i < ARRAY_COUNT(menu_anims); i++) {
+    for (i = 0; i < ANIM_END; i++) {
         if (menu_anims[i] != -1) {
             HuSprKill(menu_anims[i]);
         }
     }
-    caption_show(TRUE);
 }
 
 static void star_turn(s16 star, f32 from, f32 to, f32 step) {

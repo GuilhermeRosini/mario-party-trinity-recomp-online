@@ -2104,7 +2104,7 @@ static int bought_costume() {
 }
 
 // The costume of one of MP3's own boards, by its current_board_index, in board_costume's numbers: the one of MP2's five
-// that fits it, as on MP1's boards and by the same setting (docs/decisions.md, 83).
+// that fits it, as on MP1's boards and by the same setting (docs/decisions.md, 84).
 static int own_board_costume(int board) {
     static constexpr int worn[] = { -1, 1, 0, 4, 2, -1 }; // Chilly Waters, Deep Bloober Sea, Spiny Desert, Woody Woods,
                                                           // Creepy Cavern, Waluigi's Island

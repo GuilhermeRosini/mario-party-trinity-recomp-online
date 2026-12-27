@@ -763,12 +763,14 @@ RECOMP_PATCH void MBMgCallListExec_000F295C(omObjData* arg0) {
 // drawn, under Easy Play or not.
 void minigame_choices_read(void);
 s32 minigame_allowed(s32 game, s32 id, s32 easy);
+s32 minigame_games(s32 easy); // the games it still draws any from, a bit each
 
+#define ALL_GAMES 7
 #define PICKS_MAX 96 // the kind with the most, 4-player, has about 60
 
 // The minigames a list of the kind draws from, as its entries (guest_pick): MP3's, MP2's and MP1's, those the party's
-// choice lets it (chosen), or MP3's own list and the guests' of the same set. How many.
-static s32 picks_make(s32 kind, s32 chosen, s8* picks) {
+// choice lets it (chosen), or the option's own, MP3's list and the guests' of the same set, of these games. How many.
+static s32 picks_make(s32 kind, s32 chosen, s32 games, s8* picks) {
     s32 easy = _CheckFlag(0x20) != 0;
     s32 mp2 = combined_roulette_mp2(kind);
     s32 mp1 = combined_roulette_mp1(kind);
@@ -787,11 +789,14 @@ static s32 picks_make(s32 kind, s32 chosen, s8* picks) {
         mp3_count = D_80100EEC_shared_board[kind];
         mp3_list = D_801020C8_shared_board[kind];
     }
-    if (mp2 == 0) {
+    if (mp2 == 0 || !(games & 2)) {
         mp2_count = 0;
     }
-    if (mp1 == 0) {
+    if (mp1 == 0 || !(games & 1)) {
         mp1_count = 0;
+    }
+    if (!(games & 4)) {
+        mp3_count = 0;
     }
     // MP3's left out for a test (a guest's pool 2) while a guest has some of the kind.
     if ((mp2 == 2 || mp1 == 2) && mp2_count + mp1_count > 0) {
@@ -851,14 +856,18 @@ RECOMP_PATCH void MBMgCallListCreate(s32 arg0) {
 
     D_80102C0D_shared_board = category;
 
-    // The pool: those of the kind the player's choice at party setup lets a party draw, or every one the option has
-    // where it lets none (MP1 alone has no Battle or Duel ones), and outside a party (Story Mode, a duel).
+    // The pool: those of the kind the player's choice at party setup lets a party draw. Where it lets none, every one the
+    // option has in the games it still draws from, and where those have none (MP1 has no Battle or Duel ones), and outside
+    // a party (Story Mode, a duel), in all three.
     if (!(GwSystem.playMode & (2 | 4))) {
         minigame_choices_read();
-        pick_count = picks_make(category, TRUE, picks);
+        pick_count = picks_make(category, TRUE, ALL_GAMES, picks);
+        if (pick_count == 0) {
+            pick_count = picks_make(category, FALSE, minigame_games(_CheckFlag(0x20) != 0), picks);
+        }
     }
     if (pick_count == 0) {
-        pick_count = picks_make(category, FALSE, picks);
+        pick_count = picks_make(category, FALSE, ALL_GAMES, picks);
     }
 
     for (i = 0; i < D_80100E18_shared_board[category]; i++) {

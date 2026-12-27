@@ -352,16 +352,29 @@ minigame left the player, which the board, back, pays where it gives an Item min
   castle top's.
 - **Bowser's walk** (`bomb_go_off`) goes on from a path's end only by that space's event, so each board's own fork
   must give the fifth player (`GwSystem.current_player_index` 4) a way: an event that stands aside for him there ends
-  his walk with steps left. Any other junction he takes at random.
+  his walk with steps left. Any other junction he takes at random. MP1's and MP3's events don't know a fifth player,
+  so on their boards `combined_bowser_way` gives him his way, asked at every space he walks on from: on an MP1 board
+  one of its own fork's ways at random (`guest_fork_ways`), never one only paying or a key opens while there is another
+  (`guest_barred_way`), and where its event sends a player elsewhere (Eternal Star's warps and Bowser, Wario's cannons,
+  Luigi's pipes, the castle's top) he is put down there, with none of the event's words, tolls or changes to the board;
+  on MP3's own a table read from each board's events (`bowser_ways`): the gates, where he turns back as a player
+  without a key, Deep Bloober Sea's machine, Creepy Cavern's Whomps, Waluigi's Island's ways back to the start, its
+  detonators (which don't blow up under him) and its jump. A walk ends after 100 spaces and four for each step whatever
+  he meets. He is paid nothing: MP1's Koopa and Bowser visits leave him alone, and his three dice never come up all
+  alike. MP3 keeps four of the coin numbers shown over a player's head, and a fifth's end writes over player 1's, which
+  crashed the board as it closed for the round's minigame, so `MBCoinChangeCreate` makes one for the four players only.
 - **Baby Bowser.** The Bowser Bomb's Bowser (`mp3-patches/bowser_bomb.c`) walks from Baby Bowser's space, which
-  `combined_baby_bowser_space()` gives for every MP2 board alike. The Bomb is on MP2's boards only: no other board
-  hands it out (below), and off MP2's boards it does nothing. MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
+  `combined_baby_bowser_space()` gives for every MP2 board alike. MP1's and MP3's boards have no Baby Bowser: there
+  Bowser comes out by himself at one of the board's own Bowser spaces, at random, one with nobody on it if there is one
+  (`combined_bowser_start`), and an MP1 board's own Bowser (its model 0x3B, `mp1_bowser`) is hidden until he is gone
+  again (`combined_board_bowser_show`). What hands the Bomb out is MP2's on every board: its Item minigames (and Bowser
+  Land's shop). MP2 keeps Baby Bowser at one of Toad's places and moves him to Toad's last place each time a Star is
   bought, so his space is the Star space of the Star before the current one in the party's order (the order's last at
   the party's first Star). He stands there (`baby_bowser_stand`), MP2's model 0x1D at that Star's Toad place in his
   own motion, as MP2's board setup makes him (its `func_80105DDC`, which every MP2 board calls, at Toad's place
   `0x800F93C4`). A Star bought moves him with the Stars (`stars_rebuild`); he isn't there while a fake Toad stands at
   his place, and once the fake's smoke has turned into him he stays. A Bomb's Bowser hides him while Bowser is out
-  (`combined_baby_bowser_show`), as MP2's Bowser comes out of him. The Board view (Z before a roll) marks him there
+  (`combined_board_bowser_show`), as MP2's Bowser comes out of him. The Board view (Z before a roll) marks him there
   with MP2's own icon (file 0xA00AD, its mark 0xB), but while the fake Toad is out, who has a Star's mark. MP3's map
   draws only its own marks' pictures (`D_801007A0`), so his is a sprite beside them (`baby_bowser_mark`), put up as
   `MBMapFullMain` loads the map's picture (`MBBackLoad`) and taken down as it loads the board's again. Traced (36:
@@ -407,12 +420,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   MP3's own pass events do. Traced (107).
 - **Items a board can't use** are left out of its prizes (`mp3-patches/items.c`, from the mask
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop of its own, the
-  Skeleton Key where it has no gate a key opens, the Lamps where its Star doesn't move, and the Bowser Bomb off MP2's
-  boards. At each setup the board overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the
-  computer's skipped Item minigame, the hidden Item Block and the shops; an item left out takes the place of the next
-  one the board can use. MP2's Item minigames' prize sets are changed the same way before one plays
+  Skeleton Key where it has no gate a key opens, and the Lamps where its Star doesn't move. At each setup the board
+  overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the computer's skipped Item minigame,
+  the hidden Item Block and the shops; an item left out takes the place of the next one the board can use. MP2's Item minigames' prize sets are changed the same way before one plays
   (`src/combined.cpp`'s `item_sets`, from `combined_boards_item_mask`), and a prize the board can't use, should one
-  come, is a Mushroom. MP3's own boards hand out all of MP3's items, and never the Bomb.
+  come, is a Mushroom. MP3's own boards hand out all of MP3's items; none of MP3's tables has the Bomb, on any board.
 - **Hidden blocks** are the board's own game's (`guest_blocks_set`). An MP2 board has MP3's coin and Star blocks, which
   are MP2's two (20 coins, a Star), hidden only while Bonus is on, as MP3 hides them; not MP3's Item block. An MP1
   board has none of MP3's: it has MP1's Event Block (below), which the others have beside their own where the party
@@ -1401,6 +1413,9 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BOARD_COINS=1` | Everyone starts with 40 coins. |
 | `COMBINED_BOARD_HAPPEN=1` | The board's blue spaces become ? spaces, all but one in eight, or more where that would leave fewer than 13 blue (MP3's three hidden blocks each need a blue space other than the others' and its own last ten), and look it (on an MP1 board, its marked kind's picture). On an MP1 board, when the start space is a Mushroom, Chance Time or Bowser space, they become that kind, and when it is a Mini-Game space or, with the `battle` option, a Battle space, they become that: `COMBINED_BOARD_START=45` on DK's Jungle Adventure makes them Mushroom spaces, `COMBINED_BOARD_START=39` on Mario's Rainbow Castle Mini-Game spaces. On an MP2 board, when it is a !, Battle or Bowser space, they become that: `COMBINED_BOARD_START=44` on Western Land makes them ! spaces, `COMBINED_BOARD_START=42` Battle spaces, `COMBINED_BOARD_START=39` Bowser spaces. |
 | `COMBINED_BOARD_BOMB=1` | The first player starts holding a Bowser Bomb, which goes off at the first round's end. |
+| `COMBINED_BOMB_WALK=<steps>` | The Bomb's Bowser comes at every round's end, on any board, MP3's own too, with no Bomb held, and walks that many steps (up to 1000), to see him pass every space of a board. |
+| `COMBINED_MP2_ITEM=<item>` | MP2's Item minigames pay that item of MP2's (0 to 9; 3 the Bowser Bomb), whatever is won, on any board. Read in `src/combined.cpp`. |
+| `COMBINED_BABY_BOWSER=<space>` | On an MP1 board or one of MP3's own, the Bomb's Bowser starts at that space, or with `playerN` at the space before player N's. |
 | `COMBINED_BOARD_BONUS=1` | MP3's Bonus on, so an MP2 board's hidden blocks are there. |
 | `COMBINED_BOARD_TOADS=1` | On an MP2 board, Bowser's Multiplying Toads' fake Toad at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
 | `COMBINED_BOARD_BABY=1` | On an MP2 board, Baby Bowser at the Star place `COMBINED_BOARD_START` names, the Star at the next place in the order. |
@@ -1434,7 +1449,7 @@ the signs' byte plus 256 on the last turn plus 4096 times the line-up (a round's
 the turn); 96 a runner: as the lead reaches them, the player, their space, -1; once set down, the player, the coins
 paid, the space); on every MP1 board 97 its setup's figures: Koopa made, Bowser made, the
 Boos made; on Luigi's Engine Room 98 its warp pipes made; on an MP2 board 100 a portrait made 8-bit (Portraits, above): its
-pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read. |
+pixels, its colours, and how many of each colour's lowest bits it dropped to fit 256); on an MP1 board 101 a walking step: its space, the next, MP3's frames times 1000 plus the frames it takes; on Pirate Land 102 a cannon's burst: the player hit, its sprite's group and sprite, -1 without the picture; on an MP2 board 103 Baby Bowser's event (Baby Bowser, above): his place, the roll (-1 none), what he did (0 nothing, 1 gave, 2 took, 3 the Bowser Suit's)); on an MP2 board 104 its Star's show (The Star's show, above): the message, the Star's place, then the fake Toad's place times 2 plus 1 if the camera goes to it first, or Baby Bowser's place with no fake Toad out); 105 Mr. I's roll (`hl_mri_roll`): the frames till he was at the other place, till the camera was back on the player, and in all; 106 the parade's title (`bl_title`): its sprite group and sprite (-1, none: its picture not found), and 0; 107 a reversed walk's next space (A reversed walk, above): the space, the event (1 arriving, 8 going on) times 16 plus the spaces found before it (0 none: the way forward), the next space.; 108 a path's end joined to the path it is partway along (Paths, above): its last space, the path joined, the place on it.; on an MP1 board 109 a step that is a jump: its space, the next, MP3's frames times 1000 plus the frames it takes.; on Horror Land 110 the time's medallion as the time changes: the time (byte 12), the sprite's group (-1: its picture not found), 1 if shown (the panels not hidden).; on an MP2 board 112 its background's next bank (Background animations, above): the bank (0 the picture's own), the holds (0), 1 if shown again after the Board view, else 0; 113 an event holding the banks (1) or letting them go (0): that, the holds now, and 0; 114 a landmark arrow turned (The landmark arrows, above): its space, the space's type (13), the way to its landmark in degrees; on an MP1 board 120 its Star's show (MP1's Star show, above): the first page's message, the Star's place, 1 if the guide's hop was read; on every board the Bomb's Bowser: 123 his walk's start: his space, his steps, MP3's board; 124 his own way on (`combined_bowser_way`): his space, how (1 on, 2 back along the path, 3 as he was, 4 put down there), the path times 256 plus the place on it; 125 his walk's end: his space, the steps left, the spaces left of the most he may pass; 126, with `COMBINED_BOMB_WALK`, a space passed: it, its path times 256 plus its place, the steps left. |
 
 A run with the same switches plays the same way every time: the same rolls, the same choices. To see an event, start
 the players where it has to happen. For example, `COMBINED_BOARD_START=54` with `COMBINED_BOARD_HAPPEN=1` leaves the

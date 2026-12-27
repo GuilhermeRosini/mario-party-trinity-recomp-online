@@ -419,7 +419,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   turned it on.
 - **MP1's party options.** A party has MP1's options (`MP1_OPTIONS`): the Event Block and the Speed, Slow, Warp, Plus
   and Minus blocks. On an MP1 board they are all on until the player turns one off; on MP2's and MP3's boards, whose
-  own games haven't them, all off until the player turns one on (decision 79). An
+  own games haven't them, all off until the player turns one on (decision 80). An
   MP1 board has the item shops and battle spaces as two more, off until the player turns them on (below). MP1's No Koopa and No Boo are left out
   (decision 37): Koopa and Boo are always there. They are rows in MP3's choice window on the party's setup after
   Bonus (`docs/menus.md`); `COMBINED_MP1_OPTIONS` sets them for a test. Story Mode and the Duel maps have none, and

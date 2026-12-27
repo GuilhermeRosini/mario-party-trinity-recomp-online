@@ -15191,7 +15191,7 @@ static s32 bowser_send_mp1(s16 space, s32* link, s32* idx) {
             return 1;
         case LUIGI_ENGINE:
             for (i = 0; i < LUIGI_PIPE_COUNT; i++) {
-                if (luigi_pipe_at[i] == space) {
+                if (luigi_pipe_at[i] == space && space != LUIGI_PIPE_OUT) { // out of that one a player walks on
                     *link = LUIGI_PIPE_PATH;
                     return 1;
                 }

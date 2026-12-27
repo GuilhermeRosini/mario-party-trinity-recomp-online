@@ -41,6 +41,9 @@ void omDestroyPrcObj(void);
 void combined_slot_wrong(Process* process, s32 had, s32 slot);
 __asm__(".globl combined_slot_wrong\n combined_slot_wrong = 0x8F000F94\n");
 
+// mp3-patches/story.c's: what to run for a process, func itself but for a Story Mode scene's rival with a stand-in.
+process_func combined_story_process(process_func func, s32* stack_size);
+
 // The slot holding process, or NULL when none does.
 static unkProcessStruct* slot_of(Process* process) {
     s32 i = process->dtor_idx;
@@ -109,6 +112,7 @@ RECOMP_PATCH Process* omAddPrcObj(process_func func, u16 priority, s32 stackSize
         return NULL;
     }
 
+    func = combined_story_process(func, &stackSize);
     newPrc = HuPrcCreate(func, priority, stackSize, extDataSize);
 
     temp_s0->processInstance = newPrc;

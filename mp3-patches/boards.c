@@ -12265,10 +12265,8 @@ static void HlMrI(void) {
         wl_camera_back();
     } else {
         hl_mri_go();
-        dk_turn_back();
     }
-    HuPrcChildLink(HuPrcCurrentGet(), MBCameraZoomMotStart(1.3f));
-    HuPrcChildWait();
+    dk_turn_back(); // the steps left shown again, after the ride too: the walk goes on
 }
 
 // A computer's yes to the Mystery Mansion's lamp or the graveyard's dance, by MP2's one table for both (80114620,

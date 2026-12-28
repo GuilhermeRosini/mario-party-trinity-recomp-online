@@ -2922,6 +2922,10 @@ static s32 mp1_star_scene(void);
 extern u16 D_800D530C_main;
 extern s16 D_80105664_shared_board;
 
+// Where MP1 puts Koopa and Bowser on each board (mp1_figures), and where a player who meets one turns to; -1 none.
+static const s16 mp1_koopa_at[15] = { -1, -1, 0x5D, 0x3A, 0x37, -1, 0x3D, -1, -1, -1, 0x46, 0x39, 0, -1, -1 };
+static const s16 mp1_bowser_at[15] = { -1, -1, 0x70, 0x43, -1, -1, -1, -1, -1, -1, 0x48, -1, -1, -1, -1 };
+
 // Whether this is an MP1 board whose Star stays where it was bought: Peach's Birthday Cake's and Mario's Rainbow
 // Castle's one place, and Yoshi's Tropical Island's, which moves only with the swap (MB1Ev_StarNextPos). MP1 shows
 // where the next Star is on none of them, and MP3's show would only point at the same place again. Eternal Star's
@@ -2935,6 +2939,20 @@ static s32 mp1_star_stays(void) {
 // An MP1 board whose Star goes round its places: DK's, Wario's, Luigi's and Magma Mountain.
 static s32 mp1_star_travels(GuestBoard* g) {
     return g != NULL && g->game == GAME_MP1 && !mp1_star_stays() && guest_read != ETERNAL_STAR;
+}
+
+// Whether the board stays closed after Toad's scene where it gave a Star: the board's exit to the show of where the
+// next one is follows at once, as in MP1, which goes from Toad to that show (guest_scene_play).
+s32 mp1_star_moves_on(void) {
+    return !mp1_star_stays();
+}
+
+// The current player turned to the figure at a space over 8 frames, as MP1's boards do asking for a scene (their
+// 8004D2A4), while the board closes. guest_scene_play stops the walk's motion first.
+static void mp1_face(s16 space) {
+    if (GwSystem.current_player_index < 4 && space >= 0) {
+        func_800ED20C_shared_board(-1, 8, space);
+    }
 }
 
 // The Star's Toad: MP1's own scene on an MP1 board (mp1_star_scene); else Chilly's (MB1Ev_StarMasu), at the guest's
@@ -3019,8 +3037,10 @@ static s32 mp1_boo_scene(s32 player) {
 // That scene as a player passes. Traced (46: the space, the player, what the scene returned, 0 if MP1 was not there and
 // nothing happened).
 static void GuestMp1Boo(void) {
+    GuestBoard* g = guest_board();
     s32 p = GwSystem.current_player_index;
 
+    mp1_face(g->booMasu[nearest(MBMasuCurGet(), g->booMasu, g->boos)]);
     combined_board_trace(46, MBMasuCurGet(), p, mp1_boo_scene(p));
 }
 
@@ -3055,14 +3075,17 @@ static s32 mp1_bowser_visit(s32 scene) {
 }
 
 static void GuestMp1BowserDk(void) {
+    mp1_face(mp1_bowser_at[guest_read]);
     mp1_bowser_visit(MP1_SCENE_BOWSER_DK);
 }
 
 static void GuestMp1BowserPeach(void) {
+    mp1_face(mp1_bowser_at[guest_read]);
     mp1_bowser_visit(MP1_SCENE_BOWSER_PEACH);
 }
 
 static void GuestMp1BowserLuigi(void) {
+    mp1_face(mp1_bowser_at[guest_read]);
     mp1_bowser_visit(MP1_SCENE_BOWSER_LUIGI);
 }
 
@@ -5108,6 +5131,8 @@ static void GuestMp1Koopa(void) {
     if (p >= 4) { // the Bowser Bomb's Bowser is no player: no coins for him, no scene, no pass counted
         return;
     }
+    MBPlayerMotionSet(-1, -1, 2);
+    mp1_face(mp1_koopa_at[guest_read]);
     MP1_KOOPA_PASSES = (s16)((had & MP1_KOOPA_SHOWN) | (passes & 0x7FFF));
     if (!last && (passes % 10 == 0 || !(had & MP1_KOOPA_SHOWN))) {
         MP1_KOOPA_PASSES = (s16)((u16)MP1_KOOPA_PASSES | MP1_KOOPA_SHOWN);
@@ -6947,6 +6972,7 @@ static void YtiPlace(void) {
         GuestStar();
         return;
     }
+    mp1_face(yti_stand[YTI_STAR ^ 1]);
     mp1_bowser_visit(MP1_SCENE_BOWSER_YOSHI);
 }
 
@@ -8034,6 +8060,7 @@ static void WbcBowser(void) {
     if (cur >= 4) {
         return;
     }
+    mp1_face(WBC_BOWSER_STAND);
     if (mp1_bowser_visit(MP1_SCENE_BOWSER_WARIO)) {
         plateau = rand8() & 3;
         HuPrcSleep(WBC_BOWSER_HOLD);
@@ -9343,6 +9370,7 @@ static void MagmaCourse(void) {
 // Bowser's visit (passing space 0x47, on the Bowser Course; MP1's 0x800F799C): MP1's own scene, his Roulette of Fate,
 // which steals coins or a Star (mp1_bowser_visit).
 static void GuestMp1BowserMagma(void) {
+    mp1_face(MAGMA_VOLCANO);
     mp1_bowser_visit(MP1_SCENE_BOWSER_MAGMA);
 }
 
@@ -12946,8 +12974,9 @@ void func_800FF7F0_shared_board(s32);
 // island he is on; on Wario's, the plateau, by the chain the player is on), his 20 coins for a Star, its fanfare, and
 // his "View map", which shows MP3's map and comes back to him, as MP1's does. A Star bought then goes on as Chilly's
 // (MB1Ev_StarMasu's after its own): its place marked used and the board's exit asked for MP3's show of the next star's,
-// with the song faded for it; where the Star stays (mp1_star_stays), GuestStar drops that exit, and the song, started
-// over as the board came back from the scene, plays on (the lamp's tune ended as where none was bought).
+// the board still closed and its song stopped (guest_scene_play); where the Star stays (mp1_star_stays), GuestStar
+// drops that exit, and the song, started over as the board came back from the scene, plays on (the lamp's tune ended as
+// where none was bought).
 // 0 where it isn't the current star's place, not an MP1 board, or MP1 can't play it: MB1Ev_StarMasu then.
 static s32 mp1_star_scene(void) {
     s32 cur = GwSystem.current_player_index;
@@ -12959,6 +12988,7 @@ static s32 mp1_star_scene(void) {
         return 0;
     }
     stars = GwPlayer[cur].star;
+    mp1_face(D_8011D37C_ChillyWaters[GwSystem.star_spawn_indices[GwSystem.current_star_spawn]]);
     while (1) {
         // The chain (MP1's player's cur_chain, as the paths are its chains) and the island (MP1's boardWork[5]).
         played = combined_mp1_play_passes(MP1_SCENE_STAR, cur, (GwPlayer[cur].clink & 0xFF) | YTI_STAR << 8);
@@ -12976,8 +13006,6 @@ static s32 mp1_star_scene(void) {
             func_8004A950_main();
             func_800039A4_main(D_800C9930_main, 0x3C);
             D_800C9930_main = -1;
-        } else {
-            HuAudSeqFadeOut(0x5A);
         }
     } else if (lamp) {
         func_800039A4_main(D_800C9930_main, 0x3C);
@@ -14080,6 +14108,14 @@ s32 scene_map_closed_take(void) {
     return closed;
 }
 
+// Set where a scene leaves the board closed for the board's exit, whose own wipe out is then not started: a shape's
+// starts from the open board, which would show for a moment.
+static s32 board_left_closed = 0;
+
+void board_leave_closed(void) {
+    board_left_closed = 1;
+}
+
 // wipe.c's, which only set the next wipe going: nothing while one runs, the type 0xFF the last one's.
 #define WIPE_RUNNING (*(u8*)0x800CCF84)
 #define WIPE_WAY (*(u8*)0x800CC0BA) // 1 in, 2 out
@@ -14108,6 +14144,10 @@ static void wipe_start(s32 way, s32 type, s32 frames) {
 #define WIPE_FADE 0xB
 
 RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
+    if (board_left_closed) {
+        board_left_closed = 0;
+        return 0;
+    }
     // A minigame closes with a fade to black, whatever wipe it asks for (its stripes, mostly: WipeCreateOut(0, 20)), and
     // its results, which open with the type the last wipe left (WipeCreateIn(0xFF, 0x10)), fade in: one look after
     // every minigame, as after a guest's, which fades out itself (src/combined.cpp's mp3_wipe_after_guest).
@@ -14124,6 +14164,7 @@ RECOMP_PATCH s32 WipeCreateOut(s32 type, s32 frames) {
 }
 
 RECOMP_PATCH void WipeCreateIn(s32 type, s32 frames) {
+    board_left_closed = 0;
     if (!scene_map_up) {
         wipe_start(1, type, frames);
     }
@@ -15986,8 +16027,6 @@ static void guest_clip_set(void) {
 // sets. Rainbow Castle has no Bowser here, Eternal Star no Koopa. Traced (97: Koopa made, Bowser made, Boos made).
 #define MP1_KOOPA_MODEL 0x39
 #define MP1_BOO_MODEL 0x6A
-static const s16 mp1_koopa_at[15] = { -1, -1, 0x5D, 0x3A, 0x37, -1, 0x3D, -1, -1, -1, 0x46, 0x39, 0, -1, -1 };
-static const s16 mp1_bowser_at[15] = { -1, -1, 0x70, 0x43, -1, -1, -1, -1, -1, -1, 0x48, -1, -1, -1, -1 };
 
 static void mp1_figures(GuestBoard* g) {
     Object* koopa = NULL;

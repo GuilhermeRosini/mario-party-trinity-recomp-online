@@ -1,18 +1,31 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -42,5 +42,10 @@
+@@ -45,6 +45,13 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
+     ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
 +#ifdef COMBINED_SETTINGS
 +// The combined program's own options on the Graphics tab (its src/settings.cpp): the guests' settings MP3 has none of.
 +void combined_graphics_options(recomp::config::Config& graphics);
++// And on the General tab: Check for Updates.
++void combined_general_options(recomp::config::Config& general);
 +#endif
 +
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -61,6 +66,9 @@
+@@ -61,6 +68,9 @@ void marioparty::init_config() {
+     mp_window_text::add(general);
+     mp_fast_forward::add(general);
+     mp_rewind::add(general);
++#ifdef COMBINED_SETTINGS
++    combined_general_options(general);
++#endif
+     mp_default_controls::set();
+     recompui::config::create_controls_tab();
+     recomp::config::Config& graphics = recompui::config::create_graphics_tab();
+@@ -68,6 +78,9 @@ void marioparty::init_config() {
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
      mp_background_colors::add(graphics);

@@ -1,1 +1,0 @@
-- **The detailed results no longer show a stray digit, or even close the game,** when a player lost more coins in minigames than they won, as the losers of Mario Party 1's Tug o' War do. Their minigame coins show as 0.

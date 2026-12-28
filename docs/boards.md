@@ -93,7 +93,8 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, the options the party's setup shows, MP1's and the Bowser Bomb, and which rows the board has (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board, or the Event Block's three from any (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
-played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
+played in the guest game (The party's end, below); 0x8F001004 is `combined_bank_scene(banked, changes, order)`, the
+coins going into the coin bank there (The coin bank's scene, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
@@ -779,7 +780,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   | Chance Time | 5 | 5 (3 with Bowser hosting) |
   | Bowser's: his space, the Event Block's, his visits | 3, his face | 3, his face |
   | Koopa, Boo, Magma Mountain's roulettes | 1, a circle | |
-  | Eternal Star's star keeper | 2, a star | |
+  | Toad's Star, Eternal Star's star keeper | 2, a star | |
   | Eternal Star's happening | 4, a question mark | |
   | The planting and the robbing on Peach's Birthday Cake | 4 out, 1 back | |
   | To the map from the planting or the star keeper, and from it again | 6, 8 frames | |
@@ -787,6 +788,16 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP3's map view ends with its own blinds and opens on the board; MP1 goes from its map to the scene in one wipe. So
   while the map is up for a scene (`scene_map`), `WipeCreateOut` draws MP1's there, the opening after it is left out,
   and the scene plays from the closed screen (`scene_map_closed_take`).
+- **The player meeting one of MP1's figures** (#581) stops walking and turns to them as the board closes, and faces the
+  camera as it opens again, till the walk goes on. MP1's walk (`func_8005727C`) sets the standing motion once a space's
+  event has asked for a scene, whichever it is, so `guest_scene_play` does for all of MP1's; its boards turn the player
+  to the figure's space over 8 frames (`func_8004D2A4`) at Boo, Koopa, Toad and Bowser's visits, which `mp1_face` does
+  (MP3's `func_800ED20C_shared_board`), and MP1 makes its board anew after a scene, the players facing the camera
+  (`func_8004CD84`). The Boo Bell and the Event Block turn nobody.
+- **From Toad's Star to the next one's show** (#581) MP1 never shows the board. Where a Star was bought that moves,
+  `guest_scene_play` leaves the board closed and its song stopped, and the board's exit to the show, which has a wipe
+  out of its own, does without it (`board_leave_closed`, taken by `WipeCreateOut`): a shape wipe starts from the open
+  board. With no Star bought, or one that stays (`mp1_star_stays`), the board opens as after any scene.
 - **MP1's own scenes.** An MP1 board's ! and Bowser spaces are ? spaces of its own (above), so MP3 sets no scene going
   there: their happening plays MP1's (`guest_mp1_space`), and its Boo places and the Event Block play theirs the same
   way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) closes the board (the wipes, above), and the native
@@ -811,6 +822,20 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
+- **The coin bank's scene.** MP1's and MP2's results (their overlays 0x64 and 0x51) go on from their table to the coins
+  and Stars the players kept going into the coin bank. The program plays that part after MP3's Results, on every board
+  but in Story Mode and a duel: MP1's on MP1's boards, MP2's on the others, before MP3's picture of the board on MP3's
+  (`scene_backdrop`, as the Event Block's scenes have, below, through `mp2-patches/backdrop.c`). MP3's way out of the
+  Results (`func_801096AC_boardresult2`, patched in `mp3-patches/results.c`), once black, calls `combined_bank_scene`
+  (`src/combined.cpp`), a trip of its own (`Kind::Bank`). The hooks give the guest the players, the places from MP3's
+  table of them (0x800CC378), no Bonus Stars, as MP3's Stars have them already, and what the bank held before the party
+  (`combined_bank::before`; 0 in an online match, the same on every PC) in the guest's own bank total, put back after.
+  All four go in as players, since the guests leave computers' coins out and the bank doesn't. `mp1-patches/bank.c` and
+  `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. MP2's plays its own
+  results' song, so MP3's is faded out before it; MP1's starts none, and
+  MP3's plays on under it (`mp3_music`): the Results' way out leaves its fade of the song out then
+  (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and it goes with the scene's own fade to black.
+  `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
 - **The picture behind the Event Block's scenes on MP2's and MP3's boards** (`scene_backdrop` in `src/combined.cpp`,
   `mp1-patches/backdrop.c`; #547). MP1 has a picture for each of its own boards only, so those scenes play as on DK's
   Jungle Adventure (where their characters stand is by board too), but each 64x48 tile MP1's `func_8004A394` would
@@ -1500,6 +1525,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
+| `COMBINED_NO_BANK_SCENE=1` | A party's coins told of in a window over the Results, not seen going into the coin bank (The coin bank's scene, above). |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
 | `COMBINED_MP1_BLOCK=plus` | Every turn's plain roll that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's or MP1's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the

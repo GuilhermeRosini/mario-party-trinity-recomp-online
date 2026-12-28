@@ -664,11 +664,14 @@ namespace {
     struct EventSong { const char* board; uint16_t song; };
     constexpr EventSong event_songs[] = { { "mp2-bowser-land", 0x3E } };
     int16_t guest_event_songs[16];
-    // The song a board's party end plays on as it fades to black (guest_end_songs: MP3's, -1 without), which MP3's
-    // results play on after it (combined_guest_ending): its game's Superstar's, MP2's 0x10, MP1's 0x40 (the one its
-    // bonus Stars start, which its Superstar plays on under).
-    constexpr uint16_t end_songs[2] = { 0x10, 0x40 }; // by game: G_MP2, G_MP1
-    int16_t guest_end_songs[16];
+    // The songs a guest's party end leaves for its results on, each playing on under them, and MP3's of each
+    // (guest_end_songs, -1 without), which MP3's results play on in its place (combined_boards_end_song): MP2's
+    // Superstar's, MP1's Superstar's (its song 3 with the title's sound set, so of its second file), and the one MP1's
+    // end without a Star (its overlay 0x43) starts.
+    constexpr int G_MP1_2 = 2, MUSICS = 3; // GuestMusic's: numbered as Guest's are, MP1's second song file after them
+    struct EndSong { int music; uint16_t song; };
+    constexpr EndSong end_songs[] = { { G_MP2, 0x10 }, { G_MP1_2, 3 }, { G_MP1, 0x40 } };
+    int16_t guest_end_songs[std::size(end_songs)];
     // The song a board's Star show plays (guest_star_songs: MP3's, -1 without; boards.c's MB1Ev_StarMapView): its
     // game's own, which every board's show plays in MP2 (its func_80102FFC) and in MP1 (its func_800F6CD8).
     constexpr uint16_t star_songs[2] = { 0x11, 0x2B }; // by game: G_MP2, G_MP1
@@ -773,10 +776,9 @@ namespace {
     // bank, its volume, and the offsets of the bank file and wave table it plays with. Its MIDIs are libaudio's
     // compressed ones and its bank file an ALBankFile, as MP3's; its song records leave out MP3's 7 at 4, which every
     // MP3 song has. MP1 has a second song file, at MP1_S2_2, with a bank file and wave table of its own: its title's
-    // and mode select's songs and a few more, which only the castle's Sound Room plays here. GuestMusic's are numbered
-    // as Guest's are, MP1's second file after them.
+    // and mode select's songs and a few more, which only the castle's Sound Room and its party's end play here
+    // (GuestMusic's G_MP1_2).
     constexpr uint32_t MP1_S2 = 0x015396A0, MP1_S2_2 = 0x01778BC0;
-    constexpr int G_MP1_2 = 2, MUSICS = 3;
     struct GuestMusic {
         uint32_t b1 = 0, tbl = 0, count = 0; // b1 0: none
         struct Song { uint8_t head[8]; uint32_t midi, size; };
@@ -857,7 +859,7 @@ namespace {
             return (int16_t)(host_count + (at - songs.begin()));
         };
         for (int i = 0; i < board_count; i++) guest_songs[i] = add(boards[i].game, boards[i].music);
-        for (int i = 0; i < board_count; i++) guest_end_songs[i] = add(boards[i].game, end_songs[boards[i].game]);
+        for (size_t i = 0; i < std::size(end_songs); i++) guest_end_songs[i] = add(end_songs[i].music, end_songs[i].song);
         for (int i = 0; i < board_count; i++) guest_star_songs[i] = add(boards[i].game, star_songs[boards[i].game]);
         for (const EventSong& e : event_songs) {
             for (int i = 0; i < board_count; i++) {
@@ -2015,6 +2017,14 @@ const int16_t* combined_boards_mp1_battles(uint8_t* rdram) {
     return battles_of(asked ? boards[party_board(rdram) - 1].name : "");
 }
 
+// MP3's copy of the song a guest's party end leaves on (end_songs), by the guest (1 or 2, MP1 or MP2) and its own number.
+int combined_boards_end_song(int game, int song) {
+    for (size_t i = 0; i < std::size(end_songs); i++) {
+        if ((end_songs[i].music == G_MP2) == (game == 2) && end_songs[i].song == song) return guest_end_songs[i];
+    }
+    return -1;
+}
+
 // The party's MP2 board, MP2's number (GwSystem's current_board_index: 0 Western Land, 1 Pirate Land, 2 Horror Land,
 // 3 Space Land, 4 Mystery Land, 5 Bowser Land), -1 for none.
 int combined_boards_mp2_board(uint8_t* rdram) {
@@ -2615,8 +2625,7 @@ extern "C" void combined_board_info(uint8_t* rdram, recomp_context* ctx) {
     }
     h(0x48, guest_songs[id - 1]);
     h(0x65A, guest_event_songs[id - 1]);
-    h(0x664, guest_end_songs[id - 1]);
-    h(0x666, guest_star_songs[id - 1]);
+    h(0x664, guest_star_songs[id - 1]);
     const char* start = std::getenv("COMBINED_BOARD_START"); // a test's: the players start one space before it
     const char* key = std::getenv("COMBINED_BOARD_KEY"); // and every player with a Skeleton Key
     const char* coins = std::getenv("COMBINED_BOARD_COINS"); // and 40 coins

@@ -12887,8 +12887,9 @@ void func_800FF7F0_shared_board(s32);
 // island he is on; on Wario's, the plateau, by the chain the player is on), his 20 coins for a Star, its fanfare, and
 // his "View map", which shows MP3's map and comes back to him, as MP1's does. A Star bought then goes on as Chilly's
 // (MB1Ev_StarMasu's after its own): its place marked used and the board's exit asked for MP3's show of the next star's,
-// the board still closed and its song stopped (guest_scene_play); where the Star stays (mp1_star_stays), GuestStar drops that exit, and the song, started
-// over as the board came back from the scene, plays on (the lamp's tune ended as where none was bought).
+// the board still closed and its song stopped (guest_scene_play); where the Star stays (mp1_star_stays), GuestStar
+// drops that exit, and the song, started over as the board came back from the scene, plays on (the lamp's tune ended as
+// where none was bought).
 // 0 where it isn't the current star's place, not an MP1 board, or MP1 can't play it: MB1Ev_StarMasu then.
 static s32 mp1_star_scene(void) {
     s32 cur = GwSystem.current_player_index;

@@ -116,6 +116,8 @@ namespace {
         fs::path program;  // this program's file, as it was started
         updater::Way way = updater::Way::ByHand;
         std::vector<std::string> args;
+        std::thread tidying;  // removes what an update left
+        std::atomic<bool> tidying_stop = false;
     };
 
     // Never destroyed: a thread may still be at it as the program ends.
@@ -420,7 +422,7 @@ namespace {
         return good_path(path);
     }
 
-    bool unzip(const std::vector<uint8_t>& archive, const std::string& top, std::vector<File>& files) {
+    [[maybe_unused]] bool unzip(const std::vector<uint8_t>& archive, const std::string& top, std::vector<File>& files) {
         mz_zip_archive zip{};
         if (!mz_zip_reader_init_mem(&zip, archive.data(), archive.size(), 0)) {
             return false;
@@ -478,7 +480,7 @@ namespace {
         return tinfl_decompress_mem_to_mem(out.data(), out.size(), in.data() + at, in.size() - at - 8, 0) == out.size();
     }
 
-    bool untar(const std::vector<uint8_t>& archive, const std::string& top, std::vector<File>& files) {
+    [[maybe_unused]] bool untar(const std::vector<uint8_t>& archive, const std::string& top, std::vector<File>& files) {
         std::vector<uint8_t> tar;
         if (!gunzip(archive, tar)) {
             return false;
@@ -624,6 +626,12 @@ namespace {
         return !ec;
     }
 
+    // Whether OLD has files of a swap that didn't get to the program: they belong back in its folder.
+    bool cut_short(const fs::path& old, const fs::path& program) {
+        std::error_code ec;
+        return fs::is_directory(old, ec) && !fs::exists(old / program.filename(), ec);
+    }
+
     // Puts files in program's folder, in place of those there; program's own is main_file. All of it, or nothing.
     bool replace(std::vector<File>& files, const std::string& main_file, const fs::path& program, std::string& why) {
         const fs::path dir = program.parent_path();
@@ -646,6 +654,10 @@ namespace {
             std::error_code ignored;
             fs::remove_all(folder, ignored);
         };
+        if (cut_short(old, program)) {
+            why = "the last update has to be put back first. Start the program again";
+            return false;
+        }
         clear(fresh);
         clear(old);
         if (fs::exists(old, ec)) {
@@ -701,7 +713,7 @@ namespace {
         const fs::path dir = program.parent_path();
         const fs::path old = dir / OLD_DIR;
         std::error_code ec;
-        if (fs::is_directory(old, ec) && !fs::exists(old / program.filename(), ec)) {
+        if (cut_short(old, program)) {
             std::vector<fs::path> files;
             for (auto it = fs::recursive_directory_iterator(old, ec); !ec && it != fs::recursive_directory_iterator();
                  it.increment(ec)) {
@@ -711,6 +723,13 @@ namespace {
             }
             for (const fs::path& from : files) {
                 const fs::path at = from.lexically_relative(old);
+                // The new one goes back into NEW first: Windows renames a DLL this program has loaded, but never
+                // replaces it.
+                const fs::path aside = dir / NEW_DIR / at;
+                if (fs::exists(fs::symlink_status(dir / at, ec))) {
+                    fs::create_directories(aside.parent_path(), ec);
+                    move(dir / at, aside, ec);
+                }
                 if (!move(from, dir / at, ec)) {
                     std::fprintf(stderr, "[update] %s could not be put back: %s\n", at.generic_string().c_str(),
                         error_text(ec).c_str());
@@ -719,9 +738,9 @@ namespace {
             }
         }
         if (fs::exists(old, ec) || fs::exists(dir / NEW_DIR, ec)) {
-            std::thread([dir] {
+            state().tidying = std::thread([dir] {
                 // The last version may still be ending, and Windows keeps a running program's file.
-                for (int i = 0; i < 30; i++) {
+                for (int i = 0; i < 30 && !state().tidying_stop; i++) {
                     std::error_code gone, gone_too;
                     fs::remove_all(dir / NEW_DIR, gone);
                     fs::remove_all(dir / OLD_DIR, gone_too);
@@ -730,7 +749,7 @@ namespace {
                     }
                     std::this_thread::sleep_for(std::chrono::seconds(1));
                 }
-            }).detach();
+            });
         }
     }
 
@@ -813,6 +832,10 @@ namespace {
             return;
         }
         archive = {};
+        s.tidying_stop = true;
+        if (s.tidying.joinable()) {
+            s.tidying.join();
+        }
         if (!replace(files, main_file, s.program, why)) {
             std::fprintf(stderr, "[update] %s\n", why.c_str());
             become(updater::Phase::Failed, "Not updated: " + why + ".");

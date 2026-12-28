@@ -55,8 +55,10 @@ see differently, is at the end (To be settled).
 ## What is in the game
 
 - Rules, timing, events and the characters' own design are the three games' own.
-- Boards are open from the start (38), a choice made with the party in mind. Minigames are earned, or bought early (63,
-  76).
+- Every regular board is open from the start, and stays so (38,
+  [#484](https://github.com/n64hub/mario-party-trinity-recomp/issues/484)).
+  Minigames are earned, or bought early (63, 76). A Mini-Game Stadium, Mario Party 1's or 2's, is to be something to
+  unlock in the coin bank.
 - New characters, costumes and colours are part of the game, not a list of add-ons: picked, earned or bought where the
   game's own are (82, 88, 89). They are made on the player's PC from the three ROMs (73), so a character from another
   game stays out. Nothing is bundled or downloaded for them. A player can still add packs of their own by hand.
@@ -78,8 +80,9 @@ see differently, is at the end (To be settled).
 
 - The party came first, and the decisions so far were made for it. What there is to do alone, and something to work
   towards, get more of the attention from here on.
-- The two will pull against each other in places: a board that is open from the start (38) is not one to earn. Such a
-  decision may be walked back. It is taken up by itself, with what it gives and what it costs, not changed in passing.
+- The two will pull against each other in places. A decision made for the party may then be walked back. It is taken up by
+  itself, with what it gives and what it costs, not changed in passing. The boards were, and stay open: what is new is
+  earned instead.
 - What players have been given is respected. Changing it or taking it away is weighed carefully first.
 - The coin bank (76), which clintosfan has thought a lot about, is the foundation to try first: what a player does earns
   coins, and coins open things.
@@ -125,9 +128,8 @@ somebody leans another way, and work that depends on a point asks first. A numbe
 
 1. **What there is to do alone.** Today it is Mario Party 3's Story Mode and duels, and a party against computers. What
    comes first is open: Story Mode and duels that pay into the bank, Mario Party 1's Mini-Game Island, Mario Party 2's
-   Coaster, a Mini-Game Stadium (Mario Party 1's or 2's), or something of Trinity's own? clintosfan would make a Stadium
-   something to unlock in the bank. They would hold the Coaster and Mario Party 2's Stadium until the game is stable and
-   both are tested in Mario Party 2's own recomp, and say Mario Party 1's Island and Stadium are thoroughly tested in its
+   Coaster, a Mini-Game Stadium (Mario Party 1's or 2's), or something of Trinity's own? clintosfan would hold
+   the Coaster and Mario Party 2's Stadium until the game is stable and both are tested in Mario Party 2's own recomp, and says Mario Party 1's Island and Stadium are thoroughly tested in its
    own ([#491](https://github.com/n64hub/mario-party-trinity-recomp/issues/491)). Is a mode played as in its own
    game, or rebuilt for all three?
 2. **What progress is.** What is earned by playing, what is bought, and is there an end to reach? Stars turn into coins
@@ -165,36 +167,29 @@ somebody leans another way, and work that depends on a point asks first. A numbe
 
 What each has said so far, as far as it is written down. If it is put wrongly here, correct it.
 
-13. **Boards to earn.** All are open from the start (38), and players were told they stay so
-    ([#484](https://github.com/n64hub/mario-party-trinity-recomp/issues/484)). clintosfan would keep
-    every regular board open, and have a Mini-Game Stadium to unlock instead (the first point). amazingalek has leaned towards putting some boards behind the bank, but only after careful thought, since it takes away something
-    players have. EmotionalDaisy, who asked for the bank, suggested it too, with a switch for those who want everything
-    open.
-14. **Costumes at one PC.** One costume dresses all four (82), as clintosfan chose and as Mario Party 2 does it
+13. **Costumes at one PC.** One costume dresses all four (82), as clintosfan chose and as Mario Party 2 does it
     ([#484](https://github.com/n64hub/mario-party-trinity-recomp/issues/484)). EmotionalDaisy asks for an outfit for
     each character, picked on the character select
     ([#626](https://github.com/n64hub/mario-party-trinity-recomp/issues/626)).
-15. **When something gets a setting.** clintosfan has often asked for one
+14. **When something gets a setting.** clintosfan has often asked for one
     ([#176](https://github.com/n64hub/mario-party-trinity-recomp/issues/176),
     [#498](https://github.com/n64hub/mario-party-trinity-recomp/issues/498),
     [#500](https://github.com/n64hub/mario-party-trinity-recomp/pull/500)), and has also said when none is needed
     ([#579](https://github.com/n64hub/mario-party-trinity-recomp/issues/579)). To clintosfan, one that skips a wait is
     welcome when it can't slow the game down ([#488](https://github.com/n64hub/mario-party-trinity-recomp/issues/488)).
     amazingalek would first look for one choice that is good for everybody (93). Where is the line?
-16. **When a new character is well tested.** Who says so, and does the Party Extras switch go then? Some can already be
+15. **When a new character is well tested.** Who says so, and does the Party Extras switch go then? Some can already be
     played in Mario Party 3's own recomp with the switch on, so it also has to be said what those players keep.
     clintosfan would show a character's square only once it is earned ([Mario Party 3's
     #565](https://github.com/n64hub/mario-party-3-recomp/pull/565#issuecomment-8136705283)).
-17. **Computers' coins.** All of them go into the bank, like the players' (76), which amazingalek chose. clintosfan would
+16. **Computers' coins.** All of them go into the bank, like the players' (76), which amazingalek chose. clintosfan would
     pay in all of the players' coins and a smaller share of the computers', so that somebody playing alone isn't at it
     forever, but doesn't empty the shop too fast either. How big a share, and does it hold for computers' Stars and for
     the special banks (99) too?
-18. **The careful way, or the whole one.** For the shrill sound of Fast-Forward, clintosfan wanted the simple and safe
+17. **The careful way, or the whole one.** For the shrill sound of Fast-Forward, clintosfan wanted the simple and safe
     part, a volume of its own, and to hold off on music at its normal speed, so as not to risk the timing or bring lag
     back ([#611](https://github.com/n64hub/mario-party-trinity-recomp/issues/611)). Both were built, and measured (101).
     When somebody who steers the game would hold off, is it held, or may it go in once it is shown to be safe?
-19. **Extras in a match, and drwienerful's view.** clintosfan is fine with having all extras there online right away, and
-    putting right what turns up, if amazingalek prefers that and drwienerful is fine with it. Until then one stays out
-    until it is sure to be the same for everybody (Online). drwienerful made [online play for Mario Party
+18. **drwienerful's view.** drwienerful made [online play for Mario Party
     3](https://github.com/n64hub/mario-party-3-recomp/issues/314), where every PC runs the same game in step. What they
-    think of this, and of each player wearing their own costume, isn't written down.
+    think of each player wearing their own costume in a match isn't written down, and would help most there.

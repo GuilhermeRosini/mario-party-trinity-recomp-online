@@ -1,7 +1,7 @@
 # Design decisions
 
 What Mario Party Trinity: Recompiled is meant to be, one decision a line. ⚠ marks a decision that is not built yet,
-or only in part.
+or only in part. `docs/vision.md` has the thinking behind them, for a question no line here answers.
 
 **Keep it current.** A change that makes a design call (what a player sees or does, what is in or out) adds it
 here in the same change, and one that overturns a decision edits its line rather than adding a second. Numbers are
@@ -17,7 +17,7 @@ group.
 5. MP1's and MP2's minigames are never rewritten: each plays in its own game's code inside the program. Each guest boots a stripped-down copy of its game and waits, parked, until it is needed.
 6. The games exchange values only when one hands over to the other (`src/combined.cpp`). Going in: players, teams and coins. Coming back: places, coins, items and Stars.
 7. All three ROMs are required. The launcher shows a row for each, takes them in any order, refuses a wrong file with a message, and keeps them in the program's own folder. Nothing from a ROM goes in git or a download.
-8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet).
+8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet). Not for now either: the PAL versions and languages other than English (#392, a pull request is considered), and turning a party's items off, until somebody asks for it.
 9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main. A version is an ordinary release.
 56. The settings are MP3's, on its own tabs. A guest's setting MP3 has none of is added to them as the program's own and drives the guest's code through the guest's own switch: MP2's See-Through Models, on the Graphics tab, Smooth by default as in MP2. A setting the games share (2D Backgrounds, say) stays one, MP3's.
 69. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (N64Recomp-browser's patch of RecompFrontend, in MP3's build too): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.

@@ -135,6 +135,7 @@ looks wrong, open one with the release's version, the board or minigame and a pi
 
 ## Docs
 
+- `docs/vision.md`: what the game should be, and how to choose where nothing is decided yet.
 - `docs/decisions.md`: the design decisions, one a line, with what is not built yet and the open questions. A
   change that makes a design call adds it there.
 - `docs/boards.md`: how another game's board is rebuilt in MP3, and how to test one.

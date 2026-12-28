@@ -1,0 +1,1 @@
+- **Items are over the player who uses them on Mario Party 1's boards.** The Magic Lamp, the Lucky Lamp, the Plunder Chest, the Barter Box, the Lucky Charm and the Poison and Reverse Mushrooms were inside the player's body there, and the Warp Block and the Lucky Charm's Game Guy hardly lifted the player off the ground. Thanks to Kevan33 for the report.

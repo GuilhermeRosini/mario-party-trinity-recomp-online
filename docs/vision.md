@@ -19,8 +19,7 @@ see differently, is at the end (To be settled).
   tweak has its reason written down (22).
 - It looks like Mario Party 3 because that was the practical way to start. Over time it should look no more like 3 than
   like 1 or 2: about halfway a mix of the three, halfway its own (92). "Mario Party 3 has it so" is no reason of its own
-  for how a new or changed screen looks. A screen changes when it is worked on, and the game never looks like two at
-  once.
+  for how a new or changed screen looks. A screen changes when it is worked on, and the game never looks like two at once.
 - The same everywhere: what is decided for one minigame, board or screen holds for every one of its kind, in all three
   games. An exception has its reason in the decisions (53, 71). A fault is fixed in every place that shares its cause.
 
@@ -37,9 +36,9 @@ see differently, is at the end (To be settled).
 
 ## The picture
 
-- It fills the window, whatever its shape, and nothing is distorted to do it. 3D shows more of the scene, in each view
-  of a split screen too. A flat backdrop is tiled, zoomed or mirrored. Bars are only for where every way to fill looks
-  wrong. A place still held at 4:3 is unfinished, not meant.
+- It fills the window, whatever its shape, and nothing is distorted to do it. 3D shows more of the scene, in each view of
+  a split screen too. A flat backdrop is tiled, zoomed or mirrored. Bars are only for where every way to fill looks wrong.
+  A place still held at 4:3 is unfinished, not meant.
 - What belongs at the edge is at the window's edge: panels in the corners, wipes over all of it, and what slides in
   comes from outside. What a wide view shows by accident is hidden by the camera or by more scene, not by bars.
 - Motion is smooth at every frame rate, also where the originals moved in steps. A flicker, a jump or a missing piece is

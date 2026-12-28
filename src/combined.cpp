@@ -7880,6 +7880,9 @@ namespace {
         bool bonus_stars = true; // Ending: the party's Bonus, the bonus Stars given
         int bank = 0;      // Bank: the coins in it before the party's
         int guest_bank = 0; // and the guest's own bank's, put back after it
+        int special = -1;  // Bank: the special bank in use (combined_bank::special), -1 none; MP1's scene alone has them
+        int star_coins = 0; // what the party's Stars are worth in coins there
+        int extra = 0;     // and what the special bank gave
         int ranking[4] = { 0, 1, 2, 3 }; // Bank: the players from first to fourth
     };
     Minigame minigame;
@@ -9599,6 +9602,16 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         // is as it was.
         fprintf(stderr, "[combined] %.3f s: MP1's bank over after %.1f s (0x%02X on to 0x%02X), counted up to %d\n",
             seconds(), ms_since(mark) / 1000, from, to, (int32_t)MEM_W(0, mp1::BANK));
+        if (minigame.special == combined_bank::CASINO_BOX) {
+            // The bet (mp1-patches/bank.c), which the scene leaves out where no player has a coin: what it counted up to
+            // past the party's own.
+            int coins = 0;
+            for (const Player& p : minigame.players) {
+                coins += p.coins;
+            }
+            const int even = std::min(minigame.bank + coins + minigame.star_coins, 99999);
+            combined_bank::bet(coins > 0 ? (int32_t)MEM_W(0, mp1::BANK) - even : 0);
+        }
         MEM_W(0, mp1::BANK) = minigame.guest_bank;
         for (Player& p : minigame.players) {
             p.coins_after = p.coins;
@@ -11099,7 +11112,8 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
 // mp3-patches/results.c's native: the coins and Stars the party kept going into the coin bank, the end of a guest's
 // results (mp2::RESULTS, mp1::RESULTS), after MP3's own, with its screen black. combined_bank_scene(banked, changes,
 // order): MP1's on MP1's boards and MP2's on the others, before MP3's own picture of the board on MP3's, which has no
-// such scene; the bank counts up from what it held before the banked coins to what it holds now. changes is
+// such scene; the bank counts up from what it held before the banked coins to what it holds now. With a special bank in
+// use (src/bank.cpp) it is MP1's on every board, the only one that has them, before the board's own picture. changes is
 // play_guest_scene's, all 0; order the players from first to fourth. 1, or 2 where the scene has a song of its own
 // (MP2's) and MP3's is to stop; 0 if it can't be played. banked 0 only asks.
 extern "C" void combined_bank_scene(uint8_t* rdram, recomp_context* ctx) {
@@ -11118,17 +11132,29 @@ extern "C" void combined_bank_scene(uint8_t* rdram, recomp_context* ctx) {
         game = 2;
         mp3_board = true;
     }
+    const int special = combined_bank::special();
+    const bool elsewhere = special >= 0 && game == 2; // MP1's scene on another game's board
+    if (elsewhere) {
+        game = 1;
+        board = 0; // DK's Jungle Adventure's, as the Event Block's scenes are there
+    }
     if ((game == 1 ? mp1_state : mp2_state) != Guest::Parked || env_or("COMBINED_NO_BANK_SCENE", 0) != 0) {
         fprintf(stderr, "[combined] %.3f s: the coin bank's scene can't be played\n", seconds());
         return;
     }
     if (banked > 0) {
         Minigame scene{ .kind = Kind::Bank, .game = game, .id = game == 1 ? mp1::RESULTS : mp2::RESULTS, .pot = board,
-            .player = 0, .stake = 0x0101, .bank = combined_bank::before(banked) };
+            .player = 0, .stake = 0x0101, .bank = combined_bank::before(banked), .special = special,
+            .extra = combined_bank::extra() };
+        int coins = 0;
+        for (int i = 0; i < 4; i++) {
+            coins += (int16_t)MEM_H(i * mp3::PLAYER_SIZE + mp3::COIN, mp3::PLAYERS);
+        }
+        scene.star_coins = std::max(banked - scene.extra - coins, 0);
         for (int i = 0; i < 4; i++) {
             scene.ranking[i] = std::clamp<int>((int16_t)MEM_H(i * 2, order), 0, 3);
         }
-        if (mp3_board) {
+        if (mp3_board || elsewhere) {
             load_scene_backdrop(rdram);
         }
         fprintf(stderr, "[combined] %.3f s: the coin bank: %d coins into MP%d's, which held %d\n", seconds(), banked, game,
@@ -11140,6 +11166,14 @@ extern "C" void combined_bank_scene(uint8_t* rdram, recomp_context* ctx) {
         }
     }
     ctx->r2 = game == 2 ? 2 : 1;
+}
+
+// mp1-patches/bank.c's native: combined_bank_special_scene(what), of the scene playing: 0 the special bank in use, -1 none;
+// 1 what the party's Stars are worth in coins; 2 what that bank gave.
+extern "C" void combined_bank_special_scene(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int what = (int32_t)ctx->r4;
+    ctx->r2 = what == 0 ? minigame.special : what == 1 ? minigame.star_coins : minigame.extra;
 }
 
 // What rewind puts back with the games (rewind_keep.h in MP3's engine): which game plays what for whom, what of a guest

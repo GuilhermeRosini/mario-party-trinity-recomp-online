@@ -21,6 +21,8 @@ group.
 9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main. A version is an ordinary release.
 56. The settings are MP3's, on its own tabs. A guest's setting MP3 has none of is added to them as the program's own and drives the guest's code through the guest's own switch: MP2's See-Through Models, on the Graphics tab, Smooth by default as in MP2. A setting the games share (2D Backgrounds, say) stays one, MP3's.
 69. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (N64Recomp-browser's patch of RecompFrontend, in MP3's build too): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.
+92. ⚠ The look is Mario Party 3's because that was the practical way to start, not because it should stay so. Over time it looks no more like Mario Party 3 than like 1 or 2: about half a mix of the three, half its own (45 is the first of it). It changes a screen at a time, as a screen is worked on for itself, and never so that the game looks like two at once (4). The three games are respected, and tweaked where that makes sense, the reason written here.
+93. A good choice made for the players comes before an option. Options are still added where players really want different things, each weighed by what it is worth against what it costs: how many would use it, and which other options it meets, since every pair that can meet has to be played.
 
 ## Minigames
 
@@ -73,7 +75,7 @@ group.
 
 ## Menus
 
-39. The menus grow out of MP3's own rather than separate screens, so it reads as one game (`docs/menus.md`).
+39. The menus grow out of MP3's own rather than separate screens, so it reads as one game (`docs/menus.md`). That is where they start; where their look is going: 92.
 40. Board select: a page per game, each board with its own picture, name, difficulty and story, each page titled with its game's logo. Boards not rebuilt yet are dimmed. Party mode only; Duel keeps MP3's boards. L and R flip the pages, shown as a strip of the games' logo tabs (45).
 41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo, flipped with L and R as in 40. A guest minigame opens there once it has come up in a party.
 42. Guest minigames keep their own records in the room.
@@ -105,6 +107,7 @@ group.
 88. Five outfits themed on a board are for sale in the coin bank beside MP2's costumes (82), 500 coins each: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each once a party was finished on that board. A player proposed them for all characters (#556), and clintosfan chose the boards, the colours, the price and the unlock. They are the characters' own models in other colours, made on the player's PC as the ROMs load, so there is no new game art to ship (73); an outfit with a new shape would be. All four players wear the one put on, as with 82, and the minigames go by 74's setting. The other boards have none yet. (`docs/boards.md`, The board outfits)
 89. Ten colours for Yoshi are for sale in the coin bank too, beside the costumes, from the start and without MP2's ROM: 200 coins each, black and white 500. A player proposed colours (#556); clintosfan chose seven with their shoes and prices, and brown, orange and purple are another player's, with their shoes (creamy beige, dark blue, magenta). Unlike a costume (74), the one put on is his in the minigames always, and on his icons and portraits: a costume is dressing up, a colour is which Yoshi you are. It goes with MP2's costumes, on his skin under the clothes, and over a board outfit (88), which for him is mostly skin: he alone doesn't wear it then. Online all see the host's, as with 82. (`docs/characters.md`, Yoshi's colours)
 90. The Bowser Phone plays the Bowser space of the board's own game, for the player it calls (#566): MP1's on MP1's boards, MP2's on MP2's, MP3's on MP3's own. The item stays MP3's, its call and its choice of player with it. (`docs/boards.md`, A board's own scenes)
+91. Pirate Land's three docks, where Sushi's ride starts, are blue spaces with a white ? on them. In MP2 they are plain blue, and a player asked for ? spaces there (#579). clintosfan chose the picture alone: the board plays as MP2's (22), so they still pay 3 coins, count as blue for the minigame's teams and not toward the Happening Star, and there is no option for it. (`docs/boards.md`, Pirate Land)
 
 ## Later
 

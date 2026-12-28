@@ -36,8 +36,8 @@ Peach's). So:
 
 MP3's Waluigi model scales its root group (joint 0, the first group in its OBJ1) by 1.201 (0x3F99C0EC), so the whole
 skeleton under it is 1.2 times its numbers; his own motions put the root 75.4 up and scale it by 1.201 again. Luigi's
-motions, in all three games, have no scale track and put the root at Luigi's height, 68.852 (MP3's Luigi model's root
-scale is 1). On Waluigi the model's scale stays, so his legs below the root are 1.2 times as long while the root is as
+motions, in all three games, put the root at Luigi's height, 68.852 (MP3's Luigi model's root scale is 1), and most have
+no scale track. On Waluigi the model's scale stays, so his legs below the root are 1.2 times as long while the root is as
 high as Luigi's: worked out joint by joint (rotations Z, Y, X), Luigi's idle put Waluigi's ankles at -5.2, against 9.2
 in his own idle and 7.2 in Luigi's, and his shoes were drawn in the floor in every MP1 and MP2 minigame, their toes and
 heels showing at his trousers (issue #188). Taking his own bones' positions instead put them lower still (-14.3): his
@@ -53,6 +53,10 @@ value between tracks; a motion that would is left. Daisy's root is 1, as Peach's
 "Waluigi's root scale 1.201: N motions with their root's position so" says it ran (209 in MP2, 158 in MP1). Bobsled
 Run's own motions (dir 0x30, below) are not scaled.
 
+A root scale track (kinds 0x1B45-0x1B47) takes the place of the model's own root scale while it plays. A few of Luigi's
+motions have one, for his model: 1 in MP1's 0x06, 0x49, 0x4B and 0x5F and MP2's 0x61-0x63, 0.5 in MP2's 0x82-0x85. On
+Waluigi 1 is a sixth smaller than he stands, so `scale_root` scales those tracks too.
+
 Some of Luigi's motions leave part of the pose to the model: a joint with no track stands as the model rests, and MP3's
 Waluigi (8 0xA0) rests in a crouch with bent elbows where Luigi (3 0xD1; MP1's 2 0x9E) stands straight. Of the motions
 of the whole body, those that turn the root, MP2's 0x59 and 0xCF leave the knees, feet and the root's height, 0x20,
@@ -62,6 +66,18 @@ scaled, and before MP1's joints are renumbered; stderr: "Waluigi: N motions with
 in MP2, 7 in MP1). Motions that leave the root alone (0x13, 0x19, 0x37, 0x6A, 0x97 of every character) are of the arms
 and head, played over another, and stay so. Worked out from the files; which minigames play them was not looked up. Seen
 in play in Rakin' 'em In, whose own two motions have the same gap (#497).
+
+### MP1's motions outside the characters' dirs
+
+MP1's dir 0x0A holds two motions of the whole body for each character, six files in the order Mario, Luigi, Peach,
+Yoshi, Wario, DK: 0x8B-0x90 the jump at the dice block (the board's opening, overlay 0x62; also named by the bonus Stars'
+0x42 and 0x43, Bowser's Magma Mountain's 0x59 and 0x5A, Eternal Star's Star 0x5E and the minigame stadium's screens), and
+0x91-0x96 a pose as a Star is bought (0x44). The scenes pick the file by the player's character, so a guest played the
+stand-in's on MP1's joint numbers: Waluigi hit the dice with one leg stretched to the ground and his head thrown back
+(#617), and Daisy's was wrong the same way. `append_shared_motions` makes theirs as their dirs' are made (Luigi's and
+Peach's, joints renumbered, Waluigi's root scaled: Luigi's jump has a root scale track of 1), and
+`dress_shared_motions` names them in the stand-in's place while a trip lasts. MP2's dir 0x0A has such files too
+(0x86-0x91), but nothing in MP2 names them: its opening's jump is in the characters' own dirs.
 
 ## What breaks at character 6 or 7
 

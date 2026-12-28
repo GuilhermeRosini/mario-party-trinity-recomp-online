@@ -1610,11 +1610,12 @@ namespace {
 
         // MP3's Waluigi stands with his root scaled 1.201 (his model's root group, the motions' joint 0), the rest of
         // him under it so; his own motions put his root 75.4 up and scale it so again. Luigi's motions, his in MP1 and
-        // MP2 (and MP3's), have no scale track and put the root at Luigi's height, 68.852: on Waluigi the scale stays
-        // the model's, so his legs below the root are 1.2 times Luigi's and his feet end some 14 below the ground, his
-        // shoes in the floor but for their toes and heels (#188). So each motion of his dir has its root's position
-        // scaled as the model's root is: the whole of Luigi's pose 1.2 times as big, from the ground. Daisy's root is
-        // 1, as Peach's: nothing to do.
+        // MP2 (and MP3's), put the root at Luigi's height, 68.852, and most have no scale track: on Waluigi the scale
+        // stays the model's, so his legs below the root are 1.2 times Luigi's and his feet end some 14 below the ground,
+        // his shoes in the floor but for their toes and heels (#188). So each motion of his dir has its root's position
+        // scaled as the model's root is: the whole of Luigi's pose 1.2 times as big, from the ground. The few that scale
+        // the root do it in the model's place, for Luigi's model, whose root is 1 (1 in his jump at the dice, #617, 0.5
+        // in some of MP2's): those too, or he shrinks while they play. Daisy's root is 1, as Peach's: nothing to do.
         // A model's root scale (its OBJ1's first group's, Y); 1 if it has none. `model` as the file system holds it,
         // decoded (its size, compression 0, its data).
         float root_scale(const std::vector<uint8_t>& model) {
@@ -1649,10 +1650,10 @@ namespace {
             }
             return 1;
         }
-        // An MTNX (from its magic, `size` bytes at `data`) with its root's (joint 0's) position tracks (X, Y, Z: kinds
-        // 0x1745-0x1747) scaled by `k`, in place: a Hermite key's value and its two slopes (MP3 and MP1 number Hermite
-        // 0x23CD, MP2 0x23 and any byte), a linear one's (0x4954) value. False (and left) if it is not one so, or if a
-        // value of theirs is also another track's.
+        // An MTNX (from its magic, `size` bytes at `data`) with its root's (joint 0's) position and scale tracks (X, Y,
+        // Z: kinds 0x1745-0x1747 and 0x1B45-0x1B47) scaled by `k`, in place: a Hermite key's value and its two slopes
+        // (MP3 and MP1 number Hermite 0x23CD, MP2 0x23 and any byte), a linear one's (0x4954) value. False (and left) if
+        // it is not one so, or if a value of theirs is also another track's.
         bool scale_root(uint8_t* data, size_t size, float k) {
             auto u16 = [&](size_t at) { return (uint32_t)data[at] << 8 | data[at + 1]; };
             auto u32 = [&](size_t at) { return u16(at) << 16 | u16(at + 2); };
@@ -1663,7 +1664,7 @@ namespace {
             if (0x18 + 4 * (size_t)tracks > size || values > size) {
                 return false;
             }
-            std::vector<uint8_t> owner((size - values) / 4); // 1 the root's position, 2 another track's
+            std::vector<uint8_t> owner((size - values) / 4); // 1 the root's position or scale, 2 another track's
             std::vector<std::pair<uint32_t, uint32_t>> root; // its values: first, count
             for (uint32_t t = 0; t < tracks; t++) {
                 const size_t track = u32(0x18 + 4 * (size_t)t);
@@ -1677,7 +1678,8 @@ namespace {
                     return false;
                 }
                 const uint32_t count = hermite && keys > 1 ? 3 * keys : keys;
-                const uint8_t mine = data[track + 9] == 0 && kind >= 0x1745 && kind <= 0x1747 ? 1 : 2;
+                const uint8_t mine = data[track + 9] == 0 && ((kind >= 0x1745 && kind <= 0x1747)
+                    || (kind >= 0x1B45 && kind <= 0x1B47)) ? 1 : 2;
                 if (first + (size_t)count > owner.size()) {
                     return false;
                 }
@@ -1710,9 +1712,9 @@ namespace {
             return true;
         }
         // Every motion among the first `files` of the dir copied at `at` (its end the ROM's) with its root's position
-        // scaled by the root scale of `model` (decoded, as root_scale): one stored uncompressed in place (MP1's), one
-        // compressed (MP2's, LZSS 1 or 2, which every game numbers so) decoded, scaled and appended, stored
-        // uncompressed, its entry pointed at it. How many.
+        // (and scale, if it has one) scaled by the root scale of `model` (decoded, as root_scale): one stored
+        // uncompressed in place (MP1's), one compressed (MP2's, LZSS 1 or 2, which every game numbers so) decoded, scaled
+        // and appended, stored uncompressed, its entry pointed at it. How many.
         int scale_root_motions(std::vector<uint8_t>& rom, size_t at, uint32_t files, const std::vector<uint8_t>& model,
             const char* game, const char* name) {
             const float k = root_scale(model);
@@ -5379,6 +5381,9 @@ namespace {
         // the player's character: dir 0x0A's 0x37-0x3C, Mario's to DK's.
         constexpr gpr FACES = addr(0x800C5680);
         constexpr int FACE_DIR = 0x0A, MARIO_FACE = 0x37;
+        // FACE_DIR also has two motions of the whole body for each character, six files in SLOT_DIRS' order, which MP1's
+        // scenes play beside those of the characters' own dirs (append_shared_motions).
+        constexpr int SHARED_MOTIONS[] = { 0x8B, 0x91 };
         constexpr uint16_t MP3_BOXES = 0x13; // MP3's status boxes, 0x107-0x10E by MP3's character
         // MP1's board models' table (MBModelCreate's: {data number, its shadow's, scale, shadow's} a row; boards.cpp's
         // `models` in the ROM). Peach's Birthday Cake's robbing (overlay 0x4C) puts the pot owner's sign on the pot by
@@ -5410,6 +5415,8 @@ namespace {
             uint32_t staff = 0;  // their Mario Bandstand face (append_staff_faces), in the ROM; 0 none
             uint32_t flags[2]{}; // their Shy Guy Says red and white flag hands (append_flags), in the ROM; 0 none
             uint32_t slot_car = 0; // their Slot Car Derby car (append_slot_car), in the ROM; 0 none
+            float root = 1;      // their model's root scale (guest_dirs::root_scale)
+            uint32_t shared[std::size(SHARED_MOTIONS)]{}; // theirs of SHARED_MOTIONS, in the ROM; 0 none
             uint32_t pins[SLOTS]{}; // their Bowl Over pin by slot (append_pins), in the ROM; 0 none
             std::vector<uint8_t> costume_bytes[COSTUME_FILES]; // their models in the costumes (append_costumes)
             uint32_t costumes[SLOTS][COSTUME_FILES]{}; // those by slot, in the ROM; 0 none
@@ -6296,6 +6303,38 @@ namespace {
                 " panels\n", FACE_DIR, at);
         }
 
+        // SHARED_MOTIONS are not in the characters' dirs, so append_dirs' copies have none of them: 0x8B-0x90 the jump at
+        // the dice block (the board's opening, overlay 0x62; the bonus Stars', 0x42 and 0x43; Bowser's Magma Mountain's,
+        // 0x59 and 0x5A; Eternal Star's Star, 0x5E), 0x91-0x96 a pose as a Star is bought (0x44). A guest played the
+        // stand-in's, on MP1's joints: Waluigi hit the dice with one leg stretched to the ground and his head thrown back
+        // (#617). Theirs: the source's (Luigi's, Peach's) on MP3's joints, the root scaled as their dirs' motions are.
+        // Those have a track for every joint: no pose to write in. After append_faces, whose FACE_DIR they are named in
+        // (dress_shared_motions): a file is found by its distance after its dir.
+        void append_shared_motions(std::vector<uint8_t>& rom) {
+            for (Guest& g : guests) {
+                std::fill(std::begin(g.shared), std::end(g.shared), 0);
+                const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
+                int made = 0;
+                for (size_t i = 0; i < std::size(SHARED_MOTIONS); i++) {
+                    std::vector<uint8_t> file = guest_dirs::uncompressed(
+                        guest_dirs::file_bytes(rom, MP1_FS, FACE_DIR, SHARED_MOTIONS[i] + source));
+                    if (!remap_motion(file, 0, g.joints)
+                        || (std::fabs(g.root - 1) >= 1e-4f && !guest_dirs::scale_root(&file[8], file.size() - 8, g.root))) {
+                        fprintf(stderr, "[combined] MP1: the shared motion 0x%X is not as expected: %s's stand-in's plays\n",
+                            SHARED_MOTIONS[i] + source, g.name);
+                        continue;
+                    }
+                    rom.resize((rom.size() + 15) & ~(size_t)15);
+                    g.shared[i] = (uint32_t)rom.size();
+                    rom.insert(rom.end(), file.begin(), file.end());
+                    made++;
+                }
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                fprintf(stderr, "[combined] MP1: %s: %d of dir 0x%02X's motions on MP3's joints, root scale %.3f\n", g.name,
+                    made, FACE_DIR, g.root);
+            }
+        }
+
         // The board view's pot signs (mp3-patches/boards.c's peach_spot_show). MP3 reads MP1's board files from its
         // own image of the ROMs (src/boards.cpp's combined_boards_map_roms: MP3's ROM at 0, MP1's file system at `fs`),
         // not from slot 2's copy above, so Waluigi's and Daisy's signs are made in it as append_faces makes them:
@@ -6425,6 +6464,7 @@ namespace {
                 append_flags(rom, g);
                 append_slot_car(rom, g);
                 append_pins(rom, g);
+                g.root = guest_dirs::root_scale(g.high_bytes);
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 g.head_bytes.clear();
@@ -6525,7 +6565,8 @@ namespace {
         struct Face { gpr at; uint32_t entry; };
         std::vector<Face> faces;
         uint32_t icon_entry = 0; // DataDirTbl's entry of ICON_DIR while the copy's is there; 0 none
-        struct Rider { uint32_t dir; uint32_t file; uint32_t entry; }; // dir 0x30's (its start), a file, its entry
+        // A file of a dir (its start) that names another while a trip lasts, and its own entry; a costume's or not.
+        struct Rider { uint32_t dir; uint32_t file; uint32_t entry; bool costume = false; };
         std::vector<Rider> riders;
         std::vector<std::pair<uint32_t, uint8_t>> rom_kept; // ROM bytes of an overlay's, to put back
 
@@ -6730,6 +6771,15 @@ namespace {
                 "Slot Car Derby car");
         }
 
+        // Their motions among the shared ones, whatever is played: only the player's own model takes them.
+        void dress_shared_motions(uint8_t* rdram, int stand_in, int character) {
+            for (size_t i = 0; i < std::size(SHARED_MOTIONS); i++) {
+                dress_file(rdram, stand_in, character, FACE_DIR, SHARED_MOTIONS[i],
+                    [&](const Guest& g) { return g.dirs[stand_in] == 0 ? 0 : g.shared[i]; },
+                    i == 0 ? "jump at the dice" : "pose at the Star");
+            }
+        }
+
         // In Bowl Over, their pin.
         void dress_pin(uint8_t* rdram, int stand_in, int character) {
             dress_file(rdram, stand_in, character, PIN_DIR, PIN, [&](const Guest& g) { return g.pins[stand_in]; },
@@ -6802,17 +6852,23 @@ namespace {
                 return;
             }
             for (const auto& [file, at] : { std::pair<uint32_t, uint32_t>{ HIGH, high }, { LOW, low } }) {
-                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file) });
+                riders.push_back({ dir, file, be32(rom, MP1_FS + dir + 4 + 4 * file), true });
                 put_entry(rdram, dir, file, at - (uint32_t)(MP1_FS + dir));
             }
         }
 
-        // The files put in the characters' dirs, back as they were: a scene's are its costumes alone.
-        void undress_files(uint8_t* rdram) {
+        // The files put in the dirs, back as they were: all of them, or the costumes' alone.
+        void undress_files(uint8_t* rdram, bool costumes_only = false) {
             for (auto r = riders.rbegin(); r != riders.rend(); ++r) {
-                put_entry(rdram, r->dir, r->file, r->entry);
+                if (r->costume || !costumes_only) {
+                    put_entry(rdram, r->dir, r->file, r->entry);
+                }
             }
-            riders.clear();
+            std::erase_if(riders, [&](const Rider& r) { return r.costume || !costumes_only; });
+        }
+
+        bool in_costume() {
+            return std::any_of(riders.begin(), riders.end(), [](const Rider& r) { return r.costume; });
         }
 
         void undress(uint8_t* rdram) {
@@ -7854,6 +7910,7 @@ namespace {
         mp1_guest_dirs::append_dirs(rom);
         mp1_guest_dirs::append_costumes(rom, combined_boards_guest_rom(combined_roms::MP2));
         mp1_guest_dirs::append_faces(rom);
+        mp1_guest_dirs::append_shared_motions(rom);
         mp1_guest_dirs::append_icons(rom);
         mp1_names::append_pictures(rom);
         mp1_voices::append(rom);
@@ -9663,10 +9720,10 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             // The board's costume is off for Bowser's minigame, from its explanation on, unless Costumes in Minigames
             // is On, and back on where it returns to him.
             if (to == mp1::INSTRUCTIONS && !party_costumes::on() && minigame.costume >= 0) {
-                mp1_guest_dirs::undress_files(rdram);
+                mp1_guest_dirs::undress_files(rdram, true);
                 fprintf(stderr, "[combined] MP1: the players in their usual clothes for Bowser's minigame\n");
             }
-            else if (to == mp1::BOWSER_SPACE && mp1_guest_dirs::riders.empty() && minigame.costume >= 0) {
+            else if (to == mp1::BOWSER_SPACE && !mp1_guest_dirs::in_costume() && minigame.costume >= 0) {
                 for (int i = 0; i < 4; i++) {
                     mp1_guest_dirs::dress_costume(rdram, MEM_B(mp1::CHARACTER, mp1::PLAYERS + i * mp1::PLAYER_SIZE),
                         minigame.players[i].character, minigame.costume);
@@ -9811,6 +9868,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         if (characters[i] != p.character && characters[i] < mp1::CHARACTERS) {
             mp1_guest_dirs::dress(rdram, characters[i], p.character,
                 minigame.kind == Kind::Scene || minigame.kind == Kind::Ending || minigame.kind == Kind::Bank);
+            mp1_guest_dirs::dress_shared_motions(rdram, characters[i], p.character);
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOBSLED) {
                 mp1_guest_dirs::dress_bobsled(rdram, characters[i], p.character);
             }

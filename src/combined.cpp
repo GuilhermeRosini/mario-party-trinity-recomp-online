@@ -121,6 +121,7 @@
 #include "recomp.h"
 #include "chance_art.h"
 #include "costumes.h"
+#include "extra_guests.h"
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
 #include "librecomp/addresses.hpp"
@@ -1951,6 +1952,7 @@ namespace {
         // On MP3's thread, MP3's ROM in place: their files, as MP3 has them, and its panels' pictures.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
+            extra_guests::take(rom);
             panel_files.clear();
             take_panel_files(rom, PANEL_FILES, panel_files);
             for (Guest& g : guests) {
@@ -2356,6 +2358,99 @@ namespace {
             }
         }
 
+        // Party Extras' characters (src/extra_guests.h). MP3 plays one as Mario, Luigi, Waluigi or Wario, whose slot it
+        // has here too (Waluigi's stand-in's, if as him), so any slot can be any of them. Their dirs are made as
+        // the ROM is loaded, for every look in every slot: the movements Mario has made over for their body, which the
+        // slots share, and their model with the slot's names in it (slot_dirs). `files` a character's dir's count, of
+        // which `motions` are movements; `mario` Mario's dir, `model` his model there. `rest` puts the others: it is
+        // given a look, a slot and a call that has a file of the dir be the one at a place in the ROM. `dirs` as
+        // slot_dirs'.
+        using ExtraDirs = uint32_t[extra_guests::LOOKS][SLOTS];
+        using PutFile = std::function<void(uint32_t file, uint32_t at)>;
+        void append_extras(std::vector<uint8_t>& rom, uint32_t fs, extra_guests::Game game, uint32_t files,
+            uint32_t motions, int mario, int model, const std::function<void(int look, int slot, const PutFile&)>& rest,
+            ExtraDirs& dirs) {
+            const auto started = std::chrono::steady_clock::now();
+            const char* const game_name = game == extra_guests::Game::MP1 ? "MP1" : "MP2";
+            for (auto& slots : dirs) {
+                std::fill(std::begin(slots), std::end(slots), 0);
+            }
+            const auto [dir, dir_end] = dir_range(rom, fs, mario);
+            if (dir_end == 0 || be32(rom, dir) != files || !extra_guests::taken()) {
+                fprintf(stderr, "[combined] %s: no dirs for Party Extras' characters (a ROM not the US one?): the one each"
+                    " plays as is seen\n", game_name);
+                return;
+            }
+            auto data = [&](uint32_t file) { return ::decoded(uncompressed(file_bytes(rom, fs, mario, (int)file))); };
+            std::vector<std::vector<uint8_t>> theirs;
+            for (uint32_t f = 0; f < motions; f++) {
+                theirs.push_back(data(f));
+            }
+            const std::vector<uint8_t> his = data((uint32_t)model);
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            const size_t tables = rom.size(), table_size = (4 + 4 * (size_t)files + 15) & ~(size_t)15;
+            rom.resize(tables + extra_guests::LOOKS * SLOTS * table_size);
+            std::vector<uint32_t> made[extra_guests::BODIES]; // each movement's place in the ROM
+            int failed = 0;
+            for (int body = 0; body < extra_guests::BODIES; body++) {
+                const auto moves = extra_guests::movements(game, his, theirs, body);
+                for (uint32_t f = 0; f < motions; f++) {
+                    failed += moves[f].empty();
+                    made[body].push_back(append_file(rom, plain_file(moves[f].empty() ? theirs[f] : moves[f])));
+                }
+            }
+            for (int look = 0; look < extra_guests::LOOKS; look++) {
+                for (int s = 0; s < SLOTS; s++) {
+                    const size_t table = tables + (look * SLOTS + s) * table_size;
+                    put_be32(rom, table, files);
+                    const PutFile put = [&](uint32_t file, uint32_t at) {
+                        put_be32(rom, table + 4 + 4 * file, (uint32_t)(at - table));
+                    };
+                    for (uint32_t f = 0; f < motions; f++) {
+                        put(f, made[extra_guests::body_of(look)][f]);
+                    }
+                    rest(look, s, put);
+                    dirs[look][s] = (uint32_t)(table - fs);
+                }
+            }
+            fprintf(stderr, "[combined] %s: Party Extras' characters' dirs at ROM 0x%zX, 0x%zX bytes, in %.0f ms, %d"
+                " movements not made\n", game_name, tables, rom.size() - tables,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(), failed);
+        }
+
+        ExtraDirs extra_dirs{};
+        // MP2's: their one model at each of its levels, the faces' texture named as the level's (slot_dirs), and in the
+        // costumes too, which they have none of; and their face for the face pictures, 0xDE to 0xEB, the last the one
+        // that speaks, as in MP3's own dirs.
+        void append_extra_dirs(std::vector<uint8_t>& rom) {
+            std::string bodies[SLOTS][3];
+            for (int s = 0; s < SLOTS; s++) {
+                for (int i = 0; i < 3; i++) {
+                    bodies[s][i] = body_name(uncompressed(file_bytes(rom, MP2_FS, MP2_SLOT_DIRS[s], 0xD1 + i)));
+                }
+            }
+            uint32_t faces[extra_guests::LOOKS][2]{};
+            append_extras(rom, MP2_FS, extra_guests::Game::MP2, DIR_FILES, 0xD1, MP2_SLOT_DIRS[0], 0xD3,
+                [&](int look, int s, const PutFile& put) {
+                    uint32_t models[3];
+                    for (int i = 0; i < 3; i++) {
+                        models[i] = i == 1 && bodies[s][1] == bodies[s][0] ? models[0]
+                            : append_file(rom, plain_file(extra_guests::model(look, MP2_HEADS[s], bodies[s][i],
+                                "c00" + std::to_string(s) + (i == 2 ? "n" : "l") + "_0_DEF")));
+                        put(0xD1 + i, models[i]);
+                    }
+                    for (uint32_t f = 0xD4; f <= 0xDD; f++) {
+                        put(f, models[(f & 1) != 0 ? 0 : 2]);
+                    }
+                    for (int i = 0; i < 2 && faces[look][i] == 0; i++) {
+                        faces[look][i] = append_file(rom, plain_file(extra_guests::face(look, i == 1)));
+                    }
+                    for (uint32_t f = 0xDE; f <= 0xEB; f++) {
+                        put(f, faces[look][f == 0xEB]);
+                    }
+                }, extra_dirs);
+        }
+
         // DataDirInit keeps the last dir's file table (FS_FILES) and its address (FS_DIR), and DataInfoRead reads a
         // file by them alone: so when the dir moved (from, to) is the one kept, the kept table is made the
         // new dir's, as it would have read it (the two have the same count of files). Another dir's kept stays.
@@ -2379,21 +2474,34 @@ namespace {
         struct Dressed { int dir; uint32_t entry; uint32_t guest; uint32_t scale; gpr row; };
         std::vector<Dressed> dressed;
 
+        // MP2's character `slot`'s dir the one at `guest`, `name`'s, at MP3's scale.
+        void dress_dir(uint8_t* rdram, int slot, uint32_t guest, const char* name) {
+            const gpr row = CHARACTER_TABLE + slot * ROW_SIZE;
+            const int dir = (int)((uint32_t)MEM_W(0, row) >> 16);
+            const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
+            const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
+            dressed.push_back({ dir, entry, guest, (uint32_t)MEM_W(SCALE, row), row });
+            MEM_W(dir * 4, table) = guest;
+            MEM_W(SCALE, row) = ONE;
+            move_file_table(rdram, entry, guest);
+            fprintf(stderr, "[combined] MP2's character %d (dir %d) is %s for this minigame\n", slot, dir, name);
+        }
+
+        // MP2's character `slot` played by Party Extras' `look` (mp3_extra::Extra), -1 none: after dress, where it is also
+        // a stand-in, as the last one is undone first.
+        void dress_extra(uint8_t* rdram, int slot, int look) {
+            if (slot >= 0 && slot < SLOTS && look >= 0 && look < extra_guests::LOOKS && extra_dirs[look][slot] != 0) {
+                dress_dir(rdram, slot, extra_dirs[look][slot], extra_guests::name(look));
+            }
+        }
+
         // MP2's character `stand_in` played by MP3's `character`: Daisy's or Waluigi's things for its dir.
         void dress(uint8_t* rdram, int stand_in, int character) {
             for (const Guest& g : guests) {
                 if (g.mp3_character != character || stand_in < 0 || stand_in >= SLOTS || g.dirs[stand_in] == 0) {
                     continue;
                 }
-                const gpr row = CHARACTER_TABLE + stand_in * ROW_SIZE;
-                const int dir = (int)((uint32_t)MEM_W(0, row) >> 16);
-                const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
-                const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
-                dressed.push_back({ dir, entry, g.dirs[stand_in], (uint32_t)MEM_W(SCALE, row), row });
-                MEM_W(dir * 4, table) = g.dirs[stand_in];
-                MEM_W(SCALE, row) = ONE;
-                move_file_table(rdram, entry, g.dirs[stand_in]);
-                fprintf(stderr, "[combined] MP2's character %d (dir %d) is %s for this minigame\n", stand_in, dir, g.name);
+                dress_dir(rdram, stand_in, g.dirs[stand_in], g.name);
             }
         }
 
@@ -5578,7 +5686,7 @@ namespace {
         // (Luigi's 79-frame idle, 0, cut to Yoshi's 40 looped Waluigi's breath half way through). The copies, how many
         // retimed and how many cut.
         constexpr uint32_t TIMED_MOTIONS[] = { 0x39, 0x3D, 0x3F }; // Chance Time's (func_800F78C4, func_800F7E08)
-        std::pair<int, int> fit_motions(std::vector<uint8_t>& rom, size_t at, const Guest& g) {
+        std::pair<int, int> fit_motions(std::vector<uint8_t>& rom, size_t at, int source_dir, const uint32_t (&dirs)[SLOTS]) {
             int fitted = 0, cut = 0;
             for (const uint32_t f : TIMED_MOTIONS) {
                 const size_t file = at + be32(rom, at + 4 + 4 * f);
@@ -5590,7 +5698,7 @@ namespace {
                 const uint16_t from = rom_u16(mine, 8 + 0xA);
                 std::map<uint16_t, uint32_t> copies; // by length: its place in the ROM
                 for (int s = 0; s < SLOTS; s++) {
-                    if (SLOT_DIRS[s] == g.source_dir || g.dirs[s] == 0) {
+                    if (SLOT_DIRS[s] == source_dir || dirs[s] == 0) {
                         continue;
                     }
                     const std::vector<uint8_t> theirs = guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[s], (int)f);
@@ -5615,7 +5723,7 @@ namespace {
                         copy = copies.emplace(to, (uint32_t)rom.size()).first;
                         rom.insert(rom.end(), made.begin(), made.end());
                     }
-                    const size_t table = MP1_FS + g.dirs[s];
+                    const size_t table = MP1_FS + dirs[s];
                     guest_dirs::put_be32(rom, table + 4 + 4 * f, (uint32_t)(copy->second - table));
                 }
             }
@@ -6115,6 +6223,7 @@ namespace {
         // On MP3's thread, MP3's ROM in place: their models and status boxes, decoded, and its panels' pictures.
         void take_mp3_files() {
             const std::span<const uint8_t> rom = recomp::get_rom();
+            extra_guests::take(rom);
             panel_files.clear();
             guest_dirs::take_panel_files(rom, guest_dirs::PANEL_FILES, panel_files);
             guest_dirs::take_panel_files(rom, SPRAY_FILES, panel_files);
@@ -6491,7 +6600,7 @@ namespace {
                 }
                 guest_dirs::slot_dirs(rom, MP1_FS, tables, at, models, g.head, guest_dirs::MP1_HEADS, g.dirs, g.name,
                     body);
-                const auto [fitted, cut] = fit_motions(rom, at, g);
+                const auto [fitted, cut] = fit_motions(rom, at, g.source_dir, g.dirs);
                 append_bobsled(rom, g);
                 append_bobsled_head(rom, g);
                 append_dolls(rom, g);
@@ -6506,6 +6615,45 @@ namespace {
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
                     " retimed to a slot's length and %d cut to it\n", g.name, tables, rom.size() - tables, motions,
                     fitted, cut);
+            }
+        }
+
+        // Party Extras' characters' (guest_dirs::append_extras): their one model for both of MP1's, and the dir's last
+        // files, Mario's.
+        guest_dirs::ExtraDirs extra_dirs{};
+        void append_extra_dirs(std::vector<uint8_t>& rom) {
+            std::string bodies[SLOTS][2];
+            for (int s = 0; s < SLOTS; s++) {
+                for (int i = 0; i < 2; i++) {
+                    bodies[s][i] = guest_dirs::body_name(guest_dirs::uncompressed(
+                        guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[s], i == 0 ? HIGH : LOW)));
+                }
+            }
+            uint32_t others[DIR_FILES - LOW - 1]{};
+            guest_dirs::append_extras(rom, MP1_FS, extra_guests::Game::MP1, DIR_FILES, HIGH, SLOT_DIRS[0], LOW,
+                [&](int look, int s, const guest_dirs::PutFile& put) {
+                    uint32_t at = 0;
+                    for (int i = 0; i < 2; i++) {
+                        if (i == 0 || bodies[s][1] != bodies[s][0]) {
+                            std::vector<uint8_t> file = guest_dirs::plain_file(
+                                extra_guests::model(look, guest_dirs::MP1_HEADS[s], bodies[s][i], ""));
+                            textured_colours(file);
+                            at = guest_dirs::append_file(rom, file);
+                        }
+                        put(i == 0 ? HIGH : LOW, at);
+                    }
+                    for (uint32_t f = LOW + 1; f < DIR_FILES; f++) {
+                        uint32_t& other = others[f - LOW - 1];
+                        if (other == 0) {
+                            other = guest_dirs::append_file(rom, guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[0], (int)f));
+                        }
+                        put(f, other);
+                    }
+                }, extra_dirs);
+            for (const auto& dirs : extra_dirs) {
+                if (dirs[0] != 0) {
+                    fit_motions(rom, MP1_FS + dirs[0], SLOT_DIRS[0], dirs);
+                }
             }
         }
 
@@ -6821,6 +6969,26 @@ namespace {
                 "Bowl Over pin");
         }
 
+        // MP1's character `slot`'s dir the one at `guest`, `name`'s, at MP3's scale.
+        void dress_dir(uint8_t* rdram, int slot, uint32_t guest, const char* name) {
+            const gpr row = CHARACTER_TABLE + slot * ROW_SIZE;
+            const int dir = (int)((uint32_t)MEM_W(DIR, row) >> 16);
+            const gpr table = (gpr)(int32_t)MEM_W(0, FS_DIRS);
+            const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
+            dressed.push_back({ dir, entry, guest, (uint32_t)MEM_W(SCALE, row), row });
+            MEM_W(dir * 4, table) = guest;
+            MEM_W(SCALE, row) = guest_dirs::ONE;
+            move_file_table(rdram, entry, guest);
+            fprintf(stderr, "[combined] MP1's character %d (dir %d) is %s for this minigame\n", slot, dir, name);
+        }
+
+        // MP1's character `slot` played by Party Extras' `look`, as guest_dirs::dress_extra's.
+        void dress_extra(uint8_t* rdram, int slot, int look) {
+            if (slot >= 0 && slot < SLOTS && look >= 0 && look < extra_guests::LOOKS && extra_dirs[look][slot] != 0) {
+                dress_dir(rdram, slot, extra_dirs[look][slot], extra_guests::name(look));
+            }
+        }
+
         // MP1's character `stand_in` played by MP3's `character`: its models, and in a board scene (`scene`) its face,
         // which only those scenes' status boxes read by its file number (a minigame's own tables of the faces are left
         // the stand-in's), and its pot sign (Peach's Birthday Cake's robbing).
@@ -6855,15 +7023,7 @@ namespace {
                 if (g.dirs[stand_in] == 0) {
                     continue;
                 }
-                const gpr row = CHARACTER_TABLE + stand_in * ROW_SIZE;
-                const int dir = (int)((uint32_t)MEM_W(DIR, row) >> 16);
-                const gpr table = (gpr)(int32_t)MEM_W(0, FS_DIRS);
-                const uint32_t entry = (uint32_t)MEM_W(dir * 4, table);
-                dressed.push_back({ dir, entry, g.dirs[stand_in], (uint32_t)MEM_W(SCALE, row), row });
-                MEM_W(dir * 4, table) = g.dirs[stand_in];
-                MEM_W(SCALE, row) = guest_dirs::ONE;
-                move_file_table(rdram, entry, g.dirs[stand_in]);
-                fprintf(stderr, "[combined] MP1's character %d (dir %d) is %s for this minigame\n", stand_in, dir, g.name);
+                dress_dir(rdram, stand_in, g.dirs[stand_in], g.name);
             }
         }
 
@@ -6871,7 +7031,8 @@ namespace {
         // `costume` (party_costumes): the models of its dir, a guest's own one there.
         void dress_costume(uint8_t* rdram, int slot, int character, int costume) {
             if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr
-                || party_costumes::own_yoshi(character, costume)) {
+                || party_costumes::own_yoshi(character, costume)
+                || mp3_character_mods::extras()[character] >= 0) { // theirs are none
                 return;
             }
             const uint32_t* made = costumes[slot];
@@ -7236,6 +7397,7 @@ namespace {
         add_name_pictures(rom);
         guest_voices::append(rom); // grows the ROM: its pointer is taken after
         guest_dirs::append_dirs(rom);
+        guest_dirs::append_extra_dirs(rom);
         guest_dirs::append_panels(rom);
         guest_files::append(rom);
         chance_icons::append(rom);
@@ -7958,6 +8120,7 @@ namespace {
 
         std::vector<uint8_t> rom = combined_roms::read_guest_or_quit(combined_roms::MP1);
         mp1_guest_dirs::append_dirs(rom);
+        mp1_guest_dirs::append_extra_dirs(rom);
         mp1_guest_dirs::append_costumes(rom, combined_boards_guest_rom(combined_roms::MP2));
         mp1_guest_dirs::append_faces(rom);
         mp1_guest_dirs::append_shared_motions(rom);
@@ -8806,6 +8969,9 @@ namespace {
             minigame.pot != BOWSER_LAND;
         for (int i = 0; theirs && i < 4 && minigame.costume >= 0; i++) {
             const int character = minigame.players[i].character;
+            if (mp3_character_mods::extras()[character] >= 0) { // Party Extras' have none
+                continue;
+            }
             for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
                 if (stand_in[c] == character || (c == character && stand_in[c] < 0)) {
                     party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, own_kept,
@@ -9553,6 +9719,7 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             stand_in[character] = p.character;
             guest_dirs::dress(rdram, character, p.character);
         }
+        guest_dirs::dress_extra(rdram, character, extras[p.character]);
         guest_voices::dress(character, p.character, extras[p.character]);
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
         MEM_B(mp2::GROUP, player) = p.group;
@@ -9947,6 +10114,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             mp1_names::dress(rdram, characters[i], p.character);
         }
+        mp1_guest_dirs::dress_extra(rdram, characters[i], extras[p.character]);
         mp1_voices::dress(characters[i], p.character, extras[p.character]);
         mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, minigame.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];

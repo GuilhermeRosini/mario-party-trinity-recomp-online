@@ -1,0 +1,1 @@
+- **The launcher's three "found" lines stand under the red circle.** They used to reach over the title, last game first. Now they are below Exit, clear of the circle, and read Mario Party, Mario Party 2, Mario Party 3. Asked for by clintosfan ([#587](https://github.com/n64hub/mario-party-trinity-recomp/issues/587)).

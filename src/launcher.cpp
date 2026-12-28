@@ -198,6 +198,9 @@ namespace combined_roms {
     }
 
     namespace {
+        // The order a person reads the games in; Game's own has MP3, the program's base, first.
+        constexpr Game reading_order[GameCount] = { MP1, MP2, MP3 };
+
         struct Launcher {
             recompui::GameOptionsMenu* menu = nullptr;
             recompui::GameOption* primary = nullptr;
@@ -262,7 +265,7 @@ namespace combined_roms {
                 check();
                 if (said.empty() && !all_in()) {
                     std::string missing;
-                    for (int g = 0; g < GameCount; g++) {
+                    for (Game g : reading_order) {
                         if (!in[g]) {
                             missing += (missing.empty() ? "" : " and ") + std::string(infos[g].display_name);
                         }
@@ -319,12 +322,24 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.thumbnail = game.thumbnail_bytes;
 
     recompui::ContextId context = recompui::get_current_context();
-    for (int g = 0; g < GameCount; g++) {
-        // LabelSM, a size under the options': MP3's menu sits a quarter up from the bottom and grows upwards, so
-        // three rows and a line of message stay under the title.
-        l.rows[g] = context.create_element<recompui::Label>(menu, std::string(), recompui::theme::Typography::LabelSM);
+    // The ROMs' rows and the message under them stand below the picture's red circle, clear of its shadow. The menu ends
+    // a quarter up from the window's bottom, inside the circle, which ends at 81% of the window's height in any window:
+    // the picture is as high as the window, and so are the 1080 dp the margin is measured in. Part of the menu, so they
+    // go when it does, but out of its flow, so the options stay where they are.
+    recompui::Element* roms = context.create_element<recompui::Element>(menu, 0, "div", false);
+    roms->set_position(recompui::Position::Absolute);
+    roms->set_top(100.0f, recompui::Unit::Percent);
+    roms->set_left(0.0f);
+    roms->set_width(100.0f, recompui::Unit::Percent);
+    roms->set_margin_top(104.0f);
+    roms->set_display(recompui::Display::Flex);
+    roms->set_flex_direction(recompui::FlexDirection::Column);
+    roms->set_align_items(recompui::AlignItems::Center);
+    roms->set_gap(8.0f);
+    for (Game g : reading_order) {
+        l.rows[g] = context.create_element<recompui::Label>(roms, std::string(), recompui::theme::Typography::LabelSM);
     }
-    l.message = context.create_element<recompui::Label>(menu, std::string(), recompui::LabelStyle::Small);
+    l.message = context.create_element<recompui::Label>(roms, std::string(), recompui::LabelStyle::Small);
     l.message->set_text_align(recompui::TextAlign::Center);
     l.message->set_color(recompui::theme::color::Warning);
 

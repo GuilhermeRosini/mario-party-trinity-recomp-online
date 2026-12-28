@@ -5688,7 +5688,8 @@ namespace {
             if (!extra_guests::taken() || guest_dirs::extra_dirs[0][0] == 0) {
                 return;
             }
-            const std::vector<uint8_t> mario = mp2_file(rom, guest_dirs::MP2_SLOT_DIRS[0], 0xD3);
+            const std::vector<uint8_t> mario = ::decoded(guest_dirs::uncompressed( // of a kind mp2_file doesn't read
+                guest_dirs::file_bytes(rom, guest_dirs::MP2_FS, guest_dirs::MP2_SLOT_DIRS[0], 0xD3)));
             for (Set& s : sets) {
                 const size_t dir = guest_dirs::dir_range(rom, guest_dirs::MP2_FS, s.dir).first;
                 const bool ours = dir != 0

@@ -9,7 +9,7 @@
 // whether it shows), the old one killed and the new one put in the group's list, which the screen's end kills.
 
 // After a party, once a player leaves the screen, the coins and Stars its players kept are seen going into the coin bank
-// (src/bank.cpp), in MP2's or MP1's own scene of it (src/combined.cpp's combined_bank_scene; docs/decisions.md 91). Where
+// (src/bank.cpp), in MP2's or MP1's own scene of it (src/combined.cpp's combined_bank_scene; docs/decisions.md 94). Where
 // neither is there to play it, a window over the ranking, once it has dropped in, says what the party put in and what
 // the bank holds now, until a player's A.
 

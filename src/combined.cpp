@@ -95,6 +95,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <cinttypes>
 #include <climits>
@@ -6509,6 +6510,22 @@ namespace {
         constexpr uint8_t FLAG_HANDS_BYTES[SLOTS * 4] = { 0, 9, 0, 12, 0, 9, 0, 12, 0, 5, 0, 8, 0, 4, 0, 7, 0, 9,
             0, 11, 0, 5, 0, 8 };
 
+        // MP1's Superstar scene (overlay 0x41, its ROM at 0x25FC70, 0x800F65E0) ends a party on Wario's Battle Canyon
+        // with Bowser firing the player in fourth place out of his cannon, and puts them in its mouth (func_8010102C)
+        // by two tables in its data by the player's character, Mario's to DK's: a place (0x8010F254: x, y, z) and a
+        // turn (0x8010F29C, degrees), each made for that character's own model. A stand-in was put where the slot's
+        // character goes: Waluigi in Mario's slot hung over the mouth's corner, and Daisy there was down in the
+        // barrel but for her hat (issue #580). CANNON_GUESTS are the guests' own places: Daisy's is Peach's, and Waluigi's
+        // Luigi's down the barrel by 13 and 20, as he is the taller and stood out of it to the waist; any higher or further
+        // left and his feet kick through its back.
+        constexpr uint32_t CANNON_PLACES = 0x2788E4;
+        constexpr uint32_t CANNON_TURNS = 0x27892C;
+        struct CannonPlace { float x, y, z, turn; };
+        constexpr CannonPlace CANNON_OWN[SLOTS] = { { 165, 200, 1000, 30 }, { 125, 175, 1000, -30 },
+            { 165, 225, 1000, 30 }, { 125, 195, 1000, 30 }, { 165, 155, 1000, 30 }, { 125, 150, 1000, 30 } };
+        struct CannonGuest { int mp3_character; CannonPlace place; };
+        constexpr CannonGuest CANNON_GUESTS[] = { { 6, { 112, 155, 1000, -30 } }, { 7, { 165, 225, 1000, 30 } } };
+
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.
         void put_entry(uint8_t* rdram, uint32_t dir, uint32_t file, uint32_t entry) {
@@ -6596,6 +6613,39 @@ namespace {
                 }
                 fprintf(stderr, "[combined] MP1's character %d holds Shy Guy Says' flags as %s\n", stand_in, g.name);
             }
+        }
+
+        // In the party's end, MP1's character `stand_in` played by MP3's `character`: their own place in Bowser's cannon.
+        void dress_cannon(int stand_in, int character) {
+            const auto guest = std::find_if(std::begin(CANNON_GUESTS), std::end(CANNON_GUESTS),
+                [&](const CannonGuest& g) { return g.mp3_character == character; });
+            if (guest == std::end(CANNON_GUESTS) || stand_in < 0 || stand_in >= SLOTS || mp1_rom == nullptr
+                || CANNON_TURNS + 4 * SLOTS > mp1_rom_size) {
+                return;
+            }
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            const CannonPlace& own = CANNON_OWN[stand_in];
+            const CannonPlace& place = guest->place;
+            const uint32_t row = CANNON_PLACES + 12 * (uint32_t)stand_in;
+            const struct { uint32_t at; float own, theirs; } words[] = { { row, own.x, place.x },
+                { row + 4, own.y, place.y }, { row + 8, own.z, place.z },
+                { CANNON_TURNS + 4 * (uint32_t)stand_in, own.turn, place.turn } };
+            for (const auto& w : words) {
+                if (be32(rom, w.at) != std::bit_cast<uint32_t>(w.own)) {
+                    fprintf(stderr, "[combined] MP1's Superstar scene is not as expected: character %d's place in"
+                        " Bowser's cannon is left\n", stand_in);
+                    return;
+                }
+            }
+            for (const auto& w : words) {
+                for (uint32_t i = 0; i < 4; i++) {
+                    rom_kept.push_back({ w.at + i, mp1_rom[w.at + i] });
+                }
+                mp1_rom_kept.writes(w.at, 4);
+                put_u32(&mp1_rom[w.at], std::bit_cast<uint32_t>(w.theirs));
+            }
+            fprintf(stderr, "[combined] MP1's character %d has MP3's character %d's place in Bowser's cannon\n",
+                stand_in, character);
         }
 
         // MP1's character `stand_in` played by MP3's `character`, in a minigame with a file a character in `dir_number`
@@ -9508,6 +9558,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOWL_OVER) {
                 mp1_guest_dirs::dress_pin(rdram, characters[i], p.character);
+            }
+            if (minigame.kind == Kind::Ending) {
+                mp1_guest_dirs::dress_cannon(characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);

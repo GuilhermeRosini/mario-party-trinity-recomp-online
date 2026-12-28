@@ -484,7 +484,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. The
   space it is passed at has the white chest of MP2's Item space over its own picture (`guest_shop_marks_draw`), at three
   quarters of its size, so it still shows the blue space it is, and in the map view too. The chest is cut out of its green
-  as the picture is read from MP2's ROM (`shop_mark_cut`), so without that ROM there is none. A player passing gets the whole of
+  as the picture is read from MP2's ROM (`green_mark_cut`), so without that ROM there is none. A player passing gets the whole of
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
@@ -1090,7 +1090,11 @@ as on Western Land.
 - **Sushi's ride** (`PlRide`): landing on one of spaces 3, 20 and 29 (MP2's own event there, not a ? space's), Sushi the
   shark surfaces off the shore, takes 5 coins (all the player has under 5, a free ride with none) and carries the
   player across the sea to the next of the three. His splash is MP2's sound; MP2's model there (0x7D) is a plane at
-  the water line that draws nothing but its depth, carried with him.
+  the water line that draws nothing but its depth, carried with him. The three are plain blue in MP2, so nothing there
+  says the ride is coming: here each has the white ? of MP2's ? space over its blue (`guest_dock_marks_draw`), on the
+  board and in the map view, cut out of its green as the shops' chest is (`green_mark_cut`). Only the picture is
+  changed. They stay type 1: they pay a blue space's 3 coins, count as blue for the minigame's teams, and don't count
+  toward the Happening Star.
 - **The cannons** (`pl_cannon`): on a ? space along one of the two shores below the pirates' cannons (9, 12, 15, 60 and
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
   knocked back to the start: MP2's burst (its sprite 0xA015F) shows over each one as it is hit, and they are dazed

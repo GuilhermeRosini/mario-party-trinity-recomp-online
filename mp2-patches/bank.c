@@ -1,6 +1,6 @@
 // The end of a party (#583): MP2's results (its overlay 0x51) end with the coins and Stars its players kept going into
 // the coin bank. The program plays that scene alone, after MP3's own Results (src/combined.cpp's combined_bank_scene,
-// docs/decisions.md 91), and nothing else ever goes to this overlay in it: MP2's party end leaves for MP3's Results
+// docs/decisions.md 94), and nothing else ever goes to this overlay in it: MP2's party end leaves for MP3's Results
 // (mp2_goto_hook). So its table is left out, and what MP2 counts and saves on its way out, which is MP3's to do.
 #include "patches.h"
 

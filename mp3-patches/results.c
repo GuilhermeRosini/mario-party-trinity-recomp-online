@@ -141,7 +141,8 @@ static void guest_thumbnail(void) {
 
 // A player's minigame coins below 0 are 0 on this screen. MP1's minigames can take more from a player over a party than
 // they gave (Tug o' War's losers pay 10 each), where MP3's own never do, and MP3's page of counts has pictures of digits
-// only: its minus sign was read from before the file's pictures, and the game closed as it drew it (a division by 0).
+// only: its minus sign was read from before the file's pictures, so the page drew whatever was there, a stray digit or
+// what closed the game (a division by 0).
 // Nothing after this screen reads the count: the Minigame Star is given before it.
 static void minigame_coins_shown(void) {
     s32 i;

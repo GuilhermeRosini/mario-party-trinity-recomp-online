@@ -856,15 +856,16 @@ u16* func_800EAE00_shared_board(u16* base, s32 offset);
 // MP2's tables have two more, 16 and 17, which are no space's type but the round pads its boards stand Toad and Baby
 // Bowser on (guest_pads_draw): on the board only, none on the map view.
 #define GUEST_TYPES 16 // the pictures a space's type picks
-#define GUEST_PICS 18
+#define GUEST_PICS 19
 static const u8 guest_pic_files[2][2][GUEST_PICS] = {
-    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E },
-      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0 } },
+    { { 0, 0x33, 0x34, 0, 0x36, 0x3C, 0x37, 0x3A, 0, 0x35, 0, 0, 0x3B, 0x3F, 0x38, 0x39, 0x3D, 0x3E, 0x36 },
+      { 0, 0x51, 0x52, 0, 0x54, 0x55, 0x5A, 0x59, 0, 0x53, 0, 0, 0x58, 0x5B, 0x56, 0x57, 0, 0, 0x36 } },
     { { 0, 0x3D, 0x3E, 0x3F, 0x40, 0x42, 0x41, 0, 0x43, 0x44, 0x35, 0x37 },
       { 0, 0x54, 0x55, 0x56, 0x57, 0x59, 0x58, 0, 0x5A, 0x5B, 0x53, 0x37 } },
 };
 #define MP1_BATTLE 10 // no kind of MP1's: MP2's picture of it
 #define MP1_SHOP 11   // nor this, no space's type at all: MP2's Item space, whose chest marks a shop's space (guest_shop_marks_draw)
+#define MP2_DOCK 18   // nor this on MP2's: its ? space, whose ? marks Pirate Land's docks (guest_dock_marks_draw)
 #define GUEST_PIC_DIR 0x0A
 static u8* guest_pics[GUEST_PICS];
 static s16 guest_pics_set = -1; // the set guest_pics holds, -1 none
@@ -933,6 +934,7 @@ static void guest_masu_quad(Gfx** gfx, Mtx* view, SpaceData* space, f32 size, Vt
 
 static void guest_pads_draw(Gfx** gfx, Mtx* view, f32 size);
 static void guest_shop_marks_draw(GuestBoard* g, Gfx** gfx, Mtx* view, f32 size);
+static void guest_dock_marks_draw(Gfx** gfx, Mtx* view, f32 size);
 static s32 baby_bowser_place(void);
 
 // Baby Bowser's Star space: MP2 sets its type 15 there (its star setup 80102B54), the black star, as it sets the
@@ -970,17 +972,17 @@ static SpaceData* guest_masu(s16 masu) {
 // blue one, red while Bowser's Magma Mountain has them so), its colour showing around the chest. Both sets have the 32x32
 // one, as of the map view's 8x8 one no chest is left to see.
 #define SHOP_MARK_SIZE 0.75f // of the space's
-#define SHOP_MARK_WHITE 0x50 // the green's red and blue are under it, the chest's edge's over it
+#define MARK_WHITE 0x50      // the green's red and blue are under it, the edge's of the chest (or ?) over it
 
-// MP2's picture turned into its chest alone: white, as solid as the pixel is white.
-static void shop_mark_cut(u8* pixel) {
+// MP2's green picture turned into its chest (or its ?) alone: white, as solid as the pixel is white.
+static void green_mark_cut(u8* pixel) {
     s32 i;
 
     for (i = 0; i < 32 * 32; i++, pixel += 4) {
         u8 white = pixel[0] < pixel[2] ? pixel[0] : pixel[2];
 
         pixel[0] = pixel[1] = pixel[2] = 0xFF;
-        pixel[3] = pixel[3] != 0 && white >= SHOP_MARK_WHITE ? white : 0;
+        pixel[3] = pixel[3] != 0 && white >= MARK_WHITE ? white : 0;
     }
 }
 
@@ -994,6 +996,30 @@ static void guest_shop_marks_draw(GuestBoard* g, Gfx** gfx, Mtx* view, f32 size)
         G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
     for (i = 0; i < g->shops; i++) {
         guest_masu_quad(gfx, view, guest_masu(g->addedShopSpace[i]), size * SHOP_MARK_SIZE, MASU_VERTS_BOARD, NULL);
+    }
+}
+
+// ---- Pirate Land's three docks, where Sushi's ride starts and ends, marked with the white ? of MP2's ? space, cut out of
+// its green, over their blue (#579): MP2 has them plain blue, so nothing says the ride is there. A picture only: they
+// stay blue spaces (type 1), with a blue space's 3 coins, minigame team and count. Both sets have the 32x32 one, as the
+// shops' chest.
+#define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
+static const s16 pl_ride_from[3] = { 3, 20, 29 }; // MP2's 8010F448's
+
+static void guest_dock_marks_draw(Gfx** gfx, Mtx* view, f32 size) {
+    s32 i;
+
+    if (guest_read != PIRATE_LAND || guest_pics[MP2_DOCK] == NULL) {
+        return;
+    }
+    gDPLoadTextureBlock((*gfx)++, guest_pics[MP2_DOCK] + 0x10, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
+        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    for (i = 0; i < ARRAY_COUNT(pl_ride_from); i++) {
+        SpaceData* space = guest_masu(pl_ride_from[i]);
+
+        if (space->space_type == 1) { // not a test's ? space (COMBINED_BOARD_HAPPEN), which has its own
+            guest_masu_quad(gfx, view, space, size, MASU_VERTS_BOARD, NULL);
+        }
     }
 }
 
@@ -1028,6 +1054,8 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
                 fs = MP1_OPTIONS & MP1_BATTLE_SPACES ? g->mp2Fs : 0;
             } else if (game == 1 && i == MP1_SHOP) {
                 fs = g->shops > 0 ? g->mp2Fs : 0;
+            } else if (game == 0 && i == MP2_DOCK) {
+                fs = guest_read == PIRATE_LAND ? g->fs : 0;
             }
 
             if (guest_pic_files[game][set][i] != 0 && fs != 0) {
@@ -1035,7 +1063,10 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
             }
         }
         if (game == 1 && guest_pics[MP1_SHOP] != NULL) {
-            shop_mark_cut(guest_pics[MP1_SHOP] + 0x10);
+            green_mark_cut(guest_pics[MP1_SHOP] + 0x10);
+        }
+        if (game == 0 && guest_pics[MP2_DOCK] != NULL) {
+            green_mark_cut(guest_pics[MP2_DOCK] + 0x10);
         }
         guest_pics_set = set;
         guest_pics_fs = g->fs;
@@ -1073,6 +1104,7 @@ static void guest_masu_draw(Gfx** gfx, Mtx* view, s32 arg2) {
     }
     guest_pads_draw(gfx, view, size);
     guest_shop_marks_draw(g, gfx, view, size);
+    guest_dock_marks_draw(gfx, view, size);
     // MP3's own, as MBMasuDraw draws them, for a type the guest has no picture for.
     for (i = 0; i < 16; i++) {
         if (D_80105220_shared_board[i] == NULL) {
@@ -9243,7 +9275,6 @@ static void magma_setup(GuestBoard* g) {
 // the next; and its ? spaces' happening, by the space: the pirates' cannons, firing at whoever stands along the shore
 // below them, knocked back to the start. MP2's as MP3 code on MP3's rules, their text MP2's own. Its gates are
 // BoardEntry's (src/boards.cpp), as Western Land's.
-#define PIRATE_LAND 5 // its boards[] number (src/boards.cpp)
 #define PL_TOLL(t) ((u8)GwSystem.boardData.bytes[12 + (t)]) // each Thwomp's toll, MP2's 800F8CE4[t]: 0 at the start
 #define PL_TOLL_MAX 254                                      // a byte's: MP2's own stops at 999
 #define PL_THWOMP_SPEAKER 0x18
@@ -9253,10 +9284,9 @@ static const s16 pl_thwomp_fork[2] = { 120, 122 };          // its fork, passed 
 static const s16 pl_thwomp_at[2] = { 111, 112 };            // where it stands (80110C8C)
 static const s8 pl_thwomp_paths[2][2] = { { 3, 0xA }, { 5, 6 } }; // the way round, the way it guards
 static const s16 pl_thwomp_gone_at[2] = { 16, 23 };         // passed on the way round: the Thwomp goes
-// The ride: from each of its spaces (pl_ride_from, MP2's 8010F448's) the player steps to the shore, Sushi surfaces at
+// The ride: from each of its spaces (pl_ride_from, above) the player steps to the shore, Sushi surfaces at
 // the sea's first space, swims to its second, and the player steps off at the far shore and on to the next of them
 // (MP2's 801112D4, 801112E0, 801112EC).
-static const s16 pl_ride_from[3] = { 3, 20, 29 };
 static const s16 pl_ride_shore[3][2] = { { 118, 116 }, { 116, 117 }, { 117, 118 } };
 static const s16 pl_ride_sea[3][2] = { { 98, 99 }, { 99, 100 }, { 100, 98 } };
 static const s16 pl_ride_to[3] = { 20, 29, 3 };

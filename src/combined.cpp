@@ -2422,12 +2422,18 @@ namespace {
         int of_party(uint8_t* rdram) {
             return on() ? of_board(rdram) : -1;
         }
-        // And in a guest's minigame `id` (`game` 1 MP1, 2 MP2): none where the game itself changes the players' own models
-        // for the minigame's own halfway through, as a costume would come off in the middle of it. Bobsled Run's players
-        // push the sled as themselves and ride it as seated models of its own (issue 604), so they wear their usual
-        // clothes from its explanation on (docs/boards.md, The costumes in the party's minigames).
+        // And in a guest's minigame `id` (`game` 1 MP1, 2 MP2): none, from its explanation on, where a costume doesn't
+        // work (docs/boards.md, The costumes in the party's minigames):
+        // - Bobsled Run's players push the sled as their own models and ride it as seated models of the minigame's own, so
+        //   a costume would come off halfway (issue 604);
+        // - Slot Car Derby's and Bowl Over's players are only a head, their own model's, on a car or a pin, and four
+        //   heads in hats alike can't be told apart (issue 610).
         int of_guest_minigame(uint8_t* rdram, int game, int id) {
-            constexpr struct { int game, id; } PLAIN[] = { { 1, 0x1D }, { 2, 0x1B } }; // MP1's and MP2's Bobsled Run
+            constexpr struct { int game, id; } PLAIN[] = {
+                { 1, 0x1D }, { 2, 0x1B }, // Bobsled Run
+                { 1, 0x25 }, { 2, 0x35 }, // Slot Car Derby
+                { 1, 0x11 }, { 2, 0x0F }, // Bowl Over
+            };
             for (const auto& plain : PLAIN) {
                 if (plain.game == game && plain.id == id) {
                     return -1;

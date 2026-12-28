@@ -1,6 +1,7 @@
 // The launcher's button over the version, and the page it opens. The button says "What's New", and once src/updater.cpp
-// has found a newer version "Update to 0.2.13" in the launcher's main colour. The page is the same one for both: what
-// each release changed, newest first, and over it Update and Restart when there is a newer one, with how far it is.
+// has found a newer version a larger one in the launcher's main colour takes its place, "Update to 0.2.13". The page is
+// the same one for both: what each release changed, newest first, and over it Update and Restart when there is a newer
+// one, with how far it is.
 //
 // The launcher looks at every start, with Check for Updates (src/settings.cpp) on. With it off, or started by a
 // launcher that updates the program itself, only opening the page looks.
@@ -69,8 +70,9 @@ namespace {
     };
 
     struct Page {
-        Button* open = nullptr;  // the launcher's
-        bool offers = false;     // it says Update
+        Button* open = nullptr;  // the launcher's, What's New
+        Button* offer = nullptr; // and the one in its place when there is a newer version
+        bool offers = false;     // looked for one, and changed them if there was
         bool started = false;    // the launcher has drawn once, and looked if it was to
 
         ContextId ctx = ContextId::null();
@@ -334,13 +336,36 @@ namespace {
     }
 }
 
+namespace {
+    // One of the launcher's two, over the version (src/launcher.cpp). A button's own background is nearly clear, which
+    // is lost on the launcher's picture: these are solid, and the one with the focus or the mouse has a white edge.
+    Button* corner_button(Element* parent, ButtonStyle style, ButtonSize size, const Color& back, const Color& lit) {
+        Button* b = get_current_context().create_element<Button>(parent, "What's New", style, size);
+        b->set_position(Position::Absolute);
+        b->set_left(0.0f);
+        b->set_bottom(52.0f);
+        b->set_background_color(back);
+        for (Style* s : { b->get_hover_style(), b->get_focus_style() }) {
+            s->set_background_color(lit);
+            s->set_border_color(theme::color::Text);
+        }
+        b->add_pressed_callback(open_page);
+        return b;
+    }
+}
+
 void update_page::add(LauncherMenu* menu) {
     Page& p = page();
-    p.open = get_current_context().create_element<Button>(menu, "What's New", ButtonStyle::Secondary, ButtonSize::Medium);
-    p.open->set_position(Position::Absolute);
-    p.open->set_left(24.0f);
-    p.open->set_bottom(76.0f); // over the version (src/launcher.cpp)
-    p.open->add_pressed_callback(open_page);
+    Element* parent = menu->get_menu_container();
+    // Beside the menu's options, which are a list of their own: Left or Right goes from any of them to the button and
+    // back, for a pad or the keys.
+    parent->set_as_navigation_container(NavigationType::Horizontal);
+    parent->set_nav_wrapping(true);
+    p.open = corner_button(parent, ButtonStyle::Secondary, ButtonSize::Medium, Color{ 0, 0, 0, 160 },
+        Color{ 0, 0, 0, 230 });
+    p.offer = corner_button(parent, ButtonStyle::Primary, ButtonSize::Large, Color{ 24, 78, 200, 255 },
+        Color{ 48, 110, 240, 255 });
+    p.offer->display_hide();
 }
 
 void update_page::tick() {
@@ -354,8 +379,13 @@ void update_page::tick() {
     if (p.open && !p.offers && updater::view().phase == Phase::Looked) {
         const std::vector<updater::Release> releases = updater::releases();
         if (const updater::Release* next = newer(releases)) {
-            p.open->set_text("Update to " + next->version);
-            p.open->apply_button_style(ButtonStyle::Primary);
+            const bool focused = get_current_context().get_focused_element() == p.open;
+            p.offer->set_text("Update to " + next->version);
+            p.offer->display_show();
+            p.open->display_hide();
+            if (focused) {
+                p.offer->focus();
+            }
         }
         p.offers = true;
     }

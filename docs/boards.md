@@ -717,7 +717,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP2's Mystery Land Wario, high, alone names his head as no other model of his does, so a copy names it as the
   others. A minigame that draws a character from files of its own (a car, a tank, a bowling pin, a rider) draws them as
   ever. Bobsled Run (MP1's 0x1D, MP2's 0x1B) is played in the usual clothes from its explanation on
-  (`of_guest_minigame`'s list, decision 97): its players push the sled as their own models and ride it as models of its
+  (`of_guest_minigame`'s list, decision 98): its players push the sled as their own models and ride it as models of its
   own, so a costume would come off halfway. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14
   that costume in every scene, on any board or none, 15 to 19 an outfit (below).
 - **A costume from the coin bank** (issue 484, `docs/menus.md`). The one worn goes over the board's own on every board of

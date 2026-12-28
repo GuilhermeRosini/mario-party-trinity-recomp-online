@@ -272,13 +272,30 @@ star and from a button alike. An arrow above the buttons and one below them say 
 all four are a little smaller than MP3's, so they stay clear of the characters below (#533).
 
 The list has a page for each game, its logo at the top, as the #498 mockup has it. A page's first line turns all of its
-game's minigames on or off, and each kind (4-Player, 1-vs-3 and so on) starts with a line that does so for the kind. Left
-and Right go to another game's page, Up and Down move a row, L and R as many rows as are shown, A switches a row, and B
-or Start closes the list. Above the first line, at the box's top right, is Apply to Normal Play, On or Off (#533).
+game's minigames on or off, and each kind (4-Player, 1-vs-3 and so on) starts with a line that does so for the kind. Up
+and Down move a row, L and R as many rows as are shown, and B or Start closes the list. Above the first line, at the
+box's top right, is Apply to Normal Play, On or Off (#533).
+
+A minigame's row has two places, its name and its switch, and the bar behind the name ends short of the switch (#600). A
+on the name opens the minigame's description, A on the switch turns the minigame on or off. Right goes from the name to
+the switch and Left back; Left from the name goes to the game before's page and Right from the switch to the next one's.
+Up and Down stay in the place they are in. The other rows have the switch alone, so A turns it and Left and Right change
+the page at once.
+
+The description is the Mini-Game Room's window for a book: the picture with "EASY SET", the name and the rules. It opens
+over its row, or under it where there is no room above, and goes along with Up, Down, L and R. B, or A on the name again,
+closes it, and so do a row without a description and another page. A guest's minigame has its picture once one was taken
+(`src/room_books.cpp`); until then, and in an online match, its name and rules take the whole window. The list names every
+minigame already, so one not yet open in the Mini-Game Room has its rules here too.
+
+After the names of Pedal Power, Cast Aways, Deep Sea Divers, Tug o' War and Paddle Battle is MP1's Control Stick, turning:
+they are the ones on the list that have the stick turned (Bowser's Tug o' War is Mini-Game Island's alone).
 
 - **Each choice is its own option's.** A Normal party draws from the games left on. An Easy party draws from the list,
   which starts as the easy set and can have any minigame in it. Left alone, both draw as they did without the buttons.
   With Apply to Normal Play on, a Normal party draws from what is on the list and of a game left on.
+  Where the list then leaves out a minigame of a game that is on, a small "Some Mini-Games Off" over the grey ALL star
+  says why it is grey (#603); a whole game left out shows on its own button instead.
 - **Something stays on.** The last game and the list's last minigame can't be turned off. Where a kind has none left (MP1
   has no Battle or Duel ones, or a list has none of a kind), the roulette of that kind still has to land on something, as
   MP3 has no way to go on without a minigame: it draws from all of the kind in the games the party still draws any from,
@@ -299,7 +316,12 @@ box in nine pieces cut from the caption's own picture (MP3's file 0x87) so it ca
 each step of its growing is a jump to every piece (`recomp_hud_sprite_nudge`), as the renderer's smoothing pulled them apart. ALL and EASY are 16-colour
 pictures of one palette, so ALL turns grey by the palette while its side shows. `combined_minigame_choices(choices, put)`
 is 0x8F000FD4. MP3's own minigames of each kind are listed in the patch, as its roulette's lists are in the shared board
-overlay, which isn't in memory at the setup.
+overlay, which isn't in memory at the setup. The description (`book_open`, `book_fill`) is made as the room makes it
+(`mp3-patches/minigame_room.c`): MP3's preview is decoded from its own files, by `D_800A6D44_main`'s second word, a
+guest's comes from `combined_room_picture`, and MP3's rules are its messages 0x4401 and on, whose order the room's list
+(`D_80119200_mgmode`, not in memory here either) changes in a few places (`book_rules`). MP1 has no moving picture of its
+stick, only the letter its text draws beside "Rotate" (its file 0/122, 10x12 pixels), so `toggle_stick` takes the knob
+from that letter and draws it at eight places around over the rest.
 
 At the top right, the picked board's picture has no star behind it any more (`mp3-patches/board_select.c`): it stuck out
 under the picture. The number of turns keeps its own. An MP1 board's picture is twice as wide as MP3's and reached over

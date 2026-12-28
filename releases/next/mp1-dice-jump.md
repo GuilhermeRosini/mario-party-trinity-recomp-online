@@ -1,1 +1,0 @@
-- **Waluigi and Daisy jump at the dice block properly on Mario Party 1's boards.** As the turn order is decided at the start of a party, their arms, legs and head turned the wrong way in the jump. Reported by Kevan33 ([#617](https://github.com/n64hub/mario-party-trinity-recomp/issues/617)).

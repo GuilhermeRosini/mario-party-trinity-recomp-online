@@ -1,1 +1,0 @@
-- **Music and sounds keep their normal speed while the game is fast-forwarded.** They used to speed up with it, high and shrill. A new option on the General tab, Fast-Forward Volume, turns them down meanwhile, to silent at 0%. Asked for by fizzlepicklepop ([#611](https://github.com/n64hub/mario-party-trinity-recomp/issues/611)).

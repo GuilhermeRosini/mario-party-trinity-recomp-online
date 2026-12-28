@@ -1307,7 +1307,8 @@ plays them (Sound effects, above), and Big Boo's voice is the Boo's.
   across the board on the ground to the other Mr. I's place at MP2's speed (2.5 a frame, `hl_mri_roll`), the camera
   moving on as fast to the other side and back. Every player standing on MP2's route runs ahead of him once he comes
   near, along the route to space 109 or 99. As in MP2 the camera comes closer for it (1.6) and the players' panels are
-  hidden while he rolls. A computer goes, as MP2's (`hl_mri_cpu`), when the star is on the other side (from space 1
+  hidden while he rolls; the steps left are hidden from the turn to him until he has gone, ride or not (`dk_turn_back`).
+  A computer goes, as MP2's (`hl_mri_cpu`), when the star is on the other side (from space 1
   only with 30 coins).
 - **The Mansion** (`HlMansion`): passing its door (space 14) by day, the player can pay 10 coins to light its lamp,
   which turns the board to night. A computer pays as MP2's (`hl_spend_cpu`): the more coins, the likelier, 7 times in

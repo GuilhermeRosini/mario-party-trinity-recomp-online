@@ -19,7 +19,9 @@
 //   - The hidden Item Block (10C230.c's D_80101E70, item and chance out of 100 so far): the same, the chance going to
 //     the one after it.
 //   - The shops (Chilly Waters' D_8011E0A0, two shopkeepers' five stocks, each ended by -1): the item is taken out and
-//     the rest move up.
+//     the rest move up. Each stock's menu is a message of its own with the items and prices written in it, so the
+//     item's line is taken out of it as it is shown (combined_shop_menu): the row chosen is the row bought.
+//   - The shops' Item Bag (Chilly Waters' D_8011E164, a list a shopkeeper): the same as the Item space's boxes.
 // An Item minigame's prize (MP3's own, in its overlay, or MP2's, src/combined.cpp's) is given when the board is back
 // (10C230.c's MBMain, its case 0x11: the item in the player's bonusCoin): one the board can't use is changed there.
 
@@ -47,6 +49,10 @@ extern u16 D_80101C2C_shared_board[2][8];
 extern s32 D_80101C4C_shared_board[2][8];
 extern u8 D_80101E70_shared_board[6][2];
 extern s8 D_8011E0A0_ChillyWaters[2][5][7];
+extern u8 D_8011E164_ChillyWaters[2][10];
+
+void* func_800364DC_main(void*);  // a message's text by its number, to be freed
+void func_800365E8_main(void*);
 
 static s32 masked(u32 mask, s32 item) {
     return item >= 0 && item < 32 && (mask & (1u << item)) != 0;
@@ -122,6 +128,8 @@ static void block_fix(u32 mask) {
     }
 }
 
+static u8 shop_rows_out[2][5]; // the rows (a bit for each) taken out of each stock, for its menu
+
 static void shop_fix(u32 mask) {
     s32 s;
     s32 t;
@@ -132,16 +140,95 @@ static void shop_fix(u32 mask) {
         for (t = 0; t < 5; t++) {
             s8* stock = D_8011E0A0_ChillyWaters[s][t];
 
+            shop_rows_out[s][t] = 0;
             for (i = 0, j = 0; i < 7 && stock[i] != -1; i++) {
-                if (!masked(mask, stock[i])) {
+                if (masked(mask, stock[i])) {
+                    shop_rows_out[s][t] |= 1 << i;
+                } else {
                     stock[j++] = stock[i];
                 }
             }
-            for (; j < 7 && j < i + 1; j++) {
+            for (; j < i; j++) {
                 stock[j] = -1;
             }
         }
     }
+}
+
+// The shops' Item Bag: as list_fix, for its list of bytes.
+static void bag_fix(u32 mask) {
+    s32 n = ARRAY_COUNT(D_8011E164_ChillyWaters[0]);
+    s32 s;
+    s32 i;
+    s32 k;
+
+    for (s = 0; s < 2; s++) {
+        u8* bag = D_8011E164_ChillyWaters[s];
+
+        for (i = 0; i < n; i++) {
+            if (masked(mask, bag[i])) {
+                for (k = 1; k < n && masked(mask, bag[(i + k) % n]); k++) {
+                }
+                bag[i] = k < n ? bag[(i + k) % n] : ITEM_MUSHROOM;
+            }
+        }
+    }
+}
+
+// A shop's menu without the rows shop_fix took out of its stock, for the window that shows message msg on a guest
+// board (boards.c's guest_line); msg as it is where it is no such menu or its stock is whole. The menus are the
+// messages 0x3B05 on (the Koopa's) and 0x3D05 on (Baby Bowser's), one a stock: a question, then a line a row, each
+// with a choice's mark (0x0C), the items first. The rows of items that cost more than 5 coins each start with an
+// insert, 0x11 on in their order, which the shop (MB1Ev_ShopMasu) fills with the gray of one the player can't pay for,
+// counting the stock's own such rows: a line taken out with one moves those after it one down.
+#define SHOP_MENU_KOOPA 0x3B05
+#define SHOP_MENU_BABY_BOWSER 0x3D05
+#define MENU_ROW 0x0C
+#define MENU_INSERT 0x11
+#define MENU_INSERTS 5
+static char shop_menu_text[512] __attribute__((aligned(8)));
+
+s32 combined_shop_menu(s32 msg) {
+    s32 s = msg >= SHOP_MENU_BABY_BOWSER;
+    s32 t = msg - (s ? SHOP_MENU_BABY_BOWSER : SHOP_MENU_KOOPA);
+    u32 n = 0;
+    s32 row = 0;
+    s32 inserts_out = 0;
+    u8* text;
+    u8* in;
+
+    if (t < 0 || t >= 5 || shop_rows_out[s][t] == 0) {
+        return msg;
+    }
+    text = func_800364DC_main((void*)msg);
+    if (text == NULL) {
+        return msg;
+    }
+    for (in = text; *in != 0;) {
+        u8* end = in;
+        s32 is_row = 0;
+        s32 inserts = 0;
+
+        while (*end != 0 && (end == in || end[-1] != 0x0A)) {
+            is_row |= *end == MENU_ROW;
+            inserts += *end >= MENU_INSERT && *end < MENU_INSERT + MENU_INSERTS;
+            end++;
+        }
+        if (is_row && row < 7 && (shop_rows_out[s][t] & (1 << row))) {
+            inserts_out += inserts;
+        } else {
+            for (; in < end && n < sizeof(shop_menu_text) - 1; in++) {
+                s32 insert = *in >= MENU_INSERT && *in < MENU_INSERT + MENU_INSERTS;
+
+                shop_menu_text[n++] = insert ? *in - inserts_out : *in;
+            }
+        }
+        row += is_row;
+        in = end;
+    }
+    shop_menu_text[n] = 0;
+    func_800365E8_main(text);
+    return (s32)shop_menu_text;
 }
 
 // An item the board can't use, as one it can, for a prize already won: a draw of the Item space's Toad box (as
@@ -157,6 +244,7 @@ void combined_items_setup(void) {
     s32 p = GwSystem.current_player_index;
     s16 prize;
 
+    shop_fix(mask); // with no item left out too, so the menus are whole again after a board that had some
     if (mask == 0) {
         return;
     }
@@ -165,7 +253,7 @@ void combined_items_setup(void) {
     list_fix(mask, D_80101A50_shared_board, ARRAY_COUNT(D_80101A50_shared_board));
     com_game_fix(mask);
     block_fix(mask);
-    shop_fix(mask);
+    bag_fix(mask);
 
     prize = GwPlayer[p].bonusCoin;
     if (mbGameMode == ITEM_GAME && masked(mask, prize)) {

@@ -416,8 +416,8 @@ static void text_set(s16 window, s32 message) {
 #define OFF_COLOUR 6      // yellow's place in the palette: white's is the outline's
 #define OUTLINE_COLOUR 7
 #define OFF_SOLID 0xEF7B  // (239, 239, 239)
-#define OFF_SOFT 0xA529   // (165, 165, 165)
-#define OFF_OUTLINE 0x4211 // the caption's (0x40, 0x40, 0x40)
+#define OFF_SOFT 0xCE73   // (206, 206, 206): the thin strokes stay as light as the rest
+#define OFF_OUTLINE 0x294B // (41, 41, 41), the dark of the picture's own lines
 
 static s16 button_group;
 static s16 button_anims[GAMES];
@@ -486,7 +486,7 @@ static void off_text_show(s32 shown) {
                 palette[OFF_COLOUR + 1] = OFF_SOLID;
                 palette[OFF_COLOUR + 8] = OFF_SOFT;
                 palette[OUTLINE_COLOUR + 8] = OFF_OUTLINE;
-                func_8005C060_main(off_texts[i], OUTLINE_COLOUR, 0x40, 0x40, 0x40); // takes the others along
+                func_8005C060_main(off_texts[i], OUTLINE_COLOUR, 0x29, 0x29, 0x29); // takes the others along
             }
             text_set(off_texts[i], (s32)(u32)lines[i]);
         } else {

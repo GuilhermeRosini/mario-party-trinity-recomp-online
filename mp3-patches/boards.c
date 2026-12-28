@@ -2658,10 +2658,16 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 // the shop's own space and place behind it). The standing house is half the routine's, whose full size hides the spaces
 // behind it: it gives way to that one as it grows (HuAudFXPlay, its sound), and grows back once the routine has shrunk
 // its own away.
+//
+// The keeper it makes stands at 1.2, which beside the players on an MP1 board is a third taller than Luigi (Toad), and
+// Baby Bowser as tall and twice as wide (issue 571). His row of the board models' table is at two thirds while the shop
+// plays, which makes both about Mario's height.
 #define SHOP_HOUSE_MODEL 0x30
 #define SHOP_HOUSE_SHUT 1       // the house's motions: 0 opens it, 4 shuts it
 #define SHOP_HOUSE_SIZE 0.5f
 #define SHOP_GROW_SOUND 0x114
+#define SHOP_KEEPER_SIZE (2.0f / 3.0f)
+static const u8 shop_keeper_models[2] = { 0x1B, 0x39 }; // Toad, Baby Bowser
 #define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
 static Object* shop_house[2];
 static Object* shop_house_leaving; // the one to give way at the next SHOP_GROW_SOUND
@@ -2707,11 +2713,23 @@ static void mp1_shop_play(void) {
 
 static void mp1_shop_visit(GuestBoard* g, s32 i) {
     Object* house = shop_house[i];
+    BoardModelRow made[ARRAY_COUNT(shop_keeper_models)];
     s32 step;
+    s32 k;
 
+    for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
+        BoardModelRow* row = &D_80100850_shared_board[shop_keeper_models[k]];
+
+        made[k] = *row;
+        row->scale *= SHOP_KEEPER_SIZE;
+        row->shadowScale *= SHOP_KEEPER_SIZE;
+    }
     shop_house_leaving = house;
     host_event(chilly_shops, i, g->shopMasu[i], mp1_shop_play);
     shop_house_leaving = NULL;
+    for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
+        D_80100850_shared_board[shop_keeper_models[k]] = made[k];
+    }
     if (house != NULL) {
         MBModelDispOn(house);
         for (step = 1; step <= 8; step++) {

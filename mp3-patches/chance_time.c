@@ -66,6 +66,8 @@ void wbc_bowser_back(void);
 void yti_scene_over(s32 scene, s32 played);
 void wbc_scene_over(s32 scene, s32 played);
 s32 scene_map_closed_take(void);
+s32 mp1_star_moves_on(void);
+void board_leave_closed(void);
 #define MP1_WIPE(type) (0x40000000 | (43 + (type))) // read from MP1 on any board (boards.c's MP1_WIPE_PIC)
 #define MP2_WIPE(type) (20 + (type))
 #define WIPE_FRAMES 16
@@ -90,6 +92,7 @@ void combined_board_trace(s32 what, s32 a, s32 b, s32 c);
 #define MP1_CANNON_WARIO 0x150 // Wario's Battle Canyon's first cannon firing: the player is in the barrel as it opens
 #define MP1_SWAP_WARIO 0x151 // its happening: the cannons have turned
 #define MP1_FLY_GUY_WARIO 0x152 // its Fly Guy: the player gone with him, or another brought
+#define MP1_STAR_TOAD 0x144 // Toad's Star, on the boards with a Toad
 #define MP1_CASTLE_BOWSER 0x800 // combined_mp1_scene's: either of those two left Bowser at the castle's top
 
 // The type of both games' wipes for a scene (guest_scene_play's numbers), out to it or back from it.
@@ -115,7 +118,7 @@ static s32 scene_wipe_type(s32 scene, s32 out, s32 bowser) {
         case MP1_SWAP_WARIO: // and Wario's swap (func_800587EC(0x51, 0, 4))
             return 4;
         case 0x15E: // Eternal Star's star keeper, and every other MP1 board's Toad: the star both ways
-        case 0x144:
+        case MP1_STAR_TOAD:
             return 2;
         case MP1_HAPPENING_ES:
             return 4;
@@ -156,7 +159,12 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     // played the song where it was held, then cut it off: a pop as the board opened. Stopped just before MP2 took
     // over, MP3's sound hadn't got to the stop when it was held, and the same frames played as it came back.
     s32 song = !(scene & 0x100);
+    s32 cur = GwSystem.current_player_index;
 
+    // MP1's walk stands the player still as a space's event asks for a scene, before the board closes (its 8005727C).
+    if ((scene & 0x100) && cur < 4) {
+        MBPlayerMotionSet(-1, -1, 2);
+    }
     // Asked again after its map (scene_map), the map's own wipe has closed the board for it.
     if (!scene_map_closed_take()) {
         if (song) {
@@ -186,6 +194,10 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
             MBStatusItemIconSprReinit(i);
         }
     }
+    // MP1 makes its board again after a scene, the player facing the camera (its 8004CD84), till the walk goes on.
+    if (played && (scene & 0x100) && cur < 4) {
+        HuVecCopyXYZ(&GwPlayer[cur].player_obj->rot, 0.0f, 0.0f, 1.0f);
+    }
     if (scene == MP1_HAPPENING_ES) {
         es_happening_moved();
     }
@@ -200,6 +212,13 @@ static s32 guest_scene_play(s32 scene, s32 holder, s32 bowser) {
     }
     if (played && (scene == MP1_CANNON_WARIO || scene == MP1_SWAP_WARIO || scene == MP1_FLY_GUY_WARIO)) {
         wbc_scene_over(scene & 0xFF, played);
+    }
+    // A Star given by Toad, the next one elsewhere: the board isn't opened again before it's shown where, as in MP1.
+    if (scene == MP1_STAR_TOAD && played && !(played & MP1_SCENE_MAP) && changes[4 + holder] > 0 &&
+        mp1_star_moves_on()) {
+        func_8004A950_main();
+        board_leave_closed();
+        return played;
     }
     // MP1's board starts its song over after a scene that played one of its own, as it comes back: MP3's, held where
     // it was under that song (src/combined.cpp's mp3_music), does too, rather than go on from there. So does MP2's

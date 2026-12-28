@@ -84,6 +84,7 @@
 //                           slash-separated, an entry drawn from that game's pool of the kind, or game:ID for that
 //                           minigame (3/2:0x0F/1:0x11 in a 1 vs 3 one: one of MP3's, MP2's Bowl Over and MP1's)
 //   COMBINED_ROOM_ALL       1: every guest minigame open in the Mini-Game Room, for a test
+//   COMBINED_NO_BANK_SCENE  1: a party's coins told of in the Results' window, not seen going into the coin bank
 //   COMBINED_GOTO_TRACE     1: each of MP3's overlay changes on stderr
 //
 // MP1 is in the program when COMBINED_WITH_MP1 is 1, which cmake/inject.cmake sets in both builds (Linux links
@@ -197,10 +198,12 @@ namespace {
     // MP2's own (its overlay 0x34), Bowser's or its ! space's, played the same way; and Scene one of MP1's board scenes
     // (its id the overlay: Chance Time, the Bowser space, Boo, the Event Block's Koopa and Bowser) or MP2's opening
     // (mp2::OPENING) or Last 5 Turns (mp2::LAST5); and Ending a guest
-    // board's party end, its own game's (the bonus Stars and its Superstar, combined_guest_ending).
-    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene, Ending };
+    // board's party end, its own game's (the bonus Stars and its Superstar, combined_guest_ending); and Bank the coins
+    // and Stars kept going into the coin bank, the end of either's results (combined_bank_scene).
+    enum class Kind { None, FourPlayer, OneVsThree, TwoVsTwo, Battle, Item, Duel, ChanceTime, BowserSpace, Scene, Ending,
+        Bank };
     constexpr const char* kind_names[] = { "none", "4-player", "1 vs 3", "2 vs 2", "Battle", "Item", "Duel",
-        "Chance Time", "Bowser space", "scene", "ending" };
+        "Chance Time", "Bowser space", "scene", "ending", "bank" };
     constexpr bool is_minigame(Kind kind) { return kind >= Kind::FourPlayer && kind <= Kind::Duel; }
     // One of a guest board's scenes, whose status panels are MP3's as the board's are.
     constexpr bool is_board_scene(Kind kind) {
@@ -294,6 +297,14 @@ namespace {
         // playing on as it fades to black and leaves for its results (0x51, omOvlGotoEx). gPlayers' bonus counts:
         // coins_total (the Mini-Game Star's), coins_max (the Coin Star's) and happening_spaces_landed_on.
         constexpr int32_t ENDING = 0x52, ENDING_STAT = 0x192, RESULTS = 0x51;
+        // Its results, which the program plays from the coin bank on (mp2-patches/bank.c): the bank's coins, which the
+        // scene counts up as it takes the players' in, the players from first to fourth, each one's bonus Stars (added
+        // to their Stars at its start), and the word that ends it.
+        constexpr int32_t RESULTS_STAT = 0x82;           // as the party's end goes there
+        constexpr gpr BANK = addr(0x800F8CD0);           // s32
+        constexpr gpr RANKING = addr(0x800F8CE4);        // s16[4]
+        constexpr gpr BONUS_STARS = addr(0x800F8CF8);    // s16[4]
+        constexpr gpr RESULTS_OVER = addr(0x801011FC);   // u16
         constexpr int FLAG_BONUS = 0x4E;
         constexpr int COINS_TOTAL = 0x28, COINS_MAX = 0x2A, HAPPENINGS = 0x2C; // s16, s16, u8
         constexpr gpr TOTAL_TURNS = addr(0x800F93AE);    // s16, GwSystem's total_turns
@@ -598,6 +609,14 @@ namespace {
         // and cheers. BONUS and NO_STARS fill it (func_800F7C18, func_800F7DE0); the board's start clears it.
         constexpr gpr RANKING = addr(0x800ED154);
         constexpr int COINS_TOTAL = 0x24, COINS_MAX = 0x26, HAPPENINGS = 0x28; // s16, s16, u8
+        // Its results, played from the coin bank on (mp1-patches/bank.c), as MP2's (mp2::BANK): the bank's coins, the
+        // byte that has them seen for the first time, each one's bonus Stars, and the word that ends it.
+        constexpr int32_t RESULTS = 0x64;
+        constexpr uint16_t RESULTS_STAT = 0x1094;        // as the Superstar goes there
+        constexpr gpr BANK = addr(0x800ED140);           // s32
+        constexpr gpr BANK_FIRST = addr(0x800ED147);     // u8
+        constexpr gpr BONUS_STARS = addr(0x800ED168);    // s16[4]
+        constexpr gpr RESULTS_OVER = addr(0x800F5144);   // u16
         // s16, the music's level times 256 (func_8000C4A0 reads it, func_8000C390 sets it): what the Boo's and Koopa's
         // scenes lower while they talk (func_800500A4, a fifteenth of it a frame) and bring back up after
         // (func_80050160, over 75 frames).
@@ -7859,6 +7878,9 @@ namespace {
         bool appearing_act = false; // Bowser space: Bowser walks at the turn's end
         bool skip_rules = false; // its explanation skipped (MP3's Hide Mini-Game Explanations, its room's Skip Rules)
         bool bonus_stars = true; // Ending: the party's Bonus, the bonus Stars given
+        int bank = 0;      // Bank: the coins in it before the party's
+        int guest_bank = 0; // and the guest's own bank's, put back after it
+        int ranking[4] = { 0, 1, 2, 3 }; // Bank: the players from first to fourth
     };
     Minigame minigame;
     PartyEnd party_end() {
@@ -9311,6 +9333,15 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 minigame.outcome, minigame.players[0].stars_after, minigame.players[1].stars_after,
                 minigame.players[2].stars_after, minigame.players[3].stars_after);
         }
+        if (minigame.kind == Kind::Bank) {
+            // MP3 keeps the players' coins and Stars, and the bank's: the guest's own is as it was.
+            fprintf(stderr, "[combined] %.3f s: MP2's bank counted up to %d\n", seconds(), (int32_t)MEM_W(0, mp2::BANK));
+            MEM_W(0, mp2::BANK) = minigame.guest_bank;
+            for (Player& p : minigame.players) {
+                p.coins_after = p.coins;
+                p.stars_after = p.stars;
+            }
+        }
         if (minigame.kind == Kind::Duel) {
             const int winner = (int32_t)MEM_W(0, mp2::DUEL_WINNER);
             minigame.winner = winner == minigame.player || winner == minigame.opponent ? winner : -1;
@@ -9359,6 +9390,9 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     else if (minigame.kind == Kind::Ending) {
         mp2_playing = mp2::ENDING;
     }
+    else if (minigame.kind == Kind::Bank) {
+        mp2_playing = mp2::RESULTS;
+    }
     else if (minigame.id < 1 || minigame.id > 0x48 || mp2::kind(MEM_B(4, row)) != minigame.kind) {
         fprintf(stderr, "[combined] MP2's minigame 0x%02X is not a %s one: mp3-patches/roulette.c's pools are wrong\n",
             minigame.id, kind_names[(int)minigame.kind]);
@@ -9384,7 +9418,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp2::CPU_DIFFICULTY, player) = p.difficulty;
         MEM_B(mp2::PORT, player) = p.port;
         MEM_B(mp2::CHARACTER, player) = character;
-        MEM_H(mp2::FLAGS, player) = (MEM_H(mp2::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
+        // The bank takes in the players' coins alone, not the computers'; the program's has always taken all four's.
+        MEM_H(mp2::FLAGS, player) = (MEM_H(mp2::FLAGS, player) & ~1) | (p.computer && minigame.kind != Kind::Bank ? 1 : 0);
         MEM_H(mp2::COINS, player) = (int16_t)p.coins;
         MEM_H(mp2::STARS, player) = (int16_t)p.stars;
         MEM_H(mp2::COINS_MG, player) = 0;
@@ -9485,11 +9520,28 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         *overlay = mp2::ENDING;
         *stat = mp2::ENDING_STAT;
         break;
+    case Kind::Bank:
+        // Its results, from the coin bank on (mp2-patches/bank.c): its board, for the picture behind them, the order the
+        // players came in, no bonus Stars, as MP3 has added them, and the bank as it was before this party's.
+        MEM_H(0, mp2::CURRENT_BOARD) = (int16_t)minigame.pot;
+        MEM_H(0, mp2::TOTAL_TURNS) = (int16_t)(minigame.stake & 0xFF);
+        MEM_H(0, mp2::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
+        MEM_H(0, mp2::CURRENT_PLAYER) = 0;
+        for (int i = 0; i < 4; i++) {
+            MEM_H(i * 2, mp2::RANKING) = (int16_t)minigame.ranking[i];
+            MEM_H(i * 2, mp2::BONUS_STARS) = 0;
+        }
+        minigame.guest_bank = (int32_t)MEM_W(0, mp2::BANK);
+        MEM_W(0, mp2::BANK) = minigame.bank;
+        MEM_H(0, mp2::RESULTS_OVER) = 0;
+        *overlay = mp2::RESULTS;
+        *stat = mp2::RESULTS_STAT;
+        break;
     default:
         break;
     }
     if (minigame.kind != Kind::Duel && minigame.kind != Kind::ChanceTime && minigame.kind != Kind::BowserSpace &&
-        minigame.kind != Kind::Scene && minigame.kind != Kind::Ending) {
+        minigame.kind != Kind::Scene && minigame.kind != Kind::Ending && minigame.kind != Kind::Bank) {
         *overlay = mp2::explanation(minigame.id);
         *stat = mp2::EXPLANATION_STAT;
     }
@@ -9541,6 +9593,22 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         mp1_names::undress(rdram);
         mp1_voices::undress(rdram);
         records::take_out(rdram, 1);
+    }
+    else if (mp1_state == Guest::Playing && minigame.kind == Kind::Bank) {
+        // The coins and Stars in the bank, and the screen black. MP3 keeps the players' and the bank's: the guest's own
+        // is as it was.
+        fprintf(stderr, "[combined] %.3f s: MP1's bank over after %.1f s (0x%02X on to 0x%02X), counted up to %d\n",
+            seconds(), ms_since(mark) / 1000, from, to, (int32_t)MEM_W(0, mp1::BANK));
+        MEM_W(0, mp1::BANK) = minigame.guest_bank;
+        for (Player& p : minigame.players) {
+            p.coins_after = p.coins;
+            p.stars_after = p.stars;
+        }
+        mp1_guest_dirs::undress(rdram);
+        mp1_names::undress(rdram);
+        mp1_voices::undress(rdram);
+        records::take_out(rdram, 1);
+        mp3_music::stop();
     }
     else if (mp1_state == Guest::Playing && minigame.kind == Kind::Scene) {
         // One of its board scenes: on through what it goes to itself, the Bowser space's Chance Time and minigame (its
@@ -9699,7 +9767,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         MEM_B(mp1::PORT, player) = p.port;
         if (characters[i] != p.character && characters[i] < mp1::CHARACTERS) {
             mp1_guest_dirs::dress(rdram, characters[i], p.character,
-                minigame.kind == Kind::Scene || minigame.kind == Kind::Ending);
+                minigame.kind == Kind::Scene || minigame.kind == Kind::Ending || minigame.kind == Kind::Bank);
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOBSLED) {
                 mp1_guest_dirs::dress_bobsled(rdram, characters[i], p.character);
             }
@@ -9729,7 +9797,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         }
         mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, minigame.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];
-        MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer ? 1 : 0);
+        // All four's coins go into the bank, as MP2's (mp2_goto_hook).
+        MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer && minigame.kind != Kind::Bank ? 1 : 0);
         MEM_H(mp1::COINS, player) = (int16_t)p.coins;
         MEM_H(mp1::COINS_MG, player) = 0;
         // Its scenes' status panels in the colour MP3's are in on the board (mp1-patches/panels.c).
@@ -9793,6 +9862,44 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
         fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its party end (0x%02X), board %d,"
             " turn %d of %d, bonus %d\n", seconds(), resumed_ms, first, minigame.pot, minigame.stake >> 8,
             minigame.stake & 0xFF, minigame.bonus_stars);
+        return;
+    }
+    if (minigame.kind == Kind::Bank) {
+        // Its results, from the coin bank on (mp1-patches/bank.c), as MP2's (mp2_goto_hook), with MP3's Results' song
+        // playing on under it: MP1's own results play the one the Superstar's scene started, and start none.
+        for (int i = 0; i < 4; i++) {
+            MEM_H(mp1::STARS, mp1::PLAYERS + i * mp1::PLAYER_SIZE) = (int16_t)minigame.players[i].stars;
+            MEM_H(i * 2, mp1::RANKING) = (int16_t)minigame.ranking[i];
+            MEM_H(i * 2, mp1::BONUS_STARS) = 0;
+        }
+        MEM_H(0, mp1::CURRENT_PLAYER) = 0;
+        MEM_H(0, mp1::PARTY_MODE) = mp1::PARTY_MODE_PARTY;
+        MEM_H(0, mp1::BOARD) = (int16_t)minigame.pot;
+        MEM_H(0, mp1::MAX_TURNS) = (int16_t)(minigame.stake & 0xFF);
+        MEM_H(0, mp1::CURRENT_TURN) = (int16_t)(minigame.stake >> 8);
+        MEM_B(0, mp1::SKIP_EXPLANATION) = 0;
+        MEM_H(0, mp1::OMOVLHISIDX) = 1;
+        MEM_W(0, mp1::OMOVLHIS) = mp1::BOARD_FIRST + minigame.pot;
+        MEM_H(4, mp1::OMOVLHIS) = 0;
+        MEM_H(6, mp1::OMOVLHIS) = mp1::SCENE_STAT;
+        MEM_W(mp1::OMOVLHIS_SIZE, mp1::OMOVLHIS) = mp1::RESULTS;
+        MEM_H(mp1::OMOVLHIS_SIZE + 4, mp1::OMOVLHIS) = 0;
+        MEM_H(mp1::OMOVLHIS_SIZE + 6, mp1::OMOVLHIS) = mp1::RESULTS_STAT;
+        minigame.guest_bank = (int32_t)MEM_W(0, mp1::BANK);
+        MEM_W(0, mp1::BANK) = minigame.bank;
+        MEM_B(0, mp1::BANK_FIRST) = 0;
+        MEM_H(0, mp1::RESULTS_OVER) = 0;
+        mp1_boot_sound_set = false; // the title's set, as the boot left it
+        if ((int16_t)MEM_H(0, mp1::SONG) >= 0) {
+            guest_sound(rdram, mp1_func_80060198); // else it would hold MP3's (below)
+        }
+        MEM_H(0, mp1::MUSIC_LEVEL) = 0x7FFF;
+        mp3_music::start();
+        *overlay = mp1::RESULTS;
+        *event = 0;
+        *stat = mp1::RESULTS_STAT;
+        fprintf(stderr, "[combined] %.3f s: MP1 resumed %.1f ms after MP3 asked, for its bank, board %d, %d coins in it\n",
+            seconds(), resumed_ms, minigame.pot, minigame.bank);
         return;
     }
     if (minigame.kind == Kind::Scene) {
@@ -10629,7 +10736,9 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 
     mark = std::chrono::steady_clock::now();
 #if COMBINED_WITH_MP1
-    mp3_music::wanted = mp1 && scene.kind == Kind::Scene && scene.id != mp1::BOARD_INTRO;
+    // Its board's song plays on under one of MP1's scenes, and MP3's Results' under its bank's.
+    mp3_music::wanted = mp1 && (scene.kind == Kind::Bank ||
+        (scene.kind == Kind::Scene && scene.id != mp1::BOARD_INTRO));
 #endif
     if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
@@ -10777,10 +10886,12 @@ extern "C" void combined_battle_space(uint8_t* rdram, recomp_context* ctx) {
     const int n = (int32_t)ctx->r4;
     ctx->r2 = (gpr)(int32_t)(n >= 0 && n < 4 ? scene_battles[n] : -1);
 }
+#endif
 
 // The picture behind the Event Block's scenes on MP2's and MP3's boards, where MP1 has none (combined_mp1_scene): one of
 // the board's own game's, 320x240 RGBA5551, which mp1-patches/backdrop.c puts in place of MP1's, tile by tile. MP1's have
-// one camera, and these are drawn from as good as the same one: 20 degrees across, 6 down. Empty for MP1's own.
+// one camera, and these are drawn from as good as the same one: 20 degrees across, 6 down. And behind MP2's coin bank
+// after a party on MP3's boards (combined_bank_scene, mp2-patches/backdrop.c). Empty for the guest's own.
 constexpr int BACKDROP_W = 320, BACKDROP_H = 240;
 static std::vector<uint16_t> scene_backdrop;
 std::vector<uint16_t> combined_background_picture(combined_roms::Game game, uint32_t index); // src/logos.cpp's
@@ -10802,12 +10913,12 @@ static void load_scene_backdrop(uint8_t* rdram) {
     if (picture >= 0) {
         scene_backdrop = combined_background_picture(mp2_board >= 0 ? combined_roms::MP2 : combined_roms::MP3, picture);
     }
-    fprintf(stderr, "[combined] %.3f s: the scene's picture: %s\n", seconds(), scene_backdrop.empty() ? "MP1's own" :
+    fprintf(stderr, "[combined] %.3f s: the scene's picture: %s\n", seconds(), scene_backdrop.empty() ? "the guest's own" :
         ((mp2_board >= 0 ? "MP2's " : "MP3's ") + std::to_string(picture)).c_str());
 }
 
-// combined_backdrop_tile(tile, out): the pixels of that tile of it at out, MP1's 64x48 ones from 1, in rows from the
-// bottom up; 0, and nothing there, if the scene's picture is MP1's own.
+// combined_backdrop_tile(tile, out): the pixels of that tile of it at out, the guests' 64x48 ones from 1, in rows from
+// the bottom up; 0, and nothing there, if the scene's picture is the guest's own.
 extern "C" void combined_backdrop_tile(uint8_t* rdram, recomp_context* ctx) {
     constexpr int W = 64, H = 48, COLUMNS = BACKDROP_W / W, ROWS = BACKDROP_H / H;
     const int tile = (int)(int32_t)ctx->r4 - 1;
@@ -10825,6 +10936,7 @@ extern "C" void combined_backdrop_tile(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 1;
 }
 
+#if COMBINED_WITH_MP1
 // combined_item_used(character, item): MP1's scene used that player's item; the ones after it move up. MP3's player loses
 // it as the scene ends (play_guest_scene).
 extern "C" void combined_item_used(uint8_t* rdram, recomp_context* ctx) {
@@ -10982,6 +11094,52 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
         fprintf(stderr, "[combined] %.3f s: the party's end's bonus Stars %+d %+d %+d %+d\n", seconds(), stars[0],
             stars[1], stars[2], stars[3]);
     }
+}
+
+// mp3-patches/results.c's native: the coins and Stars the party kept going into the coin bank, the end of a guest's
+// results (mp2::RESULTS, mp1::RESULTS), after MP3's own, with its screen black. combined_bank_scene(banked, changes,
+// order): MP1's on MP1's boards and MP2's on the others, before MP3's own picture of the board on MP3's, which has no
+// such scene; the bank counts up from what it held before the banked coins to what it holds now. changes is
+// play_guest_scene's, all 0; order the players from first to fourth. 1, or 2 where the scene has a song of its own
+// (MP2's) and MP3's is to stop; 0 if it can't be played. banked 0 only asks.
+extern "C" void combined_bank_scene(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = 0;
+    const int32_t banked = (int32_t)ctx->r4;
+    const gpr changes = (gpr)(int32_t)ctx->r5, order = (gpr)(int32_t)ctx->r6;
+    int board = combined_boards_mp2_board(rdram);
+    int game = 2;
+    bool mp3_board = false;
+    if (board < 0) {
+        board = combined_boards_mp1_board(rdram);
+        game = 1;
+    }
+    if (board < 0) {
+        board = 0;
+        game = 2;
+        mp3_board = true;
+    }
+    if ((game == 1 ? mp1_state : mp2_state) != Guest::Parked || env_or("COMBINED_NO_BANK_SCENE", 0) != 0) {
+        fprintf(stderr, "[combined] %.3f s: the coin bank's scene can't be played\n", seconds());
+        return;
+    }
+    if (banked > 0) {
+        Minigame scene{ .kind = Kind::Bank, .game = game, .id = game == 1 ? mp1::RESULTS : mp2::RESULTS, .pot = board,
+            .player = 0, .stake = 0x0101, .bank = combined_bank::before(banked) };
+        for (int i = 0; i < 4; i++) {
+            scene.ranking[i] = std::clamp<int>((int16_t)MEM_H(i * 2, order), 0, 3);
+        }
+        if (mp3_board) {
+            load_scene_backdrop(rdram);
+        }
+        fprintf(stderr, "[combined] %.3f s: the coin bank: %d coins into MP%d's, which held %d\n", seconds(), banked, game,
+            scene.bank);
+        const bool played = play_guest_scene(rdram, scene, changes, "the coin bank");
+        scene_backdrop.clear();
+        if (!played) {
+            return;
+        }
+    }
+    ctx->r2 = game == 2 ? 2 : 1;
 }
 
 // What rewind puts back with the games (rewind_keep.h in MP3's engine): which game plays what for whom, what of a guest

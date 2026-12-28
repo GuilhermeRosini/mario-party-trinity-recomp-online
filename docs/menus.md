@@ -93,14 +93,15 @@ has come up in a party.
 - **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", then "stars 12", each at most 99999) beside
   `played_minigames.txt`, for every save file. A party puts in its four players' coins and 50 for each of their Stars as
   boardresult closes it (`party_over`, `mp3-patches/boards.c`: MP3's boards and the guests', not Story Mode or a duel),
-  through `combined_bank_deposit(coins, stars)` (0x8F000FCC). Once the Results' ranking is in, a window over it tells the
-  party's sum and the bank's until a player's A (`mp3-patches/results.c`). In the room a grey book for sale has the minigame's
+  through `combined_bank_deposit(coins, stars)` (0x8F000FCC). As the Results are left, MP2's or MP1's own scene
+  shows them going in (`docs/boards.md`, The coin bank's scene); only where neither can play it, a window over the
+  ranking tells the party's sum and the bank's until a player's A (`mp3-patches/results.c`). In the room a grey book for sale has the minigame's
   name, the price (`BOOK_PRICE`, 100) and what the bank holds (`combined_bank_coins()`, 0x8F000FC8), and A asks before it
   buys (`combined_bank_buy(game, id, price)`, 0x8F000FD0), which puts it in `played_minigames.txt` as one that came up.
   MP3's list has 0xFF for a locked book, not which minigame it is, so `mp3_index_make` walks MP3's table in the order its
   builder does; where its count or an open book doesn't match, none of MP3's is sold. The special shelf's three open by
   what was done in the game and are not for sale. In an online match the natives answer -1 and 0: nothing is sold, and
-  the Results leave out what the bank holds, which differs per PC where the game's memory must not. Rewind and Load State
+  the scene counts from 0 and the window leaves out what the bank holds, which differs per PC where the game's memory must not. Rewind and Load State
   put the bank and `played_minigames.txt` back together (`KeptRecords`, `src/rewind_state.h`): a party taken back pays in
   once, and a book bought is grey again as its coins return. The Stars are only a count of all that came in
   (`combined_bank_stars()`, 0x8F000FD8): each has already paid its 50 coins, and buying takes none.

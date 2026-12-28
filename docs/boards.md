@@ -423,7 +423,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop of its own, the
   Skeleton Key where it has no gate a key opens, and the Lamps where its Star doesn't move. At each setup the board
   overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the computer's skipped Item minigame,
-  the hidden Item Block and the shops; an item left out takes the place of the next one the board can use. MP2's Item minigames' prize sets are changed the same way before one plays
+  the hidden Item Block and the shops' Item Bag; an item left out has its place taken by the next one the board can use.
+  A shop's stock loses the item, and its menu, one of MP3's messages with the items and prices written in it, loses
+  that line as it is shown (`combined_shop_menu`), so the row chosen is the row bought (#571). MP2's Item minigames' prize sets are changed the same way before one plays
   (`src/combined.cpp`'s `item_sets`, from `combined_boards_item_mask`), and a prize the board can't use, should one
   come, is a Mushroom. MP3's own boards hand out all of MP3's items; none of MP3's tables has the Bomb, on any board.
 - **Hidden blocks** are the board's own game's (`guest_blocks_set`). An MP2 board has MP3's coin and Star blocks, which

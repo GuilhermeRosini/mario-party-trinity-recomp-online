@@ -22,6 +22,7 @@
 // picture and the patch MP2 draws over its logo (mp2_title_patch.tga), to check them by.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1180,7 +1181,7 @@ extern "C" void combined_logo_tab(uint8_t* rdram, recomp_context* ctx) {
 // Party setup's choice of minigames (mp3-patches/minigame_toggles.c): the games' buttons, the list's own, its ON and OFF
 // and its box, which is Tumble's caption box made any size.
 namespace {
-    enum { TOGGLE_BUTTON = 4, TOGGLE_PILL = 5, TOGGLE_ARROW = 6, TOGGLE_BOX = 10, TOGGLE_PLAIN = 20 };
+    enum { TOGGLE_BUTTON = 4, TOGGLE_PILL = 5, TOGGLE_ARROW = 6, TOGGLE_STICK = 7, TOGGLE_BOX = 10, TOGGLE_PLAIN = 20 };
 
     Image toggle_button(int game, bool on, int detail) {
         static const uint8_t lit[4] = { 255, 250, 232, 255 }, yellow[4] = { 255, 206, 40, 255 };
@@ -1232,6 +1233,65 @@ namespace {
         return image;
     }
 
+    // MP1's Control Stick, at one of STICK_TURN steps of a turn, `detail` times as fine and as smooth as MP1's text. MP1
+    // has one picture of a stick, its text's own letter for it (its file 0/122: 256 colours, then 10x12 letters from the
+    // space, a byte a pixel), which its rules draw beside "Rotate". So its knob, the letter's first five rows, goes
+    // around over the rest of it, seen from in front as the letter is, and the shaft reaches up under the knob.
+    Image toggle_stick(int step, int detail) {
+        constexpr int STICK_TURN = 8, W = 10, H = 12, LETTER = '(' - ' ', KNOB = 5, SHAFT = 3, EDGE = 2;
+        constexpr float WIDE = 1.7f, HIGH = 1.0f; // the knob's way around, in the letter's pixels
+        const std::vector<uint8_t> font = mainfs::file(guest_rom(combined_roms::MP1), MP1_FS, 0, 122);
+        const size_t palette = mainfs::be32(font, 0), pixels = (size_t)mainfs::be32(font, 4) + LETTER * W * H;
+        if (font.empty() || pixels + W * H > font.size() || palette + 2 > font.size()) {
+            return {};
+        }
+        // A letter's pixel, its colour by its cover; the rows of the knob or the others'.
+        const auto pixel = [&](int x, int y, bool knob) {
+            std::array<float, 4> c{};
+            if (!knob && y >= SHAFT && y < KNOB) {
+                y = KNOB;
+            }
+            if (x < 0 || x >= W || y < 0 || y >= H || (y < KNOB) != knob) {
+                return c;
+            }
+            const size_t at = palette + 2 * (size_t)font[pixels + y * W + x];
+            const int v = at + 2 > font.size() ? 0 : font[at] << 8 | font[at + 1];
+            if (v & 1) {
+                c = { (v >> 11 & 31) / 31.0f, (v >> 6 & 31) / 31.0f, (v >> 1 & 31) / 31.0f, 1 };
+            }
+            return c;
+        };
+        const auto smooth = [&](float x, float y, bool knob) {
+            const float left = std::floor(x), top = std::floor(y), fx = x - left, fy = y - top;
+            std::array<float, 4> sum{};
+            for (int i = 0; i < 4; i++) {
+                const std::array<float, 4> c = pixel((int)left + (i & 1), (int)top + (i >> 1), knob);
+                const float part = (i & 1 ? fx : 1 - fx) * (i >> 1 ? fy : 1 - fy);
+                for (int j = 0; j < 4; j++) {
+                    sum[j] += c[j] * part;
+                }
+            }
+            return sum;
+        };
+        const float turn = step * 2 * 3.14159265f / STICK_TURN;
+        const float dx = WIDE * std::cos(turn), dy = HIGH * std::sin(turn);
+        const int w = (W + 2 * EDGE) * detail, h = (H + 2 * EDGE) * detail;
+        Image image{ w, h, std::vector<uint8_t>((size_t)w * h * 4) };
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                const float fx = (x + 0.5f) / detail - 0.5f - EDGE, fy = (y + 0.5f) / detail - 0.5f - EDGE;
+                const std::array<float, 4> base = smooth(fx, fy, false), knob = smooth(fx - dx, fy - dy, true);
+                uint8_t* p = &image.rgba[((size_t)y * w + x) * 4];
+                const float cover = knob[3] + base[3] * (1 - knob[3]);
+                for (int i = 0; i < 3 && cover > 0; i++) {
+                    p[i] = (uint8_t)std::lround(255 * std::min(1.0f, (knob[i] + base[i] * (1 - knob[3])) / cover));
+                }
+                p[3] = (uint8_t)std::lround(255 * std::min(1.0f, cover));
+            }
+        }
+        return image;
+    }
+
     // One of the nine pieces the box is laid out from, 0 to 8 by rows: corners of 16x16, the sides' 4 pixels of their
     // length and 4x4 of its middle, from the caption's own picture (MP3's file 0x87: one image, 8 bits a pixel, its body
     // 1 to 214 across and 1 to 45 down with the tail at its right, so the right side is the left mirrored).
@@ -1266,7 +1326,7 @@ namespace {
 // combined_minigames_picture(kind, dst, look, detail), a native at 0x8F000FDC (mp3-patches/minigame_toggles.c declares
 // it): one of its pictures as an MP3 sprite file, as combined_logo_tab's. kind 1 to 3 a game's button (look 1 on, 0
 // off), 4 the list's, 5 a minigame's ON or OFF (look's bit 0 on, bit 1 the row chosen), 6 the list's arrows (look 0 left, 1
-// right), 10 to 18 the box's pieces (look the caption's file, read), 20 one plain colour (look, as RGBA). Its size in
+// right), 7 MP1's Control Stick turning (look the step, of 8), 10 to 18 the box's pieces (look the caption's file, read), 20 one plain colour (look, as RGBA). Its size in
 // bytes, 0 if it can't be made; dst 0: the size alone.
 extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) {
     const int kind = (int32_t)ctx->r4;
@@ -1280,6 +1340,8 @@ extern "C" void combined_minigames_picture(uint8_t* rdram, recomp_context* ctx) 
         image = toggle_pill(look & 1, look & 2, detail);
     } else if (kind == TOGGLE_ARROW) {
         image = toggle_arrow(look & 1, detail);
+    } else if (kind == TOGGLE_STICK) {
+        image = toggle_stick(look & 7, detail);
     } else if (kind >= TOGGLE_BOX && kind < TOGGLE_BOX + 9) {
         image = toggle_box(rdram, ctx->r6, kind - TOGGLE_BOX);
     } else if (kind == TOGGLE_PLAIN) {

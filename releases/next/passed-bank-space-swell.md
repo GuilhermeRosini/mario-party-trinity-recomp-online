@@ -1,0 +1,1 @@
+- **The space you pass is the one that swells.** Walking past a bank or an item shop on Mario Party 2's boards, another space swelled instead of the one under you. Reported by EmotionalDaisy ([#620](https://github.com/n64hub/mario-party-trinity-recomp/issues/620)).

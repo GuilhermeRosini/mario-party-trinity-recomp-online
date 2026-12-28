@@ -308,7 +308,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
   party's first Star and after each purchase, is MP2's (its boards' `func_80102FFC`, the same on all six), by the
   board's own MP2 guide in MP3's guide corner and camera (issue 186): Toad in the board's dress, or Baby Bowser on
   Bowser Land, MP2's model for the board (MP2's `MBGuideCreate`, 0x80050304, and its table at 0x800CC0E0) at MP2's
-  1.43, turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and Horror Land) with his head turned back by it, so
+  1.43, upright (only MP3's `MBGuideCreate`, 0x800E5DD4, leans its guide, 15 degrees to the camera; with that lean he
+  was tilted to his side on the two boards that turn him), turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and Horror Land) with his head turned back by it, so
   that he looks at the player (`mp2_guide_head`: MP2's 0x8005B338, which turns off the head's own turns in his motion
   and sets the part `c100_1-atama` to -30; issue 573), with his motion (0x800CC6A8's) from his hop in on (MP2's
   `func_80102F4C` ends by starting it; MP3's hop, `func_80106544`, starts none, so the show does) and again at each

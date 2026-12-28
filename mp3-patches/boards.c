@@ -16458,9 +16458,9 @@ static void mp2_guide_face(Object* o, u32 file, s32 first) {
     }
 }
 
-// The guest's model o in the guide Toad's place, in his camera (MBGuideCreate's: camera 1), leaning `tilt` degrees to
-// it, at its game's size and turned to its angle.
-static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 tilt, f32 size, f32 angle) {
+// The guest's model o in the guide Toad's place, in his camera (MBGuideCreate's: camera 1), at its game's size
+// and turned to its angle. He stands upright, as MP1 and MP2 have him: only MP3 leans its guide 15 degrees to the camera.
+static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 size, f32 angle) {
     f32* mtx;
     s16 model;
     s32 i;
@@ -16472,11 +16472,8 @@ static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 tilt, f32 size
     func_8001C8A8_main(model, 2);
     mtx = HmfModelData[model].mtx;
     for (i = 0; i < 16; i++) {
-        mtx[i] = (i == 0 || i == 15) ? 1.0f : 0.0f;
+        mtx[i] = (i % 5 == 0) ? 1.0f : 0.0f;
     }
-    sincosdf(tilt, &mtx[6], &mtx[5]);
-    mtx[9] = -mtx[6];
-    mtx[10] = mtx[5];
     HuVecCopyXYZ(&o->scale, size, size, size);
     guest_face(o, angle);
 }
@@ -16501,12 +16498,12 @@ static void mp2_guide_head(UnkMBGuideData* guide, const Mp2Guide* m) {
     }
 }
 
-// An MP2 board's guide, leaning 15 degrees to the camera as MP2's MBGuideCreate leans him, with his first face.
+// An MP2 board's guide, with his first face.
 static void mp2_guide_make(UnkMBGuideData* guide, const Mp2Guide* m) {
     Object* o = MBModelFileCreate(GUEST_DATA | m->data, -1, 1.0f, 0.0f, NULL);
 
     if (o != NULL) {
-        guest_guide_put(guide, o, 15.0f, MP2_GUIDE_SIZE, m->angle);
+        guest_guide_put(guide, o, MP2_GUIDE_SIZE, m->angle);
         mp2_guide_head(guide, m);
         mp2_guide_face(o, m->face[0], 1);
     }
@@ -16634,7 +16631,7 @@ static s32 mp1_guide_make(UnkMBGuideData* guide) {
     if (o == NULL) {
         return 0;
     }
-    guest_guide_put(guide, o, 0.0f, MP1_GUIDE_SIZE, 0.0f);
+    guest_guide_put(guide, o, MP1_GUIDE_SIZE, 0.0f);
     return 1;
 }
 

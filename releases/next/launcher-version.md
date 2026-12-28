@@ -1,0 +1,1 @@
+- **The launcher shows its version where you see it.** It was a small "v0.2.12" in the corner, easily missed over the picture. It is now larger, in words, on a dark plate in the bottom left corner. Asked for by EmotionalDaisy ([#587](https://github.com/n64hub/mario-party-trinity-recomp/issues/587)).

@@ -1,0 +1,1 @@
+- **On Mario Party 1's boards, a player who meets Boo, Koopa, Toad or Bowser stops and turns to them,** as in the original. They walked on the spot while the scene opened. And after Toad gives you a Star, the game goes straight to where the next one is, without showing the board in between. Thanks to elcanadiano for the report.

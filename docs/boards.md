@@ -779,7 +779,7 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   | Chance Time | 5 | 5 (3 with Bowser hosting) |
   | Bowser's: his space, the Event Block's, his visits | 3, his face | 3, his face |
   | Koopa, Boo, Magma Mountain's roulettes | 1, a circle | |
-  | Eternal Star's star keeper | 2, a star | |
+  | Toad's Star, Eternal Star's star keeper | 2, a star | |
   | Eternal Star's happening | 4, a question mark | |
   | The planting and the robbing on Peach's Birthday Cake | 4 out, 1 back | |
   | To the map from the planting or the star keeper, and from it again | 6, 8 frames | |
@@ -787,6 +787,16 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP3's map view ends with its own blinds and opens on the board; MP1 goes from its map to the scene in one wipe. So
   while the map is up for a scene (`scene_map`), `WipeCreateOut` draws MP1's there, the opening after it is left out,
   and the scene plays from the closed screen (`scene_map_closed_take`).
+- **The player meeting one of MP1's figures** (#581) stops walking and turns to them as the board closes, and faces the
+  camera as it opens again, till the walk goes on. MP1's walk (`func_8005727C`) sets the standing motion once a space's
+  event has asked for a scene, whichever it is, so `guest_scene_play` does for all of MP1's; its boards turn the player
+  to the figure's space over 8 frames (`func_8004D2A4`) at Boo, Koopa, Toad and Bowser's visits, which `mp1_face` does
+  (MP3's `func_800ED20C_shared_board`), and MP1 makes its board anew after a scene, the players facing the camera
+  (`func_8004CD84`). The Boo Bell and the Event Block turn nobody.
+- **From Toad's Star to the next one's show** (#581) MP1 never shows the board. Where a Star was bought that moves,
+  `guest_scene_play` leaves the board closed and its song stopped, and the board's exit to the show, which has a wipe
+  out of its own, does without it (`board_leave_closed`, taken by `WipeCreateOut`): a shape wipe starts from the open
+  board. With no Star bought, or one that stays (`mp1_star_stays`), the board opens as after any scene.
 - **MP1's own scenes.** An MP1 board's ! and Bowser spaces are ? spaces of its own (above), so MP3 sets no scene going
   there: their happening plays MP1's (`guest_mp1_space`), and its Boo places and the Event Block play theirs the same
   way. `combined_mp1_play(overlay, player)` (`mp3-patches/chance_time.c`) closes the board (the wipes, above), and the native

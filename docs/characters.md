@@ -336,6 +336,36 @@ MP1's and MP2's boards: their events play a player's voice from MP2's or MP1's s
 `guest_voice` and `mp1_cry`), which MP3 doesn't ask about, so an extra character has MP3's line there, as Waluigi and
 Daisy do.
 
+In MP2's and MP1's minigames and scenes they look like themselves too (#634); on guest boards MP3 draws them as on its
+own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the ROMs load, in about 0.2 s a game:
+
+- A body: MP3's own model of theirs, its head's and body's meshes and its face's texture renamed to what MP2 or MP1
+  looks a part up by, and its textures' names marked with the look, as a game keeps one texture of each name and Baby
+  Bowser's three colours share theirs. Toad's two looks share a body, as Baby Bowser's three do: `BODIES`.
+  A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Game Guy's has none in MP3,
+  so his is Mario's, made over.
+- Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
+  (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's.
+- A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.
+  Where MP1 gives a movement a length by the slot (above all Chance Time, below), theirs is retimed to it first.
+- The pictures: heads, status boxes, Chance Time's icons and the signs with a player's face are MP3's of them, in each game's sizes
+  and colours. Names are TOAD, BABY B and GAMEGUY where a game has room for so many letters, drawn or written.
+
+An extra that plays as Mario, Luigi or Wario sits in that one's own slot, and one that plays as Waluigi in a stand-in's:
+that slot is first dressed as Waluigi, then as the extra, and undressed the other way round. So whatever has no file of
+the extra's is that of the one it plays as.
+
+Files the minigames keep for each character are the extra's own where they show the character or move their model
+(`extra_files` for MP2, `append_extra_files` for MP1): the small heads, Look Away's heads and faces, Sneak 'n' Snore's
+players, Day at the Races' bubbles, Bobsled Run's push and jump, Dizzy Dancing's stagger, Rakin' 'em In's levers and
+Mecha-Marathon's winding up; in MP1 also Mario Bandstand's faces and Shy Guy Says' flags, hung on the extra's own hands.
+Still those of the one it plays as: what is only in a character's colours or shape (cars, tanks, balloons, dolls, pins,
+penguins, archers, gliders), the gloves that hold Shy Guy Says' flags, and the riders once seated in Bobsled Run and Sky
+Pilots.
+
+A test needs `party_extras` "On" and the characters picked by hand, as `COMBINED_CHARACTERS` has only MP3's eight; from
+there the survey's event plays any minigame.
+
 ## MP1's models, motions and faces
 
 MP1 reads a character's files as MP2 does, `dir << 16 | file` from its character table (0x800C59A8, the dir at +4,

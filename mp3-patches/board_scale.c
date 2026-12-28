@@ -2100,7 +2100,24 @@ RECOMP_PATCH void func_80114590_ChillyWaters(void) {
 
 extern Object* D_8011FB98_ChillyWaters[]; // each player's mushroom
 
-// The mushroom a player has used, circling them until they roll: 20 over their feet and up to 5 out.
+// The Poison or Reverse Mushroom a player was given (0 and 1; 2 and 3 are MP3's two others), growing 20 over their
+// feet, then circling them there, up to 5 out, until it has worked.
+RECOMP_PATCH void func_80116904_ChillyWaters(s32 playerNo, s32 type) {
+    Object* mushroom = D_8011FB98_ChillyWaters[playerNo];
+
+    if (mushroom != NULL) {
+        func_800D9A40_shared_board(mushroom);
+        return;
+    }
+    mushroom = MBModelCreate(type >= 0 && type < 3 ? 0x3F + type : 0x42, NULL);
+    MBModelTempAllocFree(mushroom);
+    D_8011FB98_ChillyWaters[playerNo] = mushroom;
+    mushroom->flags |= 2;
+    HuVecCopy3F(&mushroom->coords, &MBPlayerGet(playerNo)->player_obj->coords);
+    mushroom->velocity.x = 20.0f * combined_board_scale();
+    MBVecForwardSet(&mushroom->rot);
+}
+
 RECOMP_PATCH void func_80116758_ChillyWaters(omObjData* obj) {
     f32 k = combined_board_scale();
     Object* player;

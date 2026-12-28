@@ -544,14 +544,14 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
         const char* words;
     } lines[] = {
         { 0, 0, "\x0B\x05" "Coin Bank\x08" },
-        { 15, 0, "\x0B" "Coins in the bank" },
-        { 28, 0, "\x0B" "Stars brought home" },
-        { 43, 0, "\x0B" "Every party\\s coins go in here\x82" },
-        { 56, 0, "\x0B" "with 50 more for each Star\x85" },
-        { 69, 0, "\x0B" "Spend them in the Mini=Game Room\x85" },
-        { 84, BUTTON_A, "\x0B!\x85\x85\x85" "Costumes" }, // 0x21, the A button
-        { 97, BUTTON_Z, "\x0B\x27\x85\x85\x85" "Yoshi\\s Colors" }, // 0x27, Z
-        { 110, BUTTON_START, "\x0B" "START\x85\x85\x85" "Special Banks" },
+        { 14, 0, "\x0B" "Coins in the bank" },
+        { 26, 0, "\x0B" "Stars brought home" },
+        { 40, 0, "\x0B" "Every party\\s coins go in here\x82" },
+        { 52, 0, "\x0B" "with 50 more for each Star\x85" },
+        { 64, 0, "\x0B" "Spend them in the Mini=Game Room\x85" },
+        { 78, BUTTON_A, "\x0B!\x85\x85\x85" "Costumes" }, // 0x21, the A button
+        { 90, BUTTON_Z, "\x0B\x27\x85\x85\x85" "Yoshi\\s Colors" }, // 0x27, Z
+        { 102, BUTTON_START, "\x0B" "START\x85\x85\x85" "Special Banks" },
     };
     const s32 buttons = bank_buttons();
     const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };

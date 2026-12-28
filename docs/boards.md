@@ -326,19 +326,23 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 - **MP2's Star show** (`MB1Ev_StarMapView`, `mp2_star_show`, `mp2_guides`): on an MP2 board the Star's show, at the
   party's first Star and after each purchase, is MP2's (its boards' `func_80102FFC`, the same on all six), by the
   board's own MP2 guide in MP3's guide corner and camera (issue 186): Toad in the board's dress, or Baby Bowser on
-  Bowser Land, MP2's model for the board (MP2's `MBGuideCreate`, 0x80050304, and its table at 0x800CC0E0) at MP2's
-  1.43, turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and Horror Land), with his motion (0x800CC6A8's) at each
-  place. He says one message of MP2's in three pages, the party's first Star's, the next one's, or the one with the
-  fake Toad out (0x6AF, 0x6B0 and 0x6B1; Baby Bowser's 0x6B2, 0x6B3 and 0x6B4), with his word as he starts (Toad's
-  0x11E, Baby Bowser's 0x363). Page 1; the camera to the Star's place and its Toad grows in (`MB1Ev_StarGuideIn`); page
-  2; the camera to Baby Bowser's place (or, with the fake Toad out, MP2's random order between the Star's and the
-  fake's), his motion quicker (MP2's 0x80029FE4, the model's 0x44: 5, 5, 2, 2, 3 and 2 by board) and Toad's face the
-  second one; page 3. Toad's faces are MP2's files 0x80039 and 0x8003A on his face texture (MP2's
-  `MBGuideFaceCreate(guide, 2, 8, face)`, its name `c160n_0_DEF`), loaded from MP2's files by `mp2_guide_face` as MP3's
-  `func_80017790_main` and `func_80017AD8_main` load MP3's (MP3's `DataRead` reads MP3's files only, and patching it
-  would drop the Character Models hook on it); Baby Bowser has none. With the fake Toad out MP2 grows no Toad in (both
-  stand on its board already); here the Star's Toad grows in all the same, as the show is a scene of its own whose Toad
-  at the Star is the one `MB1Ev_StarGuideIn` makes.
+  Bowser Land, MP2's model for the board (MP2's `MBGuideCreate`, 0x80050304, and its table at 0x800CC0E0) at MP2's 1.43,
+  upright (only MP3's `MBGuideCreate`, 0x800E5DD4, leans its guide, 15 degrees to the camera; with that lean he was
+  tilted to his side on the two boards that turn him), turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and
+  Horror Land) with his head turned back by it, so that he looks at the player (`mp2_guide_head`: MP2's 0x8005B338,
+  which turns off the head's own turns in his motion and sets the part `c100_1-atama` to -30; issue 573), with his
+  motion (0x800CC6A8's) from his hop in on (MP2's `func_80102F4C` ends by starting it; MP3's hop, `func_80106544`,
+  starts none, so the show does) and again at each place. He says one message of MP2's in three pages, the party's first
+  Star's, the next one's, or the one with the fake Toad out (0x6AF, 0x6B0 and 0x6B1; Baby Bowser's 0x6B2, 0x6B3 and
+  0x6B4), with his word as he starts (Toad's 0x11E, Baby Bowser's 0x363). Page 1; the camera to the Star's place and its
+  Toad grows in (`MB1Ev_StarGuideIn`); page 2; the camera to Baby Bowser's place (or, with the fake Toad out, MP2's
+  random order between the Star's and the fake's), his motion quicker (MP2's 0x80029FE4, the model's 0x44: 5, 5, 2, 2, 3
+  and 2 by board) and Toad's face the second one; page 3. Toad's faces are MP2's files 0x80039 and 0x8003A on his face
+  texture (MP2's `MBGuideFaceCreate(guide, 2, 8, face)`, its name `c160n_0_DEF`), loaded from MP2's files by
+  `mp2_guide_face` as MP3's `func_80017790_main` and `func_80017AD8_main` load MP3's (MP3's `DataRead` reads MP3's files
+  only, and patching it would drop the Character Models hook on it); Baby Bowser has none. With the fake Toad out MP2
+  grows no Toad in (both stand on its board already); here the Star's Toad grows in all the same, as the show is a scene
+  of its own whose Toad at the Star is the one `MB1Ev_StarGuideIn` makes.
 - **MP2's Skeleton Key gates** (`guest_gates_make`, `guest_gate_models`): MP2's gate code, shared by its six boards
   with tables by the board, makes the board's gate model at each gate's place, the second a link of the first, facing
   along its path, its motion paused at its first frame: shut. The gate event (`GuestGate`) opens it as the key is
@@ -506,7 +510,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
-  the routine's own grows, and grows back after. A walk that ends on the shop's space gets the shop, then the space's
+  the routine's own grows, and grows back after. The keeper is two thirds of MP3's size, about Mario's height
+  (`SHOP_KEEPER_SIZE`, his row of the board models' table for as long as the shop plays): at MP3's he towered over the
+  players there (issue 571). A walk that ends on the shop's space gets the shop, then the space's
   own effect. Traced 35, as an MP2 board's.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by

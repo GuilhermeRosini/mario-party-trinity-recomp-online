@@ -2765,10 +2765,16 @@ static const s16 chilly_shops[2][2] = { { 0x77, 0x73 }, { 0x7C, 0x6E } };
 // the shop's own space and place behind it). The standing house is half the routine's, whose full size hides the spaces
 // behind it: it gives way to that one as it grows (HuAudFXPlay, its sound), and grows back once the routine has shrunk
 // its own away.
+//
+// The keeper it makes stands at 1.2, which beside the players on an MP1 board is a third taller than Luigi (Toad), and
+// Baby Bowser as tall and twice as wide (issue 571). His row of the board models' table is at two thirds while the shop
+// plays, which makes both about Mario's height.
 #define SHOP_HOUSE_MODEL 0x30
 #define SHOP_HOUSE_SHUT 1       // the house's motions: 0 opens it, 4 shuts it
 #define SHOP_HOUSE_SIZE 0.5f
 #define SHOP_GROW_SOUND 0x114
+#define SHOP_KEEPER_SIZE (2.0f / 3.0f)
+static const u8 shop_keeper_models[2] = { 0x1B, 0x39 }; // Toad, Baby Bowser
 #define MAP_MARK_TOAD 9 // one of the Board view's marks (D_801007A0) MP3 has and never puts up: its shops are in its pictures
 static Object* shop_house[2];
 static Object* shop_house_leaving; // the one to give way at the next SHOP_GROW_SOUND
@@ -2814,11 +2820,23 @@ static void mp1_shop_play(void) {
 
 static void mp1_shop_visit(GuestBoard* g, s32 i) {
     Object* house = shop_house[i];
+    BoardModelRow made[ARRAY_COUNT(shop_keeper_models)];
     s32 step;
+    s32 k;
 
+    for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
+        BoardModelRow* row = &D_80100850_shared_board[shop_keeper_models[k]];
+
+        made[k] = *row;
+        row->scale *= SHOP_KEEPER_SIZE;
+        row->shadowScale *= SHOP_KEEPER_SIZE;
+    }
     shop_house_leaving = house;
     host_event(chilly_shops, i, g->shopMasu[i], mp1_shop_play);
     shop_house_leaving = NULL;
+    for (k = 0; k < ARRAY_COUNT(shop_keeper_models); k++) {
+        D_80100850_shared_board[shop_keeper_models[k]] = made[k];
+    }
     if (house != NULL) {
         MBModelDispOn(house);
         for (step = 1; step <= 8; step++) {
@@ -16496,8 +16514,8 @@ RECOMP_PATCH void MB1_Create(void) {
 typedef struct {
     s16 board;             // guest_read
     u32 data;              // his model's data
-    u32 motion;            // his motion at each place (MP2's MotionSet(guide, 0, 2))
-    f32 angle;             // MP2's 0x800CC6C4
+    u32 motion;            // his motion as he starts and at each place (MP2's MotionSet(guide, 0, 2))
+    f32 angle;             // MP2's 0x800CC6C4: his body's, his head turned back by it (mp2_guide_head)
     u32 face[2];           // his faces, the first as the show starts, the second for the third page (0: none)
     f32 speed;             // his motion's speed for the third page (MP2's 0x801119AC by board)
     s16 voice;             // as he starts
@@ -16518,6 +16536,7 @@ static const Mp2Guide mp2_guides[] = {
 #define MP2_FACE_KIND 2
 #define MP2_FACE_WHO 8
 static char mp2_face_name[] = "c160n_0_DEF";
+static char mp2_head_name[] = "c100_1-atama"; // the guide Toad's head
 
 extern s32 D_8011D2D0_ChillyWaters[]; // the guide Toad's faces
 extern s32 D_8011D2EC_ChillyWaters[]; // their lines
@@ -16527,6 +16546,8 @@ extern u8 D_800D5570_main[]; // their sources
 extern u8* D_800D1714_main;  // the texture animations' records, 12 bytes each, the texture's bank first
 s16 func_800329B4_main(void* data);
 void func_80032FC0_main(s16 anim, s32 a1, s32 a2);
+void func_8002FD8C_main(s16 model, s16 motion, char* part, s16 kind, s16 axis); // a part's track in a motion off
+f32* func_8001D33C_main(s16 model, char* part); // the part's record, -1 if none
 
 static s16 mp2_guide_motion = -1;        // his motion, let go after the show (with him)
 static char mp2_star_text[256 + 8] __attribute__((aligned(8))); // with room for mp1_star_say's 0x0B
@@ -16604,9 +16625,9 @@ static void mp2_guide_face(Object* o, u32 file, s32 first) {
     }
 }
 
-// The guest's model o in the guide Toad's place, in his camera (MBGuideCreate's: camera 1), leaning `tilt` degrees to
-// it, at its game's size and turned to its angle.
-static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 tilt, f32 size, f32 angle) {
+// The guest's model o in the guide Toad's place, in his camera (MBGuideCreate's: camera 1), at its game's size
+// and turned to its angle. He stands upright, as MP1 and MP2 have him: only MP3 leans its guide 15 degrees to the camera.
+static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 size, f32 angle) {
     f32* mtx;
     s16 model;
     s32 i;
@@ -16618,21 +16639,39 @@ static void guest_guide_put(UnkMBGuideData* guide, Object* o, f32 tilt, f32 size
     func_8001C8A8_main(model, 2);
     mtx = HmfModelData[model].mtx;
     for (i = 0; i < 16; i++) {
-        mtx[i] = (i == 0 || i == 15) ? 1.0f : 0.0f;
+        mtx[i] = (i % 5 == 0) ? 1.0f : 0.0f;
     }
-    sincosdf(tilt, &mtx[6], &mtx[5]);
-    mtx[9] = -mtx[6];
-    mtx[10] = mtx[5];
     HuVecCopyXYZ(&o->scale, size, size, size);
     guest_face(o, angle);
 }
 
-// An MP2 board's guide, leaning 15 degrees to the camera as MP2's MBGuideCreate leans him, with his first face.
+// Pirate and Horror Land's Toad stands turned 30 degrees with his head turned back to the player (MP2's 0x8005B338, on
+// those two boards only): the motion he is in no longer turns his head, which is set to look along the camera. Called as
+// MP2 calls it, as he is made and after each motion, so that every motion he takes leaves the head alone. Without it he
+// looks past the player, all of him turned (issue 573).
+static void mp2_guide_head(UnkMBGuideData* guide, const Mp2Guide* m) {
+    s16 model = guide->obj->omObj1->model[0];
+    f32* head;
+
+    if (m->angle == 0.0f) {
+        return;
+    }
+    func_8002FD8C_main(model, HmfModelData[model].unk02, mp2_head_name, 0x4C, 0x45); // its turns about x and y
+    func_8002FD8C_main(model, HmfModelData[model].unk02, mp2_head_name, 0x4C, 0x46);
+    head = func_8001D33C_main(model, mp2_head_name);
+    if ((s32)head != -1) {
+        head[4] = 0.0f; // the part's own x and y
+        head[5] = -m->angle;
+    }
+}
+
+// An MP2 board's guide, with his first face.
 static void mp2_guide_make(UnkMBGuideData* guide, const Mp2Guide* m) {
     Object* o = MBModelFileCreate(GUEST_DATA | m->data, -1, 1.0f, 0.0f, NULL);
 
     if (o != NULL) {
-        guest_guide_put(guide, o, 15.0f, MP2_GUIDE_SIZE, m->angle);
+        guest_guide_put(guide, o, MP2_GUIDE_SIZE, m->angle);
+        mp2_guide_head(guide, m);
         mp2_guide_face(o, m->face[0], 1);
     }
 }
@@ -16647,12 +16686,24 @@ static void mp2_star_say(UnkMBGuideData* guide, const Mp2Guide* m, s32 page) {
     func_800EE2C0_shared_board(guide->amount);
     if (page < 2) { // MP2's third page has no motion shift
         MBMotionShiftSet(guide->obj, -1, 0, 6, 2);
+        mp2_guide_head(guide, m);
     }
     func_80060EA8_main(guide->amount, 1);
 }
 
+// The guide's motion as he shows a place (MP2's MotionSet(guide, 0, 2)), his own if it couldn't be read.
+static void mp2_guide_talk(UnkMBGuideData* guide, const Mp2Guide* m, s16 motion) {
+    if (motion >= 0) {
+        func_8001F304_main(guide->obj->omObj1->model[0], motion);
+        func_8001C814_main(guide->obj->omObj1->model[0], -1, 2);
+    } else {
+        MBMotionSet(guide->obj, -1, 2);
+    }
+    mp2_guide_head(guide, m);
+}
+
 // The camera to place `at` (an index in the Stars' tables), and the guide's motion as it gets there (his own after).
-static void mp2_star_look(UnkMBGuideData* guide, s32 at, s16 motion) {
+static void mp2_star_look(UnkMBGuideData* guide, const Mp2Guide* m, s32 at, s16 motion) {
     MBCameraPos3DSet(&MBMasuGet(D_8011D37C_ChillyWaters[at])->coords);
     MBCameraSpeedSet(3.5f); // MP2's speed for both
     HuPrcSleep(5);
@@ -16660,12 +16711,7 @@ static void mp2_star_look(UnkMBGuideData* guide, s32 at, s16 motion) {
         HuPrcVSleep();
     }
     HuPrcSleep(5);
-    if (motion >= 0) {
-        func_8001F304_main(guide->obj->omObj1->model[0], motion);
-        func_8001C814_main(guide->obj->omObj1->model[0], -1, 2);
-    } else {
-        MBMotionSet(guide->obj, -1, 2);
-    }
+    mp2_guide_talk(guide, m, motion);
 }
 
 // The Star's Toad appearing at its place (MB1Ev_StarGuideIn, as MP3's show starts it), and the show's wait for him.
@@ -16700,6 +16746,7 @@ static void mp2_star_show(UnkMBGuideData* guide, const Mp2Guide* m) {
     mp2_guide_motion = motion;
     combined_board_trace(104, mes, star, fake >= 0 ? fake * 2 + fake_first : baby);
 
+    mp2_guide_talk(guide, m, motion); // from page 1 on, as MP2's hop in (its boards' func_80102F4C) ends
     mp2_star_say(guide, m, 0);
     model = guide->obj->omObj1->model[0];
     func_8001FDE8_main(model);
@@ -16714,7 +16761,7 @@ static void mp2_star_show(UnkMBGuideData* guide, const Mp2Guide* m) {
                 break;
             }
         }
-        mp2_star_look(guide, at, motion);
+        mp2_star_look(guide, m, at, motion);
         // Always, the fake Toad out too: MP2 grows no Toad in then (its show is on the board, where both stand), but
         // here the show is a scene of its own, whose Toad at the Star is the one MB1Ev_StarGuideIn makes
         // (D_8011FABC, which the show kills as it ends: without it the end crashed).
@@ -16751,7 +16798,7 @@ static s32 mp1_guide_make(UnkMBGuideData* guide) {
     if (o == NULL) {
         return 0;
     }
-    guest_guide_put(guide, o, 0.0f, MP1_GUIDE_SIZE, 0.0f);
+    guest_guide_put(guide, o, MP1_GUIDE_SIZE, 0.0f);
     return 1;
 }
 

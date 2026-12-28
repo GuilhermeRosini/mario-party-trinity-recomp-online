@@ -4645,13 +4645,24 @@ finish:
     HuPrcChildWait();
 }
 
+// Whether a player's character is one of Party Extras', who speaks with its own voice wherever MP3 plays a line of the
+// one it plays as (its mp3_extra_voice, as each effect starts).
+extern s32 mp3_extra_voice(s32 id, s32* pitch);
+static s32 is_extra(s32 chr) {
+    s32 pitch;
+    s32 cry = 0x286 + chr + 1;
+
+    return mp3_extra_voice(cry, &pitch) != cry;
+}
+
 // A player's voice where MP2's event plays one (its 0x800797DC: the line's Mario's sound plus the character). MP2's
 // six play MP2's own sound, the line plus the character (merged with the board's effects: src/boards.cpp's
-// board_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, play MP3's nearest line in their own
-// (MP3's CharFXPlay: the line plus the character plus 1): 0x111, a hurt cry, as 0x286, 0x103, a cheer, as 0x2BD, and
-// 0xFC, MP2's "Oh no!", which MP3 hasn't (its 0x26B, which the minigames' stand-ins play for it, is "I lost!"), as
-// the short cry 0x286. 0x42 is the boards' own: not a voice but the character's jump, MP2's as its player leaves the
-// ground, MP3's 0x3A as its board walk's jump does (10C230.c). Without MP2's sounds everyone plays MP3's.
+// board_sounds), as the minigames do. Waluigi and Daisy, who have no MP2 voice, and Party Extras' characters play MP3's
+// nearest line in their own (MP3's CharFXPlay: the line plus the character plus 1): 0x111, a hurt cry, as 0x286, 0x103,
+// a cheer, as 0x2BD, and 0xFC, MP2's "Oh no!", which MP3 hasn't (its 0x26B, which the minigames' stand-ins play for it,
+// is "I lost!"), as the short cry 0x286. 0x42 is the boards' own: not a voice but the character's jump, MP2's as its
+// player leaves the ground, MP3's 0x3A as its board walk's jump does (10C230.c). Without MP2's sounds everyone plays
+// MP3's.
 static void guest_voice(s32 line, s32 player) {
     static const s16 lines[][2] = { { 0x0FC, 0x286 }, { 0x111, 0x286 }, { 0x103, 0x2BD }, { 0x042, 0x03A } };
     s32 chr = GwPlayer[player].chr;
@@ -4659,7 +4670,7 @@ static void guest_voice(s32 line, s32 player) {
 
     for (i = 0; i < ARRAY_COUNT(lines); i++) {
         if (lines[i][0] == line) {
-            id = chr < 6 ? combined_board_sound(line + chr) : -1;
+            id = chr < 6 && (line == 0x042 || !is_extra(chr)) ? combined_board_sound(line + chr) : -1;
             if (id < 0) {
                 id = lines[i][1] + chr + 1;
             }
@@ -4671,11 +4682,11 @@ static void guest_voice(s32 line, s32 player) {
 }
 
 // A player's hurt cry on an MP1 board: MP1's own (its func_80060618: 0x45F, Mario's, plus the character), and
-// guest_voice's for Waluigi and Daisy, who have none there, or without MP1's sounds.
+// guest_voice's for Waluigi, Daisy and Party Extras' characters, who have none there, or without MP1's sounds.
 static void mp1_cry(s32 player) {
     s32 chr = GwPlayer[player].chr;
 
-    if (chr >= 6 || mp1_sound(0x45F + chr) < 0) {
+    if (chr >= 6 || is_extra(chr) || mp1_sound(0x45F + chr) < 0) {
         guest_voice(0x111, player);
     }
 }

@@ -592,7 +592,7 @@ and counts 449 sounds. The title's, of 66, counts 71. Sounds of one wave (a line
 share its samples and wave table: MP1's audio heap has room for 0x1650 bytes more in the main table's array and no more,
 as the sound system's start gives up at the first block that does not fit, and MP1 then waits on a white screen
 (`Table::room`; an array that would take more is left out, with a line in the log). While a stand-in plays, MP1's frames write its IDs in the FX table
-in the audio heap, fourteen when the main table is loaded and the cheer when the title's is, where they are still MP1's
+in the audio heap, all its lines' when the main table is loaded and the cheer's when the title's is, where they are still MP1's
 own. Each ID becomes a plain sound, not a script: MP3's wave at the rate that gives MP3's rate and pitch in one, as an
 entry has no pitch (12500 Hz for a voice line). A sound of the body has MP3's volume where MP1's is a script, which has
 none in its entry. The minigame's end puts MP1's entries back.

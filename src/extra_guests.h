@@ -31,6 +31,26 @@ namespace extra_guests {
     Bytes model(int look, const std::string& head, const std::string& body, const std::string& face);
     // The pictures of the face the games put on that texture: eyes that blink, or a mouth that speaks.
     const Bytes& face(int look, bool speaks);
+    // The names of its hands' meshes, as either game has them.
+    std::string hand(int look, bool right);
+    // Its number among the model's meshes, in their order; -1 none.
+    int hand_number(int look, bool right);
+
+    // The look's body with the movement a model of Mario's has in it (its MTN1 chunks, one a joint), made over for it.
+    // `standing` is the model he has in `game` with the same joints. Empty if either is not as expected.
+    Bytes moving_model(Game game, const Bytes& standing, const Bytes& moving, int look);
+
+    // MP3's pictures of its head: 18x18, or for `tiny` 16x16; and its box on the status panel, 98x38, the head in it.
+    const Bytes& head(int look, bool tiny);
+    const Bytes& box(int look);
+    // Three frames of its face, one above the other, in the layout of MP2's strips of them: the ones `frames` says.
+    Bytes face_strip(int look, bool speaks, const int (&frames)[3]);
+    // Its head, 32x32, in a few colours (RGBA5551): each pixel's number there, 0 where there is nothing.
+    struct Icon {
+        std::vector<uint16_t> colours;
+        std::vector<uint8_t> pixels;
+    };
+    const Icon& icon(int look);
 }
 
 #endif

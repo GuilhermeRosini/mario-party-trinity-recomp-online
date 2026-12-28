@@ -27,6 +27,7 @@ void MBModelClose(void);
 #define SUMS_X_STARS (*(s16*)0x800FC594)
 #define SUM_COIN (*(s16*)0x800FC4CA)
 #define SUM_STAR (*(s16*)0x800FC4CE)
+#define SLIDE_FROM 0xE0                // MP1's is 0, just right of its own screen, which a wide window shows
 #define COINS_Y 0xAA
 #define STARS_Y 0xCC
 
@@ -49,7 +50,7 @@ RECOMP_PATCH void func_800FB0A4_ResultsEternalStar2(void) {
         func_80054744(RANKING[i], i);
     }
     // The sums slide in from the right as the panels come.
-    for (x = 0; x >= -0x140; x -= 0x10) {
+    for (x = SLIDE_FROM; x >= -0x140; x -= 0x10) {
         func_8004F754(SUMS[0], x + 0x172, COINS_Y);
         func_8004F754(SUMS[1], x + 0x172, STARS_Y);
         func_80066DC4(SUMS_X, 0, x + 0x190, COINS_Y);

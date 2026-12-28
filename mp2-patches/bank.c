@@ -12,6 +12,8 @@ void func_800600DC_60CDC(s32 player, s32 corner);
 void func_80060210_60E10(s32 corner);
 s32 func_800609D8_615D8(void);
 void func_80107818_357E28_name_51(void); // the bank and its sums made
+void func_80059868_5A468(void* picture, s32 x, s32 y);
+s32 SprPosSet(s16 group, s16 sprite, s16 x, s16 y);
 void func_80106A9C_3570AC_name_51(void); // the scene, which sets SCENE_OVER and never returns
 // What the overlay made, freed as its own way out does.
 void func_80108034_358644_name_51(void);
@@ -27,6 +29,12 @@ void func_8004340C_4400C(void);
 #define BONUS_STARS ((s16*)0x800F8CF8) // each player's, none here: MP3 has added them already
 #define STARS_BEFORE ((s32*)0x801088E0)
 #define CORNERS ((s32*)0x8010845C)
+// The sums, three rows: the coins', the Stars' and what the Stars are worth in coins.
+#define SUMS 3
+#define SUM_PICTURE ((void**)0x80108890)
+#define SUM_TIMES(row) (*(s16*)(0x80108910 + (row) * 0x74))
+#define SUM_NUMBER(row) (*(s16*)(0x801088A2 + (row) * 4))
+#define AWAY_Y -0xAA                   // where the scene puts a row it is done with
 #define SCENE_OVER (*(u16*)0x801011FC)
 #define SONG 0x10                      // the results'
 #define FADE_OUT 0x4B
@@ -54,6 +62,13 @@ RECOMP_PATCH void func_80107090_3576A0_name_51(void) {
         HuPrcVSleep();
     }
     func_80107818_357E28_name_51();
+    // MP2 makes the rows just right of its own screen, which a wide window shows, and the scene sets each in its place at
+    // its turn: until then they wait above it.
+    for (i = 0; i < SUMS; i++) {
+        func_80059868_5A468(SUM_PICTURE[i], 0x32, AWAY_Y);
+        SprPosSet(SUM_TIMES(i), 0, 0x50, AWAY_Y);
+        SprPosSet(SUM_NUMBER(i), 0, 0x64, AWAY_Y);
+    }
     func_80106A9C_3570AC_name_51();
 }
 

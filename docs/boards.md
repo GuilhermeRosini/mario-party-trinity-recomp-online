@@ -506,7 +506,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
-  the routine's own grows, and grows back after. A walk that ends on the shop's space gets the shop, then the space's
+  the routine's own grows, and grows back after. The keeper is two thirds of MP3's size, about Mario's height
+  (`SHOP_KEEPER_SIZE`, his row of the board models' table for as long as the shop plays): at MP3's he towered over the
+  players there (issue 571). A walk that ends on the shop's space gets the shop, then the space's
   own effect. Traced 35, as an MP2 board's.
 - **An MP1 board's battle spaces** (decision 37), while the party's Battle Spaces option is on (`MP1_BATTLE_SPACES`,
   0x80): three or four of the board's own Mini-Game and Mushroom spaces, `mp1_battles` in `src/boards.cpp`, picked by

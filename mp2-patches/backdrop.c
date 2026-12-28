@@ -51,7 +51,7 @@ RECOMP_PATCH void func_800512F8_51EF8(void) {
         } else if (*(u32*)ARCHIVE == PACKED_HVQS) {
             func_80096188_96D88((u8*)ARCHIVE + 4, tile->data, 0x40, WORK);
         } else {
-            func_80051204_51E04(ARCHIVE, tile->data, 0x1800);
+            func_80051204_51E04((u8*)ARCHIVE + 4, tile->data, 0x1800);
         }
         func_8007C094_7CC94((s16)was);
         osSendMesg(TILES_OUT, tile, OS_MESG_NOBLOCK);

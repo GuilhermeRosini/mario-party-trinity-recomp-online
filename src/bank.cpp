@@ -3,7 +3,7 @@
 // any board (mp3-patches/records.c's bank page). It is this player's, for every save file, as the played list is, in a file
 // beside the launcher's ROMs ("coins 523"). The Stars that came in are counted too ("stars 12"), only to be shown on the
 // castle's green computer (mp3-patches/records.c). The costumes bought are there as bits ("costumes 5": 0 and 2), in
-// src/costumes.h's numbers, and the one each of MP3's eight characters wears ("wears3 2": Yoshi, the space suit), on every
+// src/costumes.h's numbers, and the one each of MP3's eight characters wears ("wears3 2": Yoshi, the wizard's), on every
 // board of a party until it is changed: on the character select each on its own (offer_looks), on the green computer all
 // eight at once. Before each had their own it was one for everybody ("worn 2"), and such a file is still read. They are
 // MP2's five, for sale from the start, and five outfits themed on a board, each once a party was finished on it. Yoshi's
@@ -16,8 +16,8 @@
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
 // own_files_online), the same on every PC, and a bank is not. The costumes worn there are the host's ("C 3 2" among the
-// files it sends, a character's each), and so are Yoshi's colour ("Y 2") and the special bank ("S 1"), so that every PC has the same models
-// and the same scene.
+// files it sends, a character's each), and so are Yoshi's colour ("Y 2") and the special bank ("S 1"), so that every PC
+// has the same models and the same scene.
 //
 // Rewind and save states put it back with the games, and the played list with it (src/combined.cpp): a party taken back
 // and played on again pays in once, and a minigame's coins never come back with it left open.

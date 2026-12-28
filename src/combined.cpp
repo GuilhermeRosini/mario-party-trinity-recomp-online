@@ -2670,9 +2670,9 @@ namespace {
             return party && (MEM_B(0, mp3::PLAY_MODE) & 2) == 0; // Duel mode's boards are MP3's own
         }
 
-        // MP3's four players in their costumes from here on, `of` each character (-1 none, their own models): their dirs' places in its
-        // DataDirTbl, which DataRead reads a dir's file table by when the dir's place is not the kept one's. In MP3's
-        // RDRAM, as it leaves for another scene.
+        // MP3's four players in their costumes from here on, `of` each character (-1 none, their own models): their
+        // dirs' places in its DataDirTbl, which DataRead reads a dir's file table by when the dir's place is not the
+        // kept one's. In MP3's RDRAM, as it leaves for another scene.
         template <typename Of>
         void dress_mp3(uint8_t* rdram, Of&& of) {
             constexpr gpr DATA_DIR_MAX = addr(0x800ABFC4), DATA_DIR_TBL = addr(0x800ABFC8);

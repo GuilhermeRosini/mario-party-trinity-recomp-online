@@ -220,11 +220,12 @@ void combined_graphics_options(recomp::config::Config& graphics) {
     graphics.add_enum_option(
         minigame_costumes_option,
         "Costumes in Minigames",
-        "What the players wear in the minigames of a party on a board with costumes: five of Mario Party 2's, and "
-        "those of Mario Party 1's and 3's that Costumes on Boards dresses."
+        "What the players wear in the minigames of a party, where they wear an outfit from the coin bank or the "
+        "board has costumes: five of Mario Party 2's, and those of Mario Party 1's and 3's that Costumes on "
+        "Boards dresses."
         "<br/>"
         "<b>Off:</b> their usual clothes, as in Mario Party 2. "
-        "<b>On:</b> the board's costume, in every game's minigames. A minigame that dresses the players itself still "
+        "<b>On:</b> what they wear on the board, in every game's minigames. A minigame that dresses the players itself still "
         "does. It changes from the next minigame on.",
         minigame_costumes_options,
         minigame_costumes_default

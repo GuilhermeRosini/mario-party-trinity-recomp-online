@@ -754,6 +754,10 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   for the board view after the files of each character's dir in MP3's image of the ROMs (`combined_mp2_board_costumes`,
   which answers with every costume's file, `CombinedCostumeFiles`), and for MP2's, MP3's and MP1's scenes and minigames
   where their costumes are (`append_mp2`, `append_mp3`, `append_costumes`).
+- **Party Extras characters and skins wear none on a board** (issue 634). Toad, Baby Bowser and the rest play in the
+  place of a character nobody plays, and a costume is picked by character, so on the guests' boards Baby Bowser was a
+  Luigi in the board's costume. `player_costume` (mp3-patches/boards.c) first asks MP3's patches (`mp3_mod_file`)
+  whether something stands in for the character's own model, and if so gives none: the piece is then that model.
 - **The map view and the far shows** (issue 570). View Map, the Star's map view and the events that show the board from
   afar swap the four pieces for flat pictures of the characters in their usual clothes (MP3's `func_800FFF44`, tables
   `D_80101EF0` and, in the Bowser Suit, `D_80101F10`), so costumes were gone for as long as it lasted. The patch of it

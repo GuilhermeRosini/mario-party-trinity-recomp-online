@@ -6080,7 +6080,7 @@ namespace {
                 return {};
             }
             if (frames < motion_frames(his)) {
-                const std::vector<uint8_t> file = retimed(guest_dirs::plain_file(his), frames);
+                const std::vector<uint8_t> file = guest_dirs::retimed(guest_dirs::plain_file(his), frames);
                 if (file.empty()) {
                     put_u16(&his[0xA], frames);
                 } else {

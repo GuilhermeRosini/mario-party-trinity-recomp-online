@@ -23,14 +23,30 @@ own motions too. So a minigame asks for the same file of whichever character pla
 Models are FORM (HBINMODE: OBJ1, COL1, MAT1, ATR1, VTX1, FAC1, BMP1...) and motions MTNX in all three games, read the
 same way (DataRead, Hu3DModelCreate). MP3's Peach model is byte for byte MP2's. The skeleton is the OBJ1's object
 count: 0x1D for Mario, Luigi and Wario in all three games and for MP3's Waluigi, 0x23 for Peach in all three and for
-MP3's Daisy, whom MP3 itself plays with Peach's motions (her dir has three of her own; 0x800A0748 lists the rest from
-Peach's). So:
+MP3's Daisy, whom MP3 itself plays with Peach's motions (her dir has 22 of her own, her win and lose poses among them;
+0x800A0748 lists the rest from Peach's). So:
 
-- Daisy plays every guest motion as Peach's own, minigames' included: her model, Peach's dir's motions.
+- Daisy plays every guest motion as Peach's own, minigames' included: her model, Peach's dir's motions. Her win and
+  lose poses are her own (below).
 - Waluigi's model has the male skeleton; Luigi's motions should drive it (MP3's Luigi and Waluigi motions match
   track for track where they share one). His proportions are not Luigi's, and his size is in his root: below.
 - MP3's motion numbers are not the guests' (MP3 160, MP2 209, MP1 158, few in the same place), so MP3's own Waluigi
-  motions fit a guest only by a map made by meaning.
+  motions fit a guest only by a map made by meaning. His win and lose poses have one (below).
+
+### Their own win and lose poses
+
+MP3 has twelve for each character, its motions 0x2F-0x3A: seven of a win, then five of a loss (files 0x2F-0x3A of
+Waluigi's dir 8, 0x07-0x12 of Daisy's dir 9). Each takes the place of the one in the guest's dir that says the same
+(`own_poses` in src/combined.cpp), and a win is never given for a loss:
+
+- MP2 has the same twelve in the same order, 0x4E-0x59.
+- MP1 has eight, 0x38-0x3F, paired by what they show and how they end. 0x39 (every minigame's win) and 0x3A end as they
+  began, as MP3's 0x33 and 0x32 do; 0x38 holds its end and gets 0x2F. The losses 0x3C, 0x3D, 0x3E and 0x3F get 0x37,
+  0x39, 0x3A and 0x39. 0x3B, the hop before a party, is neither, and stays Peach's or Luigi's.
+
+Scenes count a pose's frames or wait for its end, so each is retimed to exactly the length of the one it replaces
+(`retimed`). They are made for MP3's models, so nothing below about the root or the joints is done to them. The log
+says how many went in: `[combined] MP2: Daisy: 12 of 12 win and lose poses their own`, and 7 of 7 in MP1.
 
 ### Waluigi's root: his feet on the ground
 

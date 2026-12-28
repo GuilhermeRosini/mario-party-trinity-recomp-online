@@ -7,12 +7,12 @@
 // The status panels: made, each player's place on its panel, its corner by that place, one brought in.
 void func_80054744(s32 player, s32 corner);
 void func_8004F754(void* number, s32 x, s32 y);
-void func_800F8CFC_ResultsScene(void); // the table, which the overlay's start made, gone
-void func_800FB8C8_ResultsScene(void); // the bank and its sums made
-void func_800FA61C_ResultsScene(void); // the scene, which ends the overlay's part (0x800F5144) and never returns
+void func_800F8CFC_ResultsEternalStar2(void); // the table, which the overlay's start made, gone
+void func_800FB930_ResultsEternalStar2(void); // the bank and its sums made
+void func_800FA61C_ResultsEternalStar2(void); // the scene, which ends the overlay's part (0x800F5144) and never returns
 // What the overlay made, freed as its own way out does.
-void func_800FC028_ResultsScene(void);
-void func_800FBDF0_ResultsScene(void);
+void func_800FC090_ResultsEternalStar2(void);
+void func_800FBE58_ResultsEternalStar2(void);
 void func_800532F4(void);
 void MBModelClose(void);
 
@@ -20,29 +20,29 @@ void MBModelClose(void);
 #define STARS(player) (*(s16*)(0x800F32BC + (player) * 0x30))
 #define RANKING ((s16*)0x800ED154)     // the players from first to fourth
 #define BONUS_STARS ((s16*)0x800ED168) // each player's, none here: MP3 has added them already
-#define STARS_BEFORE ((s32*)0x800FC498)
-#define CORNERS ((s32*)0x800FC0C8)
-#define SUMS ((void**)0x800FC44C)      // the coins' and the Stars', each a number, an x and a picture
-#define SUMS_X (*(s16*)0x800FC4BC)
-#define SUMS_X_STARS (*(s16*)0x800FC524)
-#define SUM_COIN (*(s16*)0x800FC45A)
-#define SUM_STAR (*(s16*)0x800FC45E)
+#define STARS_BEFORE ((s32*)0x800FC508)
+#define CORNERS ((s32*)0x800FC138)
+#define SUMS ((void**)0x800FC4BC)      // the coins' and the Stars', each a number, an x and a picture
+#define SUMS_X (*(s16*)0x800FC52C)
+#define SUMS_X_STARS (*(s16*)0x800FC594)
+#define SUM_COIN (*(s16*)0x800FC4CA)
+#define SUM_STAR (*(s16*)0x800FC4CE)
 #define COINS_Y 0xAA
 #define STARS_Y 0xCC
 
 // The overlay's main process, from where its table has gone.
-RECOMP_PATCH void func_800FB054_ResultsScene(void) {
+RECOMP_PATCH void func_800FB0A4_ResultsEternalStar2(void) {
     s32 i;
     s32 x;
 
-    func_800F8CFC_ResultsScene();
+    func_800F8CFC_ResultsEternalStar2();
     SetFadeInTypeAndTime(0, 0x10);
     HuPrcSleep(0x1A);
     for (i = 0; i < PLAYERS; i++) {
         STARS_BEFORE[i] = STARS(i);
         STARS(i) += BONUS_STARS[i];
     }
-    func_800FB8C8_ResultsScene();
+    func_800FB930_ResultsEternalStar2();
     func_800544E4();
     for (i = 0; i < PLAYERS; i++) {
         func_80054834(RANKING[i], i + 0x1C);
@@ -63,16 +63,16 @@ RECOMP_PATCH void func_800FB054_ResultsScene(void) {
             }
         }
     }
-    func_800FA61C_ResultsScene();
+    func_800FA61C_ResultsEternalStar2();
 }
 
 // Its way out, once the screen is black.
-RECOMP_PATCH void func_800FB71C_ResultsScene(void) {
+RECOMP_PATCH void func_800FB76C_ResultsEternalStar2(void) {
     if (func_80072718() != 0) {
         return;
     }
-    func_800FC028_ResultsScene();
-    func_800FBDF0_ResultsScene();
+    func_800FC090_ResultsEternalStar2();
+    func_800FBE58_ResultsEternalStar2();
     func_8004F5F0();
     func_80054654();
     func_80070ED4();

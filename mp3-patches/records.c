@@ -674,7 +674,7 @@ static s32 shop_ask(s16 list, s32 page, s32 item, s32 price, s32 coins, s32 lock
         at = text_add(at, costume_names[item]);
         at = text_add(at, item < SHOP_ROWS ? " costume for\x0A" : " outfit for\x0A");
         at = number_add(at, price);
-        at = text_add(at, " coins\xC3 Everyone wears it\x85\x0A" "The character select changes it\x0A" "for one with L and R\x85");
+        at = text_add(at, " coins\xC3 Everyone wears it\x85\x0A" "L and R on the character select\x0A" "change it for one character\x85");
     }
     text_add(at, "\x0A" ROW("Yes") "\x0A" ROW("No"));
     func_8005B43C_main(list, (s32)(u32)shop_text, -1, -1);

@@ -1,7 +1,8 @@
 // Yoshi in another colour, bought at the coin bank (docs/decisions.md, 89). Every file the three games read from their
 // ROMs is unpacked by one function of theirs, and their patches (mp1-patches/yoshi.c and its fellows) hand each to
 // combined_yoshi_file once it is: what is Yoshi's in it is recoloured where it lies, before the game has seen it. So a
-// colour is on his models, his icons and portraits, in every scene and with any costume, and no scene has to know.
+// colour is on his models, his icons and portraits, in every scene and with any costume of MP2's, and no scene has to
+// know. A board outfit (src/costumes.cpp's combined_outfit) has a colour of its own for him and is left as it is.
 //
 // Only colours change, in palettes, in a model's own colours and in pixels, never a size, a name or an attribute (MP3
 // looks up every texture a model's attributes name, and hangs on one that isn't there). His models are known by their
@@ -272,6 +273,11 @@ namespace {
                 names.emplace_back((const char*)c.data.data() + p, c.data[2 + i]);
                 p += c.data[2 + i];
             }
+        }
+        // One in a board outfit, whose textures combined_outfit names "o" and its number.
+        if (std::any_of(names.begin(), names.end(), [](std::string_view n) {
+                return n.size() > 3 && n[0] == 'o' && n[1] >= '0' && n[1] <= '9' && n.substr(3).find("c003") != n.npos; })) {
+            return false;
         }
         // MP2's stand-ins (src/combined.cpp's slot_dirs) have their face named as his in his slot: not green, not his.
         for (const Chunk& t : chunks) {

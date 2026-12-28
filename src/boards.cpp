@@ -69,6 +69,7 @@
 #include "room_books.h"
 #include "roms.h"
 #include "rewind_state.h"
+#include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
 #if defined(__linux__)
 #include <csignal>
@@ -2114,10 +2115,12 @@ bool combined_boards_mp1() {
     return !guests[G_MP1].rom.empty();
 }
 
-// The costume bought from the coin bank and put on there, in board_costume's numbers and after them the outfits' (5 to 9,
-// src/costumes.h), -1 none: it goes over the board's own, on every board (docs/decisions.md, 82).
-static int bought_costume() {
-    return combined_boards_costumes() ? combined_bank::worn() : -1;
+// The costume bought from the coin bank that MP3's character `chr` wears, in board_costume's numbers and after them the
+// outfits' (5 to 9, src/costumes.h), -1 none: it goes over the board's own, on every board (docs/decisions.md, 82 and
+// 103). None where a Party Extras character plays in their place: it is theirs, not the other's.
+static int bought_costume(int chr) {
+    return combined_boards_costumes() && chr >= 0 && chr < 8 && mp3_character_mods::extras()[chr] < 0
+        ? combined_bank::worn(chr) : -1;
 }
 
 // The costume of one of MP3's own boards, by its current_board_index, in board_costume's numbers: the one of MP2's five
@@ -2131,20 +2134,20 @@ static int own_board_costume(int board) {
     return worn[board];
 }
 
-// The costume of the board MP3 plays now, a guest's (party_board) or one of its own; -1 none, as in Duel and Story
-// Mode, whose boards are MP3's too.
-int combined_boards_costume(uint8_t* rdram) {
+// What MP3's character `chr` wears on the board MP3 plays now, a guest's (party_board) or one of its own: the bought one,
+// or the board's; -1 none, as in Duel and Story Mode, whose boards are MP3's too.
+int combined_boards_costume(uint8_t* rdram, int chr) {
     constexpr gpr PLAY_MODE = (gpr)(int32_t)0x800CD058; // GwSystem's, bit 1 Duel mode, bit 2 Story Mode
     if ((MEM_B(0, PLAY_MODE) & 6) != 0) return -1;
-    const int bought = bought_costume();
+    const int bought = bought_costume(chr);
     if (bought >= 0) return bought;
     const int id = party_board(rdram);
     return id == 0 ? own_board_costume(MEM_B(1, PLAY_MODE)) : board_costume(boards[id - 1]); // current_board_index
 }
 
 // Whether that is a bought one, which MP2's own scenes have no other way to know of.
-bool combined_boards_costume_bought(uint8_t* rdram) {
-    return bought_costume() >= 0 && combined_boards_costume(rdram) >= 0;
+bool combined_boards_costume_bought(uint8_t* rdram, int chr) {
+    return bought_costume(chr) >= 0 && combined_boards_costume(rdram, chr) >= 0;
 }
 
 // combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
@@ -2157,10 +2160,9 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
     if ((id != 0 && !playable(id)) || chr < 0 || chr >= (int)costume_files.size()) return;
-    const int bought = bought_costume();
-    const int costume = id == 0 ? combined_boards_costume(rdram) : bought >= 0 ? bought : board_costume(boards[id - 1]);
-    // Yoshi with a colour of the bank's keeps it, and an outfit, which has a colour of its own for him, stays off him.
-    if (costume < 0 || (chr == 3 && costume >= COMBINED_MP2_COSTUMES && combined_bank::yoshi() >= 0)) return;
+    const int bought = bought_costume(chr);
+    const int costume = id == 0 ? combined_boards_costume(rdram, chr) : bought >= 0 ? bought : board_costume(boards[id - 1]);
+    if (costume < 0) return;
     ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + (mp_character_models::high() ? 1 : 0)];
 }
 

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-// The costumes a party can wear, all four players alike: MP2's five of its boards (0 western, pirate, horror, space,
+// The costumes a party can wear: MP2's five of its boards (0 western, pirate, horror, space,
 // mystery), then the coin bank's outfits themed on a board (combined_outfit's, 5 on). Everything numbers them so.
 constexpr int COMBINED_MP2_COSTUMES = 5, COMBINED_OUTFITS = 5, COMBINED_COSTUMES = COMBINED_MP2_COSTUMES + COMBINED_OUTFITS;
 // The data numbers (dir << 16 | file) in MP2's file system, in MP3's image of the ROMs, of the models of MP3's eight

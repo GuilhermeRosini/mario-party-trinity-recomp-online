@@ -1,1 +1,0 @@
-- **The four player panels gather in a straight line.** In a window wider than 4:3 they wobbled sideways as they slid together before a minigame.

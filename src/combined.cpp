@@ -2426,14 +2426,13 @@ namespace {
         // work (docs/boards.md, The costumes in the party's minigames):
         // - Bobsled Run's players push the sled as their own models and ride it as seated models of the minigame's own, so
         //   a costume would come off halfway (issue 604);
-        // - Slot Car Derby's, Bowl Over's and Deep Sea Salvage's players are only a head, their own model's, on a car, a
-        //   pin or a sub, and heads in hats alike are hard to tell apart (issue 610).
+        // - Slot Car Derby's players are only a head, their own model's, on a car, and from its camera heads in hats alike
+        //   are hard to tell apart (issue 610). Bowl Over's pins and Deep Sea Salvage's subs have such a head too, but are
+        //   in each player's own colour, so they keep the costume.
         int of_guest_minigame(uint8_t* rdram, int game, int id) {
             constexpr struct { int game, id; } PLAIN[] = {
                 { 1, 0x1D }, { 2, 0x1B }, // Bobsled Run
                 { 1, 0x25 }, { 2, 0x35 }, // Slot Car Derby
-                { 1, 0x11 }, { 2, 0x0F }, // Bowl Over
-                { 2, 0x48 }, // Deep Sea Salvage
             };
             for (const auto& plain : PLAIN) {
                 if (plain.game == game && plain.id == id) {
@@ -2514,9 +2513,11 @@ namespace {
         }
 
         // MP2's dir of its character `slot` (a stand-in's own, guest_dirs) with costume `costume` for its models, by
-        // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after).
+        // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after). `own_kept`: the character's
+        // own models stay as they are, for a scene that shows both (a board's opening).
         template <typename Write>
-        void dress_mp2(const std::span<const uint8_t> rom, int slot, int character, int costume, Write&& write) {
+        void dress_mp2(const std::span<const uint8_t> rom, int slot, int character, int costume, bool own_kept,
+            Write&& write) {
             if (slot < 0 || slot >= guest_dirs::SLOTS || costume < 0 || costume >= COSTUMES) {
                 return;
             }
@@ -2552,9 +2553,11 @@ namespace {
                     write(table + 4 + 4 * file + i, (uint8_t)(to >> (24 - 8 * i)));
                 }
             };
-            entry(0xD1, high);
-            entry(0xD2, high);
-            entry(0xD3, low);
+            if (!own_kept) {
+                entry(0xD1, high);
+                entry(0xD2, high);
+                entry(0xD3, low);
+            }
             // MP2's own scenes of its costume boards ask for that board's: this one's in its place.
             for (int c = 0; c < MP2_COSTUMES; c++) {
                 if (c != costume) {
@@ -8688,11 +8691,18 @@ namespace {
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(write);
         }
+        // MP2's opening of a board (issue 613): the players first run past as their own models and come back as the
+        // board's costume's (func_8005DFE8_5EBE8), so their own stay. Bowser Land's never changes them: there a worn
+        // costume is on all through.
+        constexpr int BOWSER_LAND = 5;
+        const bool own_kept = minigame.kind == Kind::Scene && minigame.game == 2 && minigame.id == mp2::OPENING &&
+            minigame.pot != BOWSER_LAND;
         for (int i = 0; theirs && i < 4 && minigame.costume >= 0; i++) {
             const int character = minigame.players[i].character;
             for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
                 if (stand_in[c] == character || (c == character && stand_in[c] < 0)) {
-                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, write);
+                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, own_kept,
+                        write);
                 }
             }
         }

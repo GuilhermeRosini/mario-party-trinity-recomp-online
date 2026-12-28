@@ -134,6 +134,7 @@
 #include "room_books.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
+#include "../lib/mario-party-3-recomp/src/game/character_mods.h"
 
 extern "C" void mp2_register_overlays();
 extern "C" void mp2_register_patches();
@@ -704,6 +705,10 @@ namespace {
     // a run of nine, the first a silence, plus the character plus one (CharFXPlay): Waluigi's the 7th, Daisy's the 8th.
     // A stand-in's six lines are made theirs: MP3's nearest line of each, its wave in MP2's bank.
     //
+    // Party Extras' characters (MP3's mp3_extra) speak with their own voices too, as they do in MP3: its mp3_extra::voice
+    // says which of MP3's sounds each says for a line, and at what pitch. One has a line of its own whether it plays in
+    // its character's own slot (Mario's) or a stand-in's (Waluigi's), and the sounds of a body from who it plays as.
+    //
     // Both banks are Hudson's SBF0. Its header (from its start, 0x40 on) gives each table's offset and size, which MP2's
     // loader (func_80014520) reads into its audio heap (0x802E0000, 512 KiB, a bank using about a third) and makes
     // pointers of:
@@ -732,7 +737,21 @@ namespace {
         constexpr int READY = 0x450;                  // 1.0f, the last it sets once the bank is loaded
         constexpr int PLAYER_SIZE = 0x454;
         constexpr int SCRIPT = 0x0C;                  // a sound's first layer's script
-        constexpr int WALUIGI = 6, DAISY = 7;
+        // Who has a voice of MP3's: its characters MP2 and MP1 have not, then Party Extras', EXTRA and its number.
+        constexpr int WALUIGI = 6, DAISY = 7, EXTRA = 8, SPEAKERS = EXTRA + mp3_extra::Count;
+
+        // What a speaker says for one of MP3's lines (its silence's sound): the sound, and how much higher it plays it,
+        // in cents. No sound (0) for an extra character where the line is no voice.
+        mp3_extra::Voice says(uint16_t line, int who) {
+            if (who < EXTRA) {
+                return { line + who + 1, 0 };
+            }
+            mp3_extra::Plays plays;
+            plays.fill(-1);
+            plays[0] = who - EXTRA;
+            const mp3_extra::Voice voice = mp3_extra::voice(plays, line + 1);
+            return voice.id == line + 1 ? mp3_extra::Voice{ 0, 0 } : voice;
+        }
 
         // MP2's voice lines (Mario's sound of each), and MP3's nearest by ear and by length; then the sounds of a
         // player's body, a row of them each player has (func_8000C6FC, 0x800BF7E4 + 28 * player), and MP3's of the same
@@ -793,7 +812,7 @@ namespace {
             return s;
         }
 
-        // MP3's waves of the lines, Waluigi's and Daisy's, read on MP3's thread (take_mp3_waves).
+        // MP3's waves of the lines, each speaker's, read on MP3's thread (take_mp3_waves).
         struct Wave {
             uint16_t mp3_sound = 0;
             uint32_t rate = 0, pan_volume = 0, type = 0;
@@ -807,7 +826,7 @@ namespace {
         // script's.
         // owner -1 for a line's run, whose stand-in's sound is mp2 + its slot; else the character the sound is
         // (a dance cry), pointed only for that slot's stand-in.
-        struct Sound { uint16_t mp2; int owner, character; uint32_t at, script; };
+        struct Sound { uint16_t mp2; int owner, who; uint32_t at, script; };
         std::vector<Sound> sounds;
 
         void take_mp3_waves() {
@@ -821,9 +840,9 @@ namespace {
             const size_t table = MP3_BANK + be32(rom, MP3_BANK + SOUNDS);
             const uint32_t nwaves = be32(rom, MP3_BANK + NWAVES), nsounds = be32(rom, MP3_BANK + NSOUNDS);
             for (const Line& line : lines) {
-                for (int character : { WALUIGI, DAISY }) {
-                    const uint16_t id = (uint16_t)(line.mp3 + character + 1);
-                    if (std::any_of(waves.begin(), waves.end(), [&](const Wave& w) { return w.mp3_sound == id; })) {
+                for (int who = WALUIGI; who < SPEAKERS; who++) {
+                    const uint16_t id = (uint16_t)says(line.mp3, who).id;
+                    if (id == 0 || std::any_of(waves.begin(), waves.end(), [&](const Wave& w) { return w.mp3_sound == id; })) {
                         continue;
                     }
                     if (id >= nsounds) {
@@ -963,10 +982,13 @@ namespace {
                 }
                 const uint32_t own = be32(sound_table, 4 * line.mp2);
                 const Script mario = read_script(sound_table, be32(sound_table, own + SCRIPT));
-                for (int character : { WALUIGI, DAISY }) {
-                    const uint16_t mp3_sound = (uint16_t)(line.mp3 + character + 1);
+                for (int who = WALUIGI; who < SPEAKERS; who++) {
+                    const mp3_extra::Voice voice = says(line.mp3, who);
+                    if (voice.id == 0) {
+                        continue;
+                    }
                     size_t k = 0;
-                    while (waves[k].mp3_sound != mp3_sound) {
+                    while (waves[k].mp3_sound != voice.id) {
                         k++;
                     }
                     const Wave& w = waves[k];
@@ -977,8 +999,9 @@ namespace {
                     sound_table[at] = 1;
                     const uint32_t script = at + 16;
                     const uint32_t wave = nwaves + (uint32_t)k;
-                    const uint8_t high = (uint8_t)((uint16_t)w.pitch >> 8), low = (uint8_t)w.pitch;
-                    const uint8_t louder = character == WALUIGI ? line.waluigi : line.daisy;
+                    const uint16_t pitch = (uint16_t)(w.pitch + voice.pitch);
+                    const uint8_t high = (uint8_t)(pitch >> 8), low = (uint8_t)pitch;
+                    const uint8_t louder = who == WALUIGI ? line.waluigi : who == DAISY ? line.daisy : 0;
                     std::vector<uint8_t> bytes = { 0x93, (uint8_t)(wave >> 8), (uint8_t)wave,
                         0xB5, (uint8_t)(w.rate >> 8), (uint8_t)w.rate,
                         0x94, louder != 0 ? louder : w.volume,
@@ -991,7 +1014,7 @@ namespace {
                     }
                     sound_table.insert(sound_table.end(), bytes.begin(), bytes.end());
                     put_be32(sound_table, at + SCRIPT, script);
-                    sounds.push_back({ line.mp2, line.owner, character, at, script });
+                    sounds.push_back({ line.mp2, line.owner, who, at, script });
                 }
             }
             align(sound_table, 16);
@@ -1015,13 +1038,17 @@ namespace {
         struct Pointed { uint32_t slot; uint32_t at, script; uint32_t own = 0; };
         std::vector<Pointed> pointed;
 
-        void dress(int stand_in, int character) {
-            for (const Sound& s : sounds) {
-                if (s.character == character && s.owner < 0) {
-                    pointed.push_back({ 4u * (s.mp2 + stand_in), s.at, s.script });
-                }
-                else if (s.character == character && s.owner == stand_in) {
-                    pointed.push_back({ 4u * s.mp2, s.at, s.script });
+        // `extra`: the extra character the player is, its lines before its character's, or -1.
+        void dress(int slot, int character, int extra) {
+            for (int who : { extra < 0 ? -1 : EXTRA + extra, character }) {
+                for (const Sound& s : sounds) {
+                    if (s.who != who || (s.owner >= 0 && s.owner != slot)) {
+                        continue;
+                    }
+                    const uint32_t at = 4u * (s.owner < 0 ? s.mp2 + slot : s.mp2);
+                    if (std::none_of(pointed.begin(), pointed.end(), [&](const Pointed& p) { return p.slot == at; })) {
+                        pointed.push_back({ at, s.at, s.script });
+                    }
                 }
             }
         }
@@ -6992,22 +7019,31 @@ namespace {
     // point at the new sounds while it plays: MP1's frames (frame_hook) write them in the FX table, in the audio heap,
     // whenever they are the loaded table's own, and the minigame's end puts them back (undress). MP1 has two such
     // tables, the main one and the title's set's, which the Superstar's scene plays from too: each grown the same.
+    // Party Extras' characters' lines are theirs as in MP2 (guest_voices::says), a wave they say at two pitches two
+    // sounds, as a sound's envelope lasts as long as its wave does at its rate.
     namespace mp1_voices {
         using guest_voices::be32;
         using guest_voices::put_be32;
         using guest_voices::align;
         // An FX table: 'T3', its count, its entries, then its descriptor: sounds, blob, blob size, tbl (offsets from fx).
+        // room: how much more of the audio heap its blob may take. The sound system's start stops at the first block that
+        // does not fit, and MP1 then waits for its sounds forever, on a white screen. The main set with
+        // MP1's own blob leaves 0x3C60 bytes before the start's last two blocks, which take 0x2570 and 0xA0. The title's
+        // set leaves over 0x30000.
         struct Table {
-            uint32_t fx, count;
+            uint32_t fx, count, room;
             constexpr uint32_t desc() const { return fx + 8 + 8 * count; }
             constexpr uint32_t header() const { return 0x54330000u | count; }
         };
         // The main one, and the title's set's (mp1::SOUND_SET 1), which the Superstar's scene plays from too.
         constexpr int MAIN = 0, TITLE = 1;
-        constexpr Table tables[] = { { 0x01832AE0, 0x4AE }, { 0x01BB8460, 0xA5 } };
+        constexpr Table tables[] = { { 0x01832AE0, 0x4AE, 0x1650 }, { 0x01BB8460, 0xA5, 0x4000 } };
         constexpr uint32_t SOUND_SIZE = 16, ENVELOPE_SIZE = 16, WAVE_TABLE_SIZE = 0x18;
         constexpr gpr FX_TABLE = addr(0x800CEA90); // the FX table in the audio heap (func_8000D65C)
-        constexpr int WALUIGI = 6, DAISY = 7;
+        using guest_voices::WALUIGI;
+        using guest_voices::EXTRA;
+        using guest_voices::SPEAKERS;
+        using guest_voices::says;
 
         // MP1's voice lines (Mario's ID of each; Luigi's to DK's after it, the ID before Mario's another take), the
         // same recordings as MP2's lines (guest_voices), and so MP3's line for each as MP2's has it. Mario's is the
@@ -7026,7 +7062,7 @@ namespace {
         std::vector<guest_voices::Wave> waves;
         // MP3's waves' sounds in a table's blob once grown (append): its index, the rate that plays it at MP3's rate and
         // pitch (MP1's entries have a rate alone), and MP3's volume.
-        struct Sound { int table; uint16_t mp3_sound, index; uint32_t rate; uint8_t volume; };
+        struct Sound { int table; mp3_extra::Voice voice; uint16_t index; uint32_t rate; uint8_t volume; };
         std::vector<Sound> sounds;
 
         // On MP3's thread, its ROM in place: guest_voices's waves, which MP2's bank has had already.
@@ -7040,13 +7076,18 @@ namespace {
         // One table's blob grown with the waves its lines play.
         void grow(std::vector<uint8_t>& rom, int which) {
             const uint32_t FX = tables[which].fx, DESC = tables[which].desc();
-            std::vector<const guest_voices::Wave*> its;
-            for (const guest_voices::Wave& w : waves) {
-                if (std::any_of(std::begin(lines), std::end(lines), [&](const Line& line) {
-                        return line.table == which
-                            && (w.mp3_sound == line.mp3 + WALUIGI + 1 || w.mp3_sound == line.mp3 + DAISY + 1);
-                    })) {
-                    its.push_back(&w);
+            struct Its { const guest_voices::Wave* wave; mp3_extra::Voice voice; };
+            std::vector<Its> its;
+            for (const Line& line : lines) {
+                for (int who = WALUIGI; line.table == which && who < SPEAKERS; who++) {
+                    const mp3_extra::Voice voice = says(line.mp3, who);
+                    const auto w = std::find_if(waves.begin(), waves.end(),
+                        [&](const guest_voices::Wave& w) { return w.mp3_sound == voice.id; });
+                    if (w != waves.end() && std::none_of(its.begin(), its.end(), [&](const Its& i) {
+                            return i.voice.id == voice.id && i.voice.pitch == voice.pitch;
+                        })) {
+                        its.push_back({ &*w, voice });
+                    }
                 }
             }
             if (rom.size() < DESC + 0x24 || be32(rom, FX) != tables[which].header()) {
@@ -7091,13 +7132,14 @@ namespace {
                 }
             }
             align(rom, 16);
-            const size_t sample_at = rom.size();
+            const size_t sample_at = rom.size(), first_sound = sounds.size();
+            // Each one's wave table, one for all that play the same wave: a voice line at two pitches, and most of the
+            // sounds of a body, which MP3 has as one sample at several rates.
+            std::vector<uint32_t> its_tables;
             for (size_t k = 0; k < its.size(); k++) {
-                const guest_voices::Wave& w = *its[k];
-                const uint32_t rate = (uint32_t)std::lround((w.rate != 0 ? w.rate : 32000) * std::exp2(w.pitch / 1200.0));
-                align(rom, 16);
-                const uint32_t base = (uint32_t)(rom.size() - tbl);
-                rom.insert(rom.end(), w.samples.begin(), w.samples.end());
+                const guest_voices::Wave& w = *its[k].wave;
+                const uint32_t rate = (uint32_t)std::lround(
+                    (w.rate != 0 ? w.rate : 32000) * std::exp2((w.pitch + its[k].voice.pitch) / 1200.0));
                 // As MP1's own: full volume from 100 us in to the wave's end (ADPCM, 16 samples in 9 bytes).
                 align(table, 16);
                 const uint32_t envelope = (uint32_t)table.size();
@@ -7108,29 +7150,51 @@ namespace {
                 put_be32(table, envelope + 8, 100);
                 table[envelope + 12] = 0x7F;
                 table[envelope + 13] = 0x7F;
-                const uint32_t book = (uint32_t)table.size();
-                table.insert(table.end(), w.book.begin(), w.book.end());
-                align(table, 8);
-                uint32_t loop = 0;
-                if (!w.loop.empty()) {
-                    loop = (uint32_t)table.size();
-                    table.insert(table.end(), w.loop.begin(), w.loop.end());
+                const auto same = std::find_if(its.begin(), its.begin() + k, [&](const Its& i) {
+                    return i.wave->type == w.type && i.wave->samples == w.samples && i.wave->book == w.book
+                        && i.wave->loop == w.loop;
+                });
+                uint32_t wave_table = 0;
+                if (same != its.begin() + k) {
+                    wave_table = its_tables[same - its.begin()];
                 }
-                const uint32_t wave_table = (uint32_t)table.size();
-                table.resize(table.size() + WAVE_TABLE_SIZE);
-                put_be32(table, wave_table, base);
-                put_be32(table, wave_table + 4, (uint32_t)w.samples.size());
-                table[wave_table + 8] = (uint8_t)(w.type >> 24);
-                put_be32(table, wave_table + 0x0C, loop);
-                put_be32(table, wave_table + 0x10, book);
+                else {
+                    align(rom, 16);
+                    const uint32_t base = (uint32_t)(rom.size() - tbl);
+                    rom.insert(rom.end(), w.samples.begin(), w.samples.end());
+                    const uint32_t book = (uint32_t)table.size();
+                    table.insert(table.end(), w.book.begin(), w.book.end());
+                    align(table, 8);
+                    uint32_t loop = 0;
+                    if (!w.loop.empty()) {
+                        loop = (uint32_t)table.size();
+                        table.insert(table.end(), w.loop.begin(), w.loop.end());
+                    }
+                    wave_table = (uint32_t)table.size();
+                    table.resize(table.size() + WAVE_TABLE_SIZE);
+                    put_be32(table, wave_table, base);
+                    put_be32(table, wave_table + 4, (uint32_t)w.samples.size());
+                    table[wave_table + 8] = (uint8_t)(w.type >> 24);
+                    put_be32(table, wave_table + 0x0C, loop);
+                    put_be32(table, wave_table + 0x10, book);
+                }
+                its_tables.push_back(wave_table);
                 const uint32_t sound = SOUND_SIZE * (nsounds + (uint32_t)k);
                 put_be32(table, sound, envelope);
                 put_be32(table, sound + 8, wave_table);
                 table[sound + 0xC] = 0x40; // centre
                 table[sound + 0xD] = 0x7F;
-                sounds.push_back({ which, w.mp3_sound, (uint16_t)(nsounds + k), rate, w.volume });
+                sounds.push_back({ which, its[k].voice, (uint16_t)(nsounds + k), rate, w.volume });
             }
             align(table, 16);
+            if (table.size() - blob_size > tables[which].room) {
+                fprintf(stderr, "[combined] MP1's sounds (its %s FX table) would take 0x%zX bytes more of its audio heap,"
+                    " which has 0x%X: its stand-ins keep their voices\n", which == MAIN ? "main" : "title's",
+                    table.size() - blob_size, tables[which].room);
+                sounds.resize(first_sound);
+                rom.resize(sample_at);
+                return;
+            }
             align(rom, 16);
             const size_t blob_at = rom.size();
             rom.insert(rom.end(), table.begin(), table.end());
@@ -7156,21 +7220,25 @@ namespace {
         struct Pointed { int table; uint16_t id; uint8_t own[8], ours[8]; };
         std::vector<Pointed> pointed;
 
-        void dress(int stand_in, int character) {
+        // `extra`: the extra character the player is, its lines before its character's, or -1.
+        void dress(int slot, int character, int extra) {
             if (mp1_rom == nullptr || mp1_rom_size < tables[TITLE].desc()) {
                 return;
             }
             for (const Line& line : lines) {
-                const uint16_t mp3_sound = (uint16_t)(line.mp3 + character + 1);
+                mp3_extra::Voice voice = extra < 0 ? mp3_extra::Voice{ 0, 0 } : says(line.mp3, EXTRA + extra);
+                if (voice.id == 0) {
+                    voice = says(line.mp3, character); // none of sounds, for a character MP1 has
+                }
                 const auto s = std::find_if(sounds.begin(), sounds.end(), [&](const Sound& s) {
-                    return s.table == line.table && s.mp3_sound == mp3_sound;
+                    return s.table == line.table && s.voice.id == voice.id && s.voice.pitch == voice.pitch;
                 });
                 if (s == sounds.end()) {
                     continue;
                 }
                 Pointed p{};
                 p.table = line.table;
-                p.id = (uint16_t)(line.mp1 + stand_in);
+                p.id = (uint16_t)(line.mp1 + slot);
                 std::memcpy(p.own, mp1_rom + tables[p.table].fx + 4 + 8 * p.id, 8);
                 // Its own pan, volume and the rest, if it plays a sound, not a script; else MP1's voices', and for a
                 // sound of the body MP3's volume.
@@ -9573,15 +9641,16 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
 
     int characters[4];
     guest_characters(characters);
+    const mp3_extra::Plays extras = mp3_character_mods::extras();
     std::fill(std::begin(stand_in), std::end(stand_in), -1);
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
         const int character = characters[i];
         if (character != p.character && character < mp2::CHARACTERS) {
             stand_in[character] = p.character;
-            guest_voices::dress(character, p.character);
             guest_dirs::dress(rdram, character, p.character);
         }
+        guest_voices::dress(character, p.character, extras[p.character]);
         const gpr player = mp2::PLAYERS + i * mp2::PLAYER_SIZE;
         MEM_B(mp2::GROUP, player) = p.group;
         MEM_B(mp2::CPU_DIFFICULTY, player) = p.difficulty;
@@ -9937,6 +10006,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
     mark_frame = frames[mp1::SLOT];
     int characters[4];
     guest_characters(characters);
+    const mp3_extra::Plays extras = mp3_character_mods::extras();
     for (int i = 0; i < 4; i++) {
         const Player& p = minigame.players[i];
         const gpr player = mp1::PLAYERS + i * mp1::PLAYER_SIZE;
@@ -9973,8 +10043,8 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
                 mp1_guest_dirs::dress_cannon(characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
-            mp1_voices::dress(characters[i], p.character);
         }
+        mp1_voices::dress(characters[i], p.character, extras[p.character]);
         mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, minigame.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];
         // All four's coins go into the bank, as MP2's (mp2_goto_hook).

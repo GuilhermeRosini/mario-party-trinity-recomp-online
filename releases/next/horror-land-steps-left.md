@@ -1,1 +1,0 @@
-- **The spaces you have left stay over your head after a ride with Mr. I.** On Horror Land the number vanished once he had rolled you across the board, though you still had spaces to go. Reported by EmotionalDaisy ([#621](https://github.com/n64hub/mario-party-trinity-recomp/issues/621)).

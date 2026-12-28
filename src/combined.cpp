@@ -1933,6 +1933,8 @@ namespace {
         // The digits, COM; the 8 faces, the back, the places, the Star, the coin; the items.
         constexpr FileRange PANEL_FILES[] = { { 0x1300CF, 0x1300CF }, { 0x1300D1, 0x1300D1 }, { PANEL_FACE, 0x130112 },
             { 0x1301A2, 0x1301B0 }, { 0x1301B2, 0x1301B5 } };
+        // Party Extras' faces there by this and the look, which is no number of MP3's.
+        constexpr uint32_t EXTRA_PANEL_FACE = 0xFF000000;
 
         // Of the file system at `fs`, each kept by its number there with `mark` over it.
         void take_panel_files(std::span<const uint8_t> rom, std::span<const FileRange> ranges, PanelFiles& out,
@@ -1954,6 +1956,13 @@ namespace {
                     fprintf(stderr, "[combined] %s: no file 0x%06X for its panels and pictures\n", game, f.mp3);
                 }
                 f.data = {};
+            }
+        }
+
+        // Party Extras' faces with MP3's, before add_panel_files.
+        void take_extra_panels(PanelFiles& files) {
+            for (int look = 0; extra_guests::taken() && look < extra_guests::LOOKS; look++) {
+                files.push_back({ EXTRA_PANEL_FACE | (uint32_t)look, extra_guests::box(look) });
             }
         }
 
@@ -2013,6 +2022,7 @@ namespace {
             const auto [start, end] = dir_range(rom, MP2_FS, PANEL_DIR);
             const uint32_t count = end == 0 ? 0 : be32(rom, start);
             std::vector<std::vector<uint8_t>> made;
+            take_extra_panels(panel_files);
             add_panel_files(panel_files, "MP2", [&](const std::vector<uint8_t>& data) {
                 made.push_back(plain_file(data));
                 return (uint32_t)PANEL_DIR << 16 | (count + (uint32_t)made.size() - 1);
@@ -6739,6 +6749,7 @@ namespace {
                 extra_faces[look] = face.empty() ? 0 : add(face);
                 extra_signs[look] = sign.empty() ? 0 : add(sign);
             }
+            guest_dirs::take_extra_panels(panel_files);
             guest_dirs::add_panel_files(panel_files, "MP1", add);
             const size_t at = count <= MARIO_FACE ? 0 : guest_dirs::extend_dir(rom, MP1_FS, FACE_DIR, made);
             if (at == 0) {
@@ -11760,10 +11771,16 @@ extern "C" void combined_panel_file(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // combined_panel_face(character): that of MP3's face of the player who plays as the guest's character, MP3's own two
-// among them.
+// and Party Extras' among them.
 extern "C" void combined_panel_face(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const Player* p = guest_player_of((int32_t)ctx->r4);
+    const int look = p != nullptr ? mp3_character_mods::extras()[p->character] : -1;
+    const uint32_t extra = look >= 0 ? guest_panel_file(guest_dirs::EXTRA_PANEL_FACE | (uint32_t)look) : 0;
+    if (extra != 0) {
+        ctx->r2 = (gpr)(int32_t)extra;
+        return;
+    }
     ctx->r2 = (gpr)(int32_t)guest_panel_file(
         guest_dirs::PANEL_FACE + (uint32_t)(p != nullptr ? p->character : (int32_t)ctx->r4));
 }

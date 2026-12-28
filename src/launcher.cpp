@@ -25,6 +25,7 @@
 #include "xxHash/xxhash.h"
 
 #include "roms.h"
+#include "update_page.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
 
 void combined_online_init(); // src/online.cpp
@@ -365,6 +366,11 @@ void combined_launcher_version(recompui::LauncherMenu* menu) {
     label->set_padding(8.0f);
     label->set_left(24.0f);
     label->set_bottom(24.0f);
+    update_page::add(menu);
+}
+
+void combined_launcher_update() {
+    update_page::tick();
 }
 
 // Last, as its macros would reach the UI's headers.

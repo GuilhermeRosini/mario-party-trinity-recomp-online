@@ -20,7 +20,12 @@
 // Costumes on Boards: whether a party on one of the MP1 or MP3 boards with a costume wears it (board_costume and
 // own_board_costume in src/boards.cpp). Off, nobody has one there, in the minigames neither. In the same places as
 // Costumes in Minigames.
+//
+// Check for Updates, on the General tab (combined_general_options, called there as the Graphics tab's are): whether the
+// launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
+// started the program, which updates it itself.
 #include <atomic>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -81,6 +86,19 @@ namespace {
     const std::string board_costumes_option = "board_costumes";
     constexpr BoardCostumes board_costumes_default = BoardCostumes::On;
     std::atomic<bool> board_costumes{board_costumes_default == BoardCostumes::On};
+
+    enum class CheckForUpdates : uint32_t {
+        Off,
+        On,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> check_for_updates_options = {
+        {CheckForUpdates::Off, "Off", "Off"},
+        {CheckForUpdates::On, "On", "On"},
+    };
+    const std::string check_for_updates_option = "check_for_updates";
+    constexpr CheckForUpdates check_for_updates_default = CheckForUpdates::On;
+    std::atomic<bool> check_for_updates{check_for_updates_default == CheckForUpdates::On};
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -102,6 +120,35 @@ bool combined_minigame_costumes_on() {
 
 bool combined_board_costumes_on() {
     return board_costumes.load(std::memory_order_relaxed);
+}
+
+bool combined_check_for_updates() {
+    return check_for_updates.load(std::memory_order_relaxed);
+}
+
+void combined_general_options(recomp::config::Config& general) {
+    const char* launcher = std::getenv("RECOMPLAUNCHER_DATA");
+    general.add_enum_option(
+        check_for_updates_option,
+        "Check for Updates",
+        "Whether the program looks for a newer version of itself on GitHub each time it starts."
+        "<br/>"
+        "<b>On:</b> it looks, and the launcher says so when there is one. Nothing is downloaded until you choose to "
+        "update. "
+        "<b>Off:</b> it only looks when you open What's New in the launcher.",
+        check_for_updates_options,
+        check_for_updates_default,
+        launcher && *launcher
+    );
+    general.add_option_change_callback(check_for_updates_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
+           recomp::config::OptionChangeContext change_context) {
+            if (change_context != recomp::config::OptionChangeContext::Temporary) {
+                check_for_updates.store(
+                    static_cast<CheckForUpdates>(std::get<uint32_t>(cur_value)) == CheckForUpdates::On,
+                    std::memory_order_relaxed);
+            }
+        });
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {

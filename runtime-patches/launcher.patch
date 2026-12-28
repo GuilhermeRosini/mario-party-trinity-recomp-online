@@ -2,7 +2,7 @@ diff --git a/src/main/main.cpp b/src/main/main.cpp
 index b68a9c8..209f179 100644
 --- a/src/main/main.cpp
 +++ b/src/main/main.cpp
-@@ -347,7 +347,12 @@ std::vector<recomp::GameEntry> supported_games = {
+@@ -365,7 +365,12 @@ std::vector<recomp::GameEntry> supported_games = {
          .internal_name = "MarioParty3",
          .display_name = "Mario Party 3",
          .game_id = u8"marioparty3.n64.us.1.0",
@@ -15,7 +15,7 @@ index b68a9c8..209f179 100644
          // 16 Kbit of EEPROM (the decomp's src/eeprom.c).
          .save_type = recomp::SaveType::Eep16k,
          .thumbnail_bytes = std::span<const char>(icon_bytes),
-@@ -413,7 +418,18 @@ static std::string game_thread_name(const OSThread* t) {
+@@ -431,8 +436,30 @@ static std::string game_thread_name(const OSThread* t) {
  // needs nobody at the window. Needs the ROM already stored.
  static bool autoboot = false;
  
@@ -25,6 +25,12 @@ index b68a9c8..209f179 100644
 +    void begin(const std::filesystem::path& folder, const std::string& program);
 +    void drew();
 +}
++// Newer versions of it (its src/updater.h), and its launcher's frame (its src/launcher.cpp).
++namespace updater {
++    bool begin(int argc, char** argv);
++    void end();
++}
++void combined_launcher_update();
 +#endif
 +
  void on_launcher_update(recompui::LauncherMenu*) {
@@ -32,9 +38,15 @@ index b68a9c8..209f179 100644
 +    start_watch::drew();
 +#endif
      static bool done = false;
++#ifdef COMBINED_LAUNCHER
++    if (!autoboot) {
++        combined_launcher_update();
++    }
++#endif
      if (!autoboot || done) {
          return;
-@@ -432,6 +448,7 @@ void on_launcher_update(recompui::LauncherMenu*) {
+     }
+@@ -450,6 +477,7 @@ void on_launcher_update(recompui::LauncherMenu*) {
  // Online menu), which shows only to a tester who set MPNET_ONLINE=1. A page has no Mods and no Exit, as
  // add_default_options() leaves them out there (N64Recomp-browser's patches/RecompFrontend.patch): a page has no mods,
  // and a program that ends leaves the page dead.
@@ -42,7 +54,7 @@ index b68a9c8..209f179 100644
  static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp::GameEntry& game) {
      menu->add_start_game_or_load_rom_option();
      mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id);
-@@ -442,11 +459,24 @@ static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp
+@@ -460,11 +488,24 @@ static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp
      menu->add_exit_option();
  #endif
  }
@@ -67,7 +79,7 @@ index b68a9c8..209f179 100644
      mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
  }
  
-@@ -473,6 +503,10 @@ int main(int argc, char** argv) {
+@@ -491,6 +532,10 @@ int main(int argc, char** argv) {
          }
      }
  
@@ -78,7 +90,20 @@ index b68a9c8..209f179 100644
      recomp::Version project_version{};
      if (!recomp::Version::from_string(version_string, project_version)) {
          ultramodern::error_handling::message_box(("Invalid version string: " + version_string).c_str());
-@@ -521,6 +555,9 @@ int main(int argc, char** argv) {
+@@ -521,6 +566,12 @@ int main(int argc, char** argv) {
+     }
+ #endif
+ 
++#ifdef COMBINED_LAUNCHER
++    if (!updater::begin(argc, argv)) {
++        return EXIT_SUCCESS;
++    }
++#endif
++
+ #ifdef _WIN32
+     timeBeginPeriod(1);
+     SetConsoleOutputCP(CP_UTF8);
+@@ -539,6 +590,9 @@ int main(int argc, char** argv) {
      // From here a crash in a Windows build writes a report and a minidump into the config folder and names them in a
      // box (lib/mario-party-engine/src/crash_report.cpp).
      mp_crash_report::install(recompui::file::get_app_folder_path(), std::string{ marioparty::program_name } + " v" + version_string);
@@ -88,11 +113,12 @@ index b68a9c8..209f179 100644
      // The scene words a crash report reads from the game's RAM: omovl, omovlhis (12 entries) and omovlhisidx.
      mp_crash_report::scenes(0x800CE200, 0x800D2010, 0x800A1768, 12);
  
-@@ -644,5 +681,14 @@ int main(int argc, char** argv) {
+@@ -663,5 +717,15 @@ int main(int argc, char** argv) {
      timeEndPeriod(1);
  #endif
  
 +#ifdef COMBINED_LAUNCHER
++    updater::end();
 +    // The games' own threads still run here (a guest's boot, src/boards.cpp's reading of a ROM), and one that used a
 +    // global whose static destructor had run crashed the program as it quit: after a game, it ends without them. Quit
 +    // from the launcher there are no such threads, and the destructors say goodbye to the Online page's room.

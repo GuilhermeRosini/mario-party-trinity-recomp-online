@@ -160,7 +160,8 @@ function(combined_add_guest)
     # Daisy's costumes on MP2's costume boards. src/board_records.cpp: the guest boards' finished games and winners.
     # src/music_room.cpp: the castle's Sound Room's pages of the guests' songs and sounds. src/bank.cpp: the coin bank.
     # src/minigame_toggles.cpp: the minigames a party draws from, as party setup has them set. src/yoshi.cpp: Yoshi's
-    # colours from the coin bank, put on him in every file of his the three games unpack.
+    # colours from the coin bank, put on him in every file of his the three games unpack. src/updater.cpp: newer
+    # releases, and an update to one. src/update_page.cpp: the launcher's button and page for them.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -168,10 +169,13 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/room_books.cpp" "${COMBINED_SOURCE_DIR}/src/costumes.cpp"
         "${COMBINED_SOURCE_DIR}/src/board_records.cpp" "${COMBINED_SOURCE_DIR}/src/bank.cpp"
         "${COMBINED_SOURCE_DIR}/src/minigame_toggles.cpp"
-        "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp")
+        "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
+        "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")
+    set_property(SOURCE "${COMBINED_SOURCE_DIR}/src/updater.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+        "COMBINED_VERSION=\"${COMBINED_VERSION}\"" "COMBINED_REPO=\"${COMBINED_REPO}\"")
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/config.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_SETTINGS=1)
     set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,

@@ -302,6 +302,24 @@ was lost in the winner's music (issue 387, "does not play"). So a line more than
 its own (`Line`, and `CRY_WALUIGI` and `CRY_DAISY` for the cries) that brings it to their mean, or to the full 127.
 MP1's lines play at MP1's own volumes (mp1_voices), and need none.
 
+### Party Extras' characters
+
+Toad, Baby Bowser and Game Guy play in the slot of an MP3 character nobody picked (Mario's, Luigi's, Waluigi's or
+Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
+calls (0x298 to 0x29B), one of Baby Bowser's (0x2A0) and one of Game Guy's (0x2A1). Its `mp3_extra::voice`
+(lib/mario-party-3-recomp's src/game/extra_characters.cpp) says which stands for each of MP3's ten lines, and at what
+pitch: with one clip, a loss is it lower and a hurt it higher. MP3 asks it as each sound effect starts, so MP3's
+boards, minigames and results have theirs with nothing here.
+
+MP2's and MP1's minigames and scenes: guest_voices and mp1_voices take those clips from MP3 beside Waluigi's and
+Daisy's (`says`: who, and MP3's line, to MP3's sound and its pitch), and `dress` points a player's lines at its extra
+character's, in its own slot as in a stand-in's. The sounds of its body stay those of who it plays as. MP2's bank has
+the same recordings of Toad and Baby Bowser (0x11E to 0x121, 0x145), but none of Game Guy.
+
+MP1's and MP2's boards: their events play a player's voice from MP2's or MP1's sounds (mp3-patches/boards.c,
+`guest_voice` and `mp1_cry`), which MP3 doesn't ask about, so an extra character has MP3's line there, as Waluigi and
+Daisy do.
+
 ## MP1's models, motions and faces
 
 MP1 reads a character's files as MP2 does, `dir << 16 | file` from its character table (0x800C59A8, the dir at +4,

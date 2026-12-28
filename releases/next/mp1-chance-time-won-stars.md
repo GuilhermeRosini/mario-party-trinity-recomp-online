@@ -1,0 +1,1 @@
+- **Won Stars leave Chance Time behind on Mario Party 1 boards.** On DK's Jungle Adventure, Wario's Battle Canyon, Luigi's Engine Room and Bowser's Magma Mountain, a Star's place is now a blue space until the Star has been there and a Chance Time space after, as in Mario Party 1. Asked for by elcanadiano ([#572](https://github.com/n64hub/mario-party-trinity-recomp/issues/572)).

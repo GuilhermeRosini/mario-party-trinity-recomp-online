@@ -1,1 +1,0 @@
-- **Waluigi's light bulb in Lights Out is lit.** In the dark his light was on his body and left most of the bulb he carries black, as he is taller than anyone in Mario Party 2. It now sits higher, on the bulb. Thanks to Kevan33 for the report ([#575](https://github.com/n64hub/mario-party-trinity-recomp/issues/575)).

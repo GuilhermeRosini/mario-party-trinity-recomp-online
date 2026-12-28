@@ -1,1 +1,0 @@
-- **An item leaves your panel in a straight line.** In a window wider than 4:3, the hand that takes an item out of a player's panel wobbled on its way to the middle of the screen, on every game's boards. It now goes straight there, as in the original. Thanks to EmotionalDaisy for the report ([#574](https://github.com/n64hub/mario-party-trinity-recomp/issues/574)).

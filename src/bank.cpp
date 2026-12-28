@@ -161,6 +161,10 @@ int combined_bank::yoshi() {
     return tested != nullptr ? std::atoi(tested) : combined_room_online() ? hosts_yoshi : bank().yoshi;
 }
 
+int combined_bank::before(int banked) {
+    return combined_room_online() ? 0 : std::max(bank().coins - banked, 0);
+}
+
 std::string combined_bank::own_lines() {
     return (bank().worn < 0 ? "" : "C " + std::to_string(bank().worn) + '\n')
         + (bank().yoshi < 0 ? "" : "Y " + std::to_string(bank().yoshi) + '\n');

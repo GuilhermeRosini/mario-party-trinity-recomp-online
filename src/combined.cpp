@@ -10506,7 +10506,7 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 
     mark = std::chrono::steady_clock::now();
 #if COMBINED_WITH_MP1
-    mp3_music::wanted = mp1 && scene.id != mp1::BOARD_INTRO;
+    mp3_music::wanted = mp1 && scene.id != mp1::BOARD_INTRO; // the bank's (Kind::Bank) too: MP3's Results' song
 #endif
     if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);

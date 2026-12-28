@@ -802,7 +802,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (`combined_bank::before`; 0 in an online match, the same on every PC) in the guest's own bank total, put back after.
   All four go in as players, since the guests leave computers' coins out and the bank doesn't. `mp1-patches/bank.c` and
   `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. MP2's plays its own
-  results' song, so MP3's is faded out before it; MP1's starts none, and MP3's plays on under it (`mp3_music`).
+  results' song, so MP3's is faded out before it; MP1's starts none, and
+  MP3's plays on under it (`mp3_music`): the Results' way out leaves its fade of the song out then
+  (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and it goes with the scene's own fade to black.
   `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
 - **The picture behind the Event Block's scenes on MP2's and MP3's boards** (`scene_backdrop` in `src/combined.cpp`,
   `mp1-patches/backdrop.c`; #547). MP1 has a picture for each of its own boards only, so those scenes play as on DK's

@@ -59,6 +59,25 @@ char* number_add(char* at, s32 n);
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame, as the screen reads them
 static char bank_text[256] __attribute__((aligned(8)));
 
+// MP1's scene starts no song: the Results' plays on under it (src/combined.cpp's mp3_music), as MP1's own does there. The
+// Results' way out starts to fade its song with the screen, longer than the screen takes, so MP3 was parked with it all
+// but silent for the whole scene. That fade is left out where MP1's scene comes next.
+extern s16 D_800A1904_main; // the song playing
+extern u16 D_800A1906_main; // its state, 8 as it fades
+extern s16 D_800CDBC8_main; // its handle
+void func_800039A4_main(s16 handle, s16 frames);
+void func_8004A950_main(void); // the song stopped
+static s32 song_stays;
+
+RECOMP_PATCH void HuAudSeqFadeOut(s16 speed) {
+    if (song_stays) {
+        return;
+    }
+    D_800A1904_main = -1;
+    func_800039A4_main(D_800CDBC8_main, speed);
+    D_800A1906_main |= 8;
+}
+
 #define BUTTON_A 0x8000
 #define BUTTON_START 0x1000
 #define BANK_WAIT 150         // frames until the four rows, the title and the crown are in place
@@ -149,6 +168,7 @@ RECOMP_PATCH void func_80108958_boardresult2(void) {
     s16 window;
 
     guest_thumbnail();
+    song_stays = party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 1;
     if (party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 0) {
         omAddPrcObj(bank_window, BANK_PRIORITY, 0x1000, 0);
     }
@@ -174,6 +194,7 @@ RECOMP_PATCH void func_801096AC_boardresult2(void) {
     if (WipeStatGet() != 0) {
         return;
     }
+    song_stays = FALSE;
     if (party_banked > 0) {
         scene = combined_bank_scene(0, NULL, NULL);
         if (scene == 2 && wait < SONG_FADE + 4) { // MP2's has its own song
@@ -187,6 +208,9 @@ RECOMP_PATCH void func_801096AC_boardresult2(void) {
         party_banked = 0;
         if (scene != 0) {
             combined_bank_scene(banked, changes, RESULTS_ORDER);
+        }
+        if (scene == 1) { // gone with MP1's picture
+            func_8004A950_main();
         }
     }
     func_8010979C_boardresult2();

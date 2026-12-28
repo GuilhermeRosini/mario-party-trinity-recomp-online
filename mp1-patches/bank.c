@@ -30,6 +30,8 @@ void MBModelClose(void);
 #define SLIDE_FROM 0xE0                // MP1's is 0, just right of its own screen, which a wide window shows
 #define COINS_Y 0xAA
 #define STARS_Y 0xCC
+#define MUSIC_LEVEL (*(s16*)0x800CDB00) // times 256: MP3's song's, which plays on under the scene (mp3_music)
+#define FADE_FRAMES 0x4B
 
 // The overlay's main process, from where its table has gone.
 RECOMP_PATCH void func_800FB0A4_ResultsEternalStar2(void) {
@@ -67,9 +69,11 @@ RECOMP_PATCH void func_800FB0A4_ResultsEternalStar2(void) {
     func_800FA61C_ResultsEternalStar2();
 }
 
-// Its way out, once the screen is black.
+// Its way out, once the screen is black. MP1's song takes twice as long to fade as the picture, and goes on into what
+// comes next; MP3's goes with the picture, as MP3 is back at once.
 RECOMP_PATCH void func_800FB76C_ResultsEternalStar2(void) {
     if (func_80072718() != 0) {
+        MUSIC_LEVEL = MUSIC_LEVEL > 0x7FFF / FADE_FRAMES ? MUSIC_LEVEL - 0x7FFF / FADE_FRAMES : 0;
         return;
     }
     func_800FC090_ResultsEternalStar2();

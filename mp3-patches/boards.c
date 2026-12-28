@@ -724,9 +724,18 @@ extern u8 D_80101754_shared_board[];
 extern u8 D_8010175C_shared_board[];
 void func_800F248C_shared_board_001060AC(void);
 
+// MP3's patches' (its src/game/character_mods.cpp): the place of what stands in for a file of MP3's, 0 for its own.
+u32 mp3_mod_file(u32 dir, u32 file);
+
 // Player chr's costume on the board, 0 for none. On MP3's own boards that only says there is one: the characters' own
-// files are its models there (src/combined.cpp's dress_mp3).
+// files are its models there (src/combined.cpp's dress_mp3). None where the character's model isn't MP3's own: a Party
+// Extras character, or a skin, plays in chr's place, and the costume would show chr instead (issue 634).
 static s32 player_costume(u8 chr) {
+    s32 own = D_80100850_shared_board[D_80101754_shared_board[chr]].data;
+
+    if (mp3_mod_file(own >> 16, own & 0xFFFF) != 0) {
+        return 0;
+    }
     return combined_board_costume(guest_board() != NULL ? guest_read : 0, chr);
 }
 

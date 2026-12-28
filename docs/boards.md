@@ -205,9 +205,10 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (`MB1Ev_ItemMajinLamp`, `MB1Ev_ItemStarYoke`: down from 100 to 30 over the player, their smoke, and the Lucky Lamp's
   star, which flies at the camera and takes the Star away) are sized there too, and so are the Barter Box, the Plunder
   Chest, the Lucky Charm's coin and Game Guy, by their models' numbers as a board model is drawn
-  (`func_800D93C0_shared_board`), and the Poison or Reverse Mushroom circling the player it was given (`func_80116904`, `func_80116758`). The Toad, the Goomba and the lamps bob at a height of their own, which MP3 has at 0, as its
-  spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece of MP3's on a guest board
-  with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
+  (`func_800D93C0_shared_board`), and the Poison or Reverse Mushroom circling the player it was given
+  (`func_80116904`, `func_80116758`). The Toad, the Goomba and the lamps bob at a height of their own, which MP3 has
+  at 0, as its spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece
+  of MP3's on a guest board with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
   boards: it takes every step in the walk speed option's 5, 10 or 15 frames, its spaces being about evenly apart, where
   MP1 walks at 19 a frame and its long steps (DK's bridges) take longer. On an MP1 board a walking step
   (`MBPlayerPosMoveSet`) takes its length over 19 frames, scaled by the option as MP3 scales its own (frames over 10);

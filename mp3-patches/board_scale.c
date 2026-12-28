@@ -2098,6 +2098,314 @@ RECOMP_PATCH void func_80114590_ChillyWaters(void) {
     omDelPrcObj(NULL);
 }
 
+extern Object* D_8011FB78_ChillyWaters;     // the Lucky Charm's coin
+extern s32 D_8011E490_ChillyWaters;         // the player it was used on, once the camera is there
+extern u8 D_8011E494_ChillyWaters[];        // Game Guy's three minigames
+extern u8 D_8011E498_ChillyWaters[];        // and their chances
+extern u16 D_8011E49C_ChillyWaters[][2];    // what a computer player's coins are multiplied by, and its chance
+extern u8 D_800CB99C_main;
+void MB1_MapScrollCancel(void);
+void func_80049FB8_main(void);
+s32 MB1Ev_YesNoChoiceGet(DecisionTreeNonLeafNode* arg0, s32 arg1);
+void func_80114650_ChillyWaters(void); // the coin's throw
+void func_8010A3B8_ChillyWaters(s32 speaker, s32 message, s32 arg2, s32 player);
+
+static void charm_height_down(Object* model, f32 to) {
+    while (model->velocity.x > to) {
+        model->velocity.x -= 1.0f;
+        HuPrcVSleep();
+    }
+}
+
+static void charm_camera_to(GW_PLAYER* player, s16 focus) {
+    MBCameraFocusModeSet(focus);
+    if (focus == 2) {
+        MBCameraFocusStaticPosSet(&player->player_obj->coords);
+    }
+    MBCameraPos3DSet(&player->player_obj->coords);
+}
+
+// The Lucky Charm. The coin's height and Game Guy's are scaled where they are drawn, but not the player's Game Guy flies
+// off with: raised by MP3's 4 a frame they stayed behind on an MP1 board.
+RECOMP_PATCH void MB1Ev_ItemGambleCoin(void) {
+    GW_SYSTEM* system = &GwSystem;
+    Object* gameGuy;
+    Object* coin;
+    Object* victim;
+    Process* bob;
+    s32 flag;
+    s32 sel;
+    s32 roll;
+    s32 won;
+    s32 i;
+
+    func_8010FE54_ChillyWaters();
+    GwPlayer[system->current_player_index].itemNo[MBItemFind(CUR_PLAYER, ITEM_LUCKY_CHARM)] = ITEM_NONE;
+    MBItemRemoveEmpty(system->current_player_index);
+    MBStatusItemIconSprReinit(system->current_player_index);
+    MBStatusShrink(-1);
+    MBStatusItemDispSetAll(0);
+    MBStatusGrow(-1);
+
+    gameGuy = MBModelCreate(MODEL_GAME_GUY, NULL);
+    Hu3DModelScaleSet(gameGuy->omObj1->model[0], 0.0f, 0.0f, 0.0f);
+    MBModelTempAllocFree(gameGuy);
+    gameGuy->velocity.x = 30.0f;
+    MBModelDispOff(gameGuy);
+
+    coin = MBModelCreate(MODEL_LUCKY_CHARM, NULL);
+    D_8011FB78_ChillyWaters = coin;
+    func_8001C2FC_main(coin->omObj1->model[0], 0x20000, 0x20000);
+    func_8001C448_main(coin->omObj1->model[0]);
+    func_8001C954_main(coin->omObj1->model[0]);
+    func_8001C514_main(coin->omObj1->model[0]);
+    HuVecCopy3F(&coin->coords, &MBPlayerGet(CUR_PLAYER)->player_obj->coords);
+    func_8001C814_main(coin->omObj1->model[0], 2, 1);
+    coin->velocity.x = 100.0f;
+    HuAudFXPlay(0x14B);
+    charm_height_down(coin, 30.0f);
+
+    while (1) {
+        MBDlgWinInsertCreate(-1, 0x5C00, GwPlayer[0].chr + 0x1C00, GwPlayer[1].chr + 0x1C00, GwPlayer[2].chr + 0x1C00,
+                             GwPlayer[3].chr + 0x1C00, 0);
+        sel = MB1Ev_YesNoChoiceGet(NULL, 0);
+        MBDlgWinClose();
+        MBDlgWinKill();
+        if (sel >= 0 && sel < 4) {
+            break;
+        }
+        if (sel == 4) {
+            sel = func_800EF0D8_shared_board(0);
+            break;
+        }
+        MB1_MapScrollCancel();
+        D_800CB99C_main = 1;
+        func_80049FB8_main();
+    }
+
+    flag = 1;
+    omAddPrcObj(func_80114650_ChillyWaters, 0x4002, 0, 0)->user_data = &flag;
+    while (*(volatile s32*)&flag) {
+        HuPrcVSleep();
+    }
+    if (sel != system->current_player_index) {
+        WipeCreateOut(0, 0x10);
+        HuPrcSleep(0x10);
+        D_8011E490_ChillyWaters = sel;
+        charm_camera_to(MBPlayerGet(sel), 2);
+        HuPrcVSleep();
+        HuPrcSleep(10);
+        WipeCreateIn(0, 0x10);
+        HuPrcSleep(0x10);
+    } else {
+        HuPrcSleep(30);
+        D_8011E490_ChillyWaters = sel;
+    }
+    flag = 1;
+    while (*(volatile s32*)&flag) {
+        HuPrcVSleep();
+    }
+
+    victim = MBPlayerGet(sel)->player_obj;
+    bob = func_800EDB98_shared_board(gameGuy, 5.0f, 2.0f);
+    HuVecCopy3F(&gameGuy->coords, &victim->coords);
+    func_800D9A40_shared_board(gameGuy);
+    gameGuy->scale.x = gameGuy->scale.y = gameGuy->scale.z = 0.0f;
+    while (gameGuy->scale.x < 1.0f) {
+        gameGuy->scale.x = gameGuy->scale.y = gameGuy->scale.z += 0.2f;
+        HuPrcVSleep();
+    }
+    MBPlayerVibrate(sel, 4);
+    HuAudFXPlay(0x2A1);
+
+    if (GwPlayer[sel].coin == 0) {
+        func_8010A3B8_ChillyWaters(0xA, 0x2F01, -1, sel);
+        omDelPrcObj(bob);
+        while (gameGuy->velocity.x <= 100.0f) {
+            gameGuy->velocity.x += 4.0f;
+            HuPrcVSleep();
+        }
+        MBModelKill(gameGuy);
+        WipeCreateOut(9, 0x10);
+        HuPrcSleep(0x11);
+        charm_camera_to(MBPlayerGet(CUR_PLAYER), 1);
+        HuPrcSleep(5);
+        WipeCreateIn(9, 0x10);
+        HuPrcSleep(0x11);
+        return;
+    }
+
+    func_8010A3B8_ChillyWaters(0xA, 0x2F00, -1, sel);
+    GwPlayer[sel].gameCoin = GwPlayer[sel].coin;
+    MBCoinChangeCreate(sel, -GwPlayer[sel].coin);
+    MBCoinTakeCreate(sel, -GwPlayer[sel].coin);
+    HuPrcSleep(30);
+    func_8010A3B8_ChillyWaters(0xA, 0x2F02, -1, sel);
+    omDelPrcObj(bob);
+    while (gameGuy->velocity.x >= 10.0f) {
+        gameGuy->velocity.x -= 2.0f;
+        HuPrcVSleep();
+    }
+    HuPrcSleep(30);
+    while (gameGuy->velocity.x < 100.0f) {
+        gameGuy->velocity.x += 4.0f;
+        victim->velocity.x += 4.0f * combined_board_scale();
+        HuPrcVSleep();
+    }
+
+    if (MBPlayerComCheck(sel) != 0 && system->show_com_minigames != 0) {
+        WipeCreateOut(9, 0x10);
+        HuPrcSleep(0x11);
+        MBModelKill(gameGuy);
+        func_800EE688_shared_board(victim, 0.0f, 0.0f);
+        victim->velocity.x = 0.0f;
+        HuPrcSleep(5);
+        WipeCreateIn(9, 0x10);
+        HuPrcSleep(0x11);
+        roll = MBRand(100.0f) + 1;
+        for (i = 0; i < 6; i++) {
+            if (D_8011E49C_ChillyWaters[i][1] >= roll) {
+                break;
+            }
+        }
+        if (D_8011E49C_ChillyWaters[i][0] != 0) {
+            char text[16];
+
+            won = GwPlayer[sel].gameCoin * D_8011E49C_ChillyWaters[i][0];
+            if (won >= 1000) {
+                won = 999;
+            }
+            sprintf(text, "%d", won);
+            MBDlgWinInsertCreate(-1, 0x2F03, (s32)text, 0, 0, 0, 0);
+            MBDlgWinClose();
+            MBDlgWinKill();
+            MBCoinChangeCreate(sel, won);
+            MBCoinTakeCreate(sel, won);
+            HuPrcSleep(20);
+        } else {
+            MBDlgWinExec(-1, 0x2F04);
+        }
+        HuPrcSleep(10);
+        WipeCreateOut(9, 0x10);
+        HuPrcSleep(0x11);
+        charm_camera_to(MBPlayerGet(CUR_PLAYER), 1);
+        HuPrcSleep(5);
+        WipeCreateIn(9, 0x10);
+        HuPrcSleep(0x11);
+        return;
+    }
+
+    if (func_800DEB2C_shared_board(system->current_player_index) == 3) {
+        GWBoardFlagSet(0x17);
+    } else {
+        GWBoardFlagClear(0x17);
+    }
+    for (i = 0; i < 4; i++) {
+        GwPlayer[i].group = 1;
+    }
+    MBPlayerGet(sel)->group = 0;
+    roll = MBRand(100.0f);
+    for (i = 0; i < 2; i++) {
+        if (roll < D_8011E498_ChillyWaters[i]) {
+            break;
+        }
+    }
+    system->minigame_index = D_8011E494_ChillyWaters[i];
+    system->playerIndexVisitingBowser = sel;
+    func_800FC998_shared_board();
+    func_8004A0E0_main();
+    func_800FF7F0_shared_board(2);
+    HuPrcSleep(-1);
+}
+
+extern s16 D_80102C50_shared_board; // the two players the Warp Block swaps
+extern s16 D_80102C52_shared_board;
+extern s32 mbCharNameMesTbl[];
+void MBItemWarpBlockSwapInit(void);
+
+// A player drawn out thin into the air, 6 up a frame (out), or back from there. Its light is the
+// caller's to end.
+static Object* warp_stretch(Object* player, s32 out) {
+    Object* light;
+    f32 part;
+    s32 i;
+
+    HuAudFXPlay(0x107);
+    light = MBModelCreate(0x1C, NULL);
+    MBMotionSet(light, -1, 0);
+    HuVecCopy3F(&light->coords, &player->coords);
+    for (i = 0; i < 15; i++) {
+        part = (out ? i : 14 - i) / 15.0f;
+        player->scale.x = 1.0f - part;
+        player->scale.y = 1.0f + part;
+        player->scale.z = 1.0f - part;
+        player->velocity.x += (out ? 6.0f : -6.0f) * combined_board_scale();
+        HuPrcVSleep();
+    }
+    return light;
+}
+
+// The Warp Block's swap: the first player goes up, the second goes up and comes down at the first's space, then the first
+// at the second's.
+RECOMP_PATCH void MBItemWarpBlockSwap_000F5FB0(void) {
+    GW_PLAYER* first;
+    GW_PLAYER* second;
+    Object* light;
+    s32 i;
+
+    MBCameraFocusModeSet(0);
+    first = MBPlayerGet(D_80102C50_shared_board);
+    second = MBPlayerGet(D_80102C52_shared_board);
+    first->stat |= 4;
+    second->stat |= 4;
+
+    light = warp_stretch(first->player_obj, 1);
+    HuVecCopyXYZ(&first->player_obj->scale, 0.0f, 0.0f, 0.0f);
+    HuPrcVSleep();
+    first->player_obj->flags &= ~2;
+    MBModelDispOff(first->player_obj);
+    MBModelKill(light);
+    MBModelKill(warp_stretch(second->player_obj, 1));
+
+    MBPlayerMasuSwap(D_80102C50_shared_board, D_80102C52_shared_board);
+    MBPlayerPosMasuSet(D_80102C50_shared_board, MBMasuLinkMasuIdGet(first->clink, first->cidx));
+    MBPlayerPosMasuSet(D_80102C52_shared_board, MBMasuLinkMasuIdGet(second->clink, second->cidx));
+    MBModelKill(warp_stretch(second->player_obj, 0));
+    MBPlayerVibrate(D_80102C52_shared_board, 3);
+
+    WipeCreateOut(0, 16);
+    HuPrcSleep(16);
+    func_800E9AF0_shared_board(&first->player_obj->coords, 0);
+    for (i = 0; i < 4; i++) {
+        MBPlayerPosFixSet(i, 1);
+    }
+    WipeCreateIn(0, 16);
+    HuPrcSleep(16);
+    first->player_obj->flags |= 2;
+    MBModelDispOn(first->player_obj);
+    MBModelKill(warp_stretch(first->player_obj, 0));
+    MBPlayerVibrate(D_80102C50_shared_board, 3);
+    first->stat &= ~4;
+    second->stat &= ~4;
+
+    if (D_80102C50_shared_board != MBPlayerTurnGet()) {
+        HuPrcSleep(15);
+        WipeCreateOut(0, 16);
+        HuPrcSleep(16);
+        func_800E9AF0_shared_board(&MBPlayerGet(CUR_PLAYER)->player_obj->coords, 0);
+        WipeCreateIn(0, 16);
+        HuPrcSleep(16);
+    }
+    HuPrcSleep(15);
+    MBDlgWinInsertCreate(-1, 0x3A10, mbCharNameMesTbl[GwPlayer[D_80102C50_shared_board].chr],
+                         mbCharNameMesTbl[GwPlayer[D_80102C52_shared_board].chr], 0, 0, 0);
+    MBDlgWinClose();
+    MBDlgWinKill();
+    MBCameraFocusModeSet(1);
+    MBItemWarpBlockSwapInit();
+    omDelPrcObj(NULL);
+}
+
 extern Object* D_8011FB98_ChillyWaters[]; // each player's mushroom
 
 // The Poison or Reverse Mushroom a player was given (0 and 1; 2 and 3 are MP3's two others), growing 20 over their

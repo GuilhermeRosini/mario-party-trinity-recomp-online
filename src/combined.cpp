@@ -1455,8 +1455,10 @@ namespace {
             int mp3_dir;         // MP3's: Waluigi 8, Daisy 9
             const char* head;    // their models' head's name (slot_dirs)
             const char* face;    // their models' face textures' name, before its "l_0_DEF" or "n_0_DEF" (slot_dirs)
+            int first_pose;      // MP3's file of FIRST_POSE in mp3_dir, the rest after it (own_poses)
             std::vector<File> files;
             std::vector<std::vector<uint8_t>> bytes; // MP3's files, taken while MP3 runs (boot_mp2)
+            std::vector<std::vector<uint8_t>> poses; // and their win and lose poses (take_poses)
             uint32_t dirs[6]{};  // the made-up dir of each slot (slot_dirs), from MP2's file system's start; 0 none
             uint32_t outfits[6][2 * COMBINED_OUTFITS]{}; // their models in the outfits by slot, a low and a high one
                                  // each, in MP2's ROM; 0 none
@@ -1473,9 +1475,9 @@ namespace {
             return out;
         }
         Guest guests[] = {
-            { "Waluigi", 6, 3, 8, "c001_000-atama_2", "c300", files(0xA0, 0xA1, 0xA2,
+            { "Waluigi", 6, 3, 8, "c001_000-atama_2", "c300", 0x2F, files(0xA0, 0xA1, 0xA2,
                 { 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA7, 0xA7, 0xA8, 0xA8, 0xA9, 0xA9, 0xAA, 0xAA, 0xAB }) },
-            { "Daisy", 7, 7, 9, "C002_000b-bmerge10_1", "c301", files(0x00, 0x01, 0x03,
+            { "Daisy", 7, 7, 9, "C002_000b-bmerge10_1", "c301", 0x07, files(0x00, 0x01, 0x03,
                 { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27 }) },
         };
 
@@ -1843,6 +1845,137 @@ namespace {
             return done;
         }
 
+        // An MTNX's tracks (16 bytes: kind, interpolation, first frame (signed), frames, 0x80, joint, its keys' first
+        // time and first value, key count) keep their keys' times (signed halfwords) from the file's +0x10 and their
+        // values (floats) from +0x14: a Hermite key (0x23 and any byte in MP2 and MP3, 0x23CD in MP1) the value and its
+        // two slopes a frame, three floats (one with a single key), a linear one (0x4954) the value alone.
+        constexpr uint16_t HERMITE = 0x23CD, LINEAR = 0x4954;
+
+        // A motion (as the file system holds it: its size, compression 0, its data) retimed from its frames (+0xA) to
+        // `to`: each key's time scaled, each Hermite slope by the inverse, so it plays whole in that many
+        // frames. Empty if a track is of another kind or two of a track's keys would fall on one frame.
+        std::vector<uint8_t> retimed(const std::vector<uint8_t>& file, uint16_t to) {
+            constexpr size_t DATA = 8;
+            const uint32_t size = rom_u32(file, 0);
+            if (file.size() < DATA + 0x18 || rom_u32(file, 4) != 0 || rom_u32(file, DATA) != 0x4D544E58
+                || DATA + size > file.size()) {
+                return {};
+            }
+            std::vector<uint8_t> out = file;
+            const uint16_t from = rom_u16(out, DATA + 0xA), tracks = rom_u16(out, DATA + 8);
+            const uint32_t times = rom_u32(out, DATA + 0x10), values = rom_u32(out, DATA + 0x14);
+            if (to < 2 || from < 2 || times > values || values > size || 0x18 + 4 * (size_t)tracks > size) {
+                return {};
+            }
+            const double k = (double)(to - 1) / (from - 1);
+            auto scaled = [&](uint16_t t) { return (uint16_t)(int16_t)std::lround((int16_t)t * k); };
+            std::vector<bool> time_done((values - times) / 2), value_done((size - values) / 4);
+            for (uint32_t t = 0; t < tracks; t++) {
+                const size_t track = DATA + rom_u32(out, DATA + 0x18 + 4 * (size_t)t);
+                if (track + 16 > DATA + size) {
+                    return {};
+                }
+                const uint16_t kind = rom_u16(out, track + 2), first = rom_u16(out, track + 4);
+                const uint16_t frames = rom_u16(out, track + 6), key = rom_u16(out, track + 10);
+                const uint16_t value = rom_u16(out, track + 12), keys = rom_u16(out, track + 14);
+                const bool hermite = kind >> 8 == HERMITE >> 8, slopes = hermite && keys > 1;
+                if ((!hermite && kind != LINEAR) || key + (size_t)keys > time_done.size()
+                    || (slopes && value + 3 * (size_t)keys > value_done.size())) {
+                    return {};
+                }
+                const uint16_t start = scaled(first);
+                put_u16(&out[track + 4], start);
+                put_u16(&out[track + 6], (uint16_t)(scaled((uint16_t)(first + frames - 1)) - start + 1));
+                for (uint16_t i = 0; i < keys; i++) {
+                    const size_t at = DATA + times + 2 * ((size_t)key + i);
+                    if (!time_done[key + i]) {
+                        put_u16(&out[at], scaled(rom_u16(out, at)));
+                        time_done[key + i] = true;
+                    }
+                    if (i > 0 && (int16_t)rom_u16(out, at) <= (int16_t)rom_u16(out, at - 2)) {
+                        return {};
+                    }
+                }
+                for (size_t v = value; slopes && v < value + 3 * (size_t)keys; v++) {
+                    if ((v - value) % 3 == 0 || value_done[v]) {
+                        continue;
+                    }
+                    const size_t at = DATA + values + 4 * v;
+                    uint32_t bits = rom_u32(out, at);
+                    float slope;
+                    memcpy(&slope, &bits, 4);
+                    slope = (float)(slope / k);
+                    memcpy(&bits, &slope, 4);
+                    put_u32(&out[at], bits);
+                    value_done[v] = true;
+                }
+            }
+            put_u16(&out[DATA + 0xA], to);
+            return out;
+        }
+
+        // Daisy's and Waluigi's own win and lose poses, MP3's (its motions 0x2F-0x3A: seven of a win, five of a loss),
+        // for the guest's of Peach's and Luigi's that say the same, so she cheers as Daisy and he sulks as Waluigi
+        // (#638). MP2 has the twelve in MP3's order. MP1 has eight, 0x38-0x3F, each given the one nearest in what it
+        // shows and how it ends (a cheer that ends as it began, one held at its end); its 0x3B, the hop before a
+        // party, is neither a win nor a loss and stays.
+        struct Pose { uint32_t guest, mp3; };
+        constexpr uint32_t FIRST_POSE = 0x2F, POSES = 12;
+        constexpr Pose MP2_POSES[] = { { 0x4E, 0x2F }, { 0x4F, 0x30 }, { 0x50, 0x31 }, { 0x51, 0x32 }, { 0x52, 0x33 },
+            { 0x53, 0x34 }, { 0x54, 0x35 }, { 0x55, 0x36 }, { 0x56, 0x37 }, { 0x57, 0x38 }, { 0x58, 0x39 }, { 0x59, 0x3A } };
+        constexpr Pose MP1_POSES[] = { { 0x38, 0x2F }, { 0x39, 0x33 }, { 0x3A, 0x32 }, { 0x3C, 0x37 }, { 0x3D, 0x39 },
+            { 0x3E, 0x3A }, { 0x3F, 0x39 } };
+
+        // MP3's POSES of a guest's, from file `first` of their dir, decoded.
+        std::vector<std::vector<uint8_t>> take_poses(std::span<const uint8_t> rom, int dir, int first) {
+            std::vector<std::vector<uint8_t>> out;
+            for (uint32_t i = 0; i < POSES; i++) {
+                out.push_back(uncompressed(file_bytes(rom, MP3_FS, dir, first + (int)i)));
+            }
+            return out;
+        }
+
+        // Each of `map` in the dir copied at `at` (its end the ROM's), as long as the motion it takes the place of: a
+        // scene that counts its frames or waits for its end goes on as before. They are made for MP3's models, so they
+        // come after what fits Peach's and Luigi's to those (pose_motions, remap_motions, scale_root_motions). MP1
+        // knows a Hermite track by 0x23CD, so theirs are made so. How many.
+        int own_poses(std::vector<uint8_t>& rom, size_t at, std::span<const Pose> map,
+            const std::vector<std::vector<uint8_t>>& poses, const char* game, const char* name) {
+            constexpr size_t DATA = 8;
+            const size_t end = rom.size();
+            int done = 0;
+            for (const Pose& pose : map) {
+                const size_t start = at + be32(rom, at + 4 + 4 * pose.guest);
+                if (pose.mp3 - FIRST_POSE >= poses.size() || start + DATA + 0x18 > end) {
+                    continue;
+                }
+                // Its end is not needed to decode it: its size is.
+                const size_t stop = std::min(end, start + DATA + 2 * (size_t)be32(rom, start) + 16);
+                const std::vector<uint8_t> theirs =
+                    uncompressed(std::vector<uint8_t>(rom.begin() + start, rom.begin() + stop));
+                if (theirs.size() < DATA + 0x18 || be32(theirs, DATA) != 0x4D544E58) { // "MTNX"
+                    continue;
+                }
+                std::vector<uint8_t> made = retimed(poses[pose.mp3 - FIRST_POSE], rom_u16(theirs, DATA + 0xA));
+                if (made.empty()) {
+                    continue;
+                }
+                for (uint32_t t = 0, tracks = rom_u16(made, DATA + 8); t < tracks; t++) {
+                    uint8_t* track = &made[DATA + be32(made, DATA + 0x18 + 4 * t)];
+                    if (track[2] == HERMITE >> 8) {
+                        put_u16(track + 2, HERMITE);
+                    }
+                }
+                rom.resize((rom.size() + 15) & ~(size_t)15);
+                put_be32(rom, at + 4 + 4 * pose.guest, (uint32_t)(rom.size() - at));
+                rom.insert(rom.end(), made.begin(), made.end());
+                done++;
+            }
+            rom.resize((rom.size() + 15) & ~(size_t)15);
+            fprintf(stderr, "[combined] %s: %s: %d of %zu win and lose poses their own\n", game, name, done, map.size());
+            return done;
+        }
+
         // MP3's pictures of its status panels, and of its Boo Repellant at work, for a guest's scenes on a board
         // (mp1-patches/, mp2-patches/): MP3's file, its data decoded (taken on MP3's thread, let go once in the
         // guest's ROM), and the number the guest reads it by, 0 before.
@@ -1958,6 +2091,7 @@ namespace {
                 for (const File& f : g.files) {
                     g.bytes.push_back(file_bytes(rom, MP3_FS, g.mp3_dir, f.mp3));
                 }
+                g.poses = take_poses(rom, g.mp3_dir, g.first_pose);
             }
         }
 
@@ -2304,6 +2438,7 @@ namespace {
                     const std::vector<uint8_t> model = uncompressed(g.bytes[0]);
                     pose_motions(rom, at, 0xD1, model, rest_model(rom, MP2_FS, g.source_dir, 0xD1), "MP2", g.name);
                     scale_root_motions(rom, at, 0xD1, model, "MP2", g.name);
+                    own_poses(rom, at, MP2_POSES, g.poses, "MP2", g.name);
                 }
                 std::vector<std::vector<uint8_t>> decoded(g.files.size());
                 std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models;
@@ -2351,6 +2486,7 @@ namespace {
                     }
                 }
                 g.bytes.clear();
+                g.poses.clear();
                 fprintf(stderr, "[combined] MP2: %s's dirs at ROM 0x%zX, 0x%zX bytes\n", g.name, tables,
                     rom.size() - tables);
             }
@@ -5435,6 +5571,7 @@ namespace {
             std::vector<uint8_t> joints; // MP3's joint of each joint MP1's motions name (remap_motions)
             std::vector<uint8_t> rider;  // MP1's joint of each joint of the source's Bobsled Run rider (bobsled)
             std::vector<uint8_t> high_bytes, low_bytes, box_bytes, head_bytes, staff_bytes;
+            std::vector<std::vector<uint8_t>> poses; // MP3's win and lose poses of theirs (guest_dirs::take_poses)
             uint32_t dirs[SLOTS]{}; // the made-up dir of each slot, from MP1's file system's start; 0 none
             uint32_t face = 0;   // their face's file (FACE_DIR << 16 | file); 0 none
             uint32_t sign = 0;   // their pot sign's model (FACE_DIR << 16 | file); 0 none
@@ -5499,75 +5636,6 @@ namespace {
             return done;
         }
 
-        // An MTNX's tracks (16 bytes: kind, interpolation, first frame (signed), frames, 0x80, joint, its keys' first
-        // time and first value, key count) keep their keys' times (signed halfwords) from the file's +0x10 and their
-        // values (floats) from +0x14: a Hermite key (0x23CD) the value and its two slopes a frame, three floats (one
-        // with a single key), a linear one (0x4954) the value alone.
-        constexpr uint16_t HERMITE = 0x23CD, LINEAR = 0x4954;
-
-        // A motion (as the file system holds it: its size, compression 0, its data) retimed from its frames (+0xA) to
-        // `to`, fewer: each key's time scaled, each Hermite slope by the inverse, so it plays whole in that many
-        // frames. Empty if a track is of another kind or two of a track's keys would fall on one frame.
-        std::vector<uint8_t> retimed(const std::vector<uint8_t>& file, uint16_t to) {
-            constexpr size_t DATA = 8;
-            const uint32_t size = rom_u32(file, 0);
-            if (file.size() < DATA + 0x18 || rom_u32(file, 4) != 0 || rom_u32(file, DATA) != 0x4D544E58
-                || DATA + size > file.size()) {
-                return {};
-            }
-            std::vector<uint8_t> out = file;
-            const uint16_t from = rom_u16(out, DATA + 0xA), tracks = rom_u16(out, DATA + 8);
-            const uint32_t times = rom_u32(out, DATA + 0x10), values = rom_u32(out, DATA + 0x14);
-            if (to < 1 || to >= from || times > values || values > size || 0x18 + 4 * (size_t)tracks > size) {
-                return {};
-            }
-            const double k = (double)(to - 1) / (from - 1);
-            auto scaled = [&](uint16_t t) { return (uint16_t)(int16_t)std::lround((int16_t)t * k); };
-            std::vector<bool> time_done((values - times) / 2), value_done((size - values) / 4);
-            for (uint32_t t = 0; t < tracks; t++) {
-                const size_t track = DATA + rom_u32(out, DATA + 0x18 + 4 * (size_t)t);
-                if (track + 16 > DATA + size) {
-                    return {};
-                }
-                const uint16_t kind = rom_u16(out, track + 2), first = rom_u16(out, track + 4);
-                const uint16_t frames = rom_u16(out, track + 6), key = rom_u16(out, track + 10);
-                const uint16_t value = rom_u16(out, track + 12), keys = rom_u16(out, track + 14);
-                const bool slopes = kind == HERMITE && keys > 1;
-                if ((kind != HERMITE && kind != LINEAR) || key + (size_t)keys > time_done.size()
-                    || (slopes && value + 3 * (size_t)keys > value_done.size())) {
-                    return {};
-                }
-                const uint16_t start = scaled(first);
-                put_u16(&out[track + 4], start);
-                put_u16(&out[track + 6], (uint16_t)(scaled((uint16_t)(first + frames - 1)) - start + 1));
-                for (uint16_t i = 0; i < keys; i++) {
-                    const size_t at = DATA + times + 2 * ((size_t)key + i);
-                    if (!time_done[key + i]) {
-                        put_u16(&out[at], scaled(rom_u16(out, at)));
-                        time_done[key + i] = true;
-                    }
-                    if (i > 0 && (int16_t)rom_u16(out, at) <= (int16_t)rom_u16(out, at - 2)) {
-                        return {};
-                    }
-                }
-                for (size_t v = value; slopes && v < value + 3 * (size_t)keys; v++) {
-                    if ((v - value) % 3 == 0 || value_done[v]) {
-                        continue;
-                    }
-                    const size_t at = DATA + values + 4 * v;
-                    uint32_t bits = rom_u32(out, at);
-                    float slope;
-                    memcpy(&slope, &bits, 4);
-                    slope = (float)(slope / k);
-                    memcpy(&bits, &slope, 4);
-                    put_u32(&out[at], bits);
-                    value_done[v] = true;
-                }
-            }
-            put_u16(&out[DATA + 0xA], to);
-            return out;
-        }
-
         // MP1's scenes give some motions a length by the character's dir (the character table's, the stand-in's for a
         // guest), each the dir's own motion's: Chance Time (overlay 0x01, func_800F78C4) plays the winner's cheer, 0x39,
         // 70 frames for Mario and Peach and 60 for the rest. The player stops the motion there (func_80017DB0 gives it
@@ -5605,7 +5673,7 @@ namespace {
                     }
                     auto copy = copies.find(to);
                     if (copy == copies.end()) {
-                        std::vector<uint8_t> made = retimed(mine, to);
+                        std::vector<uint8_t> made = guest_dirs::retimed(mine, to);
                         if (made.empty()) {
                             made = mine;
                             put_u16(&made[8 + 0xA], to);
@@ -5746,7 +5814,7 @@ namespace {
                     const uint16_t to = own > 0 && own < from ? own : from;
                     auto copy = copies.find(to);
                     if (copy == copies.end()) {
-                        std::vector<uint8_t> file = to == from ? mine : retimed(mine, to);
+                        std::vector<uint8_t> file = to == from ? mine : guest_dirs::retimed(mine, to);
                         if (file.empty()) {
                             file = mine;
                             put_u16(&file[8 + 0xA], to);
@@ -6140,6 +6208,7 @@ namespace {
                 const int high = textured_colours(g.high_bytes), low = textured_colours(g.low_bytes);
                 fprintf(stderr, "[combined] MP1: %s's models' parts of colour alone given a texture of it: %d high, %d"
                     " low\n", g.name, high, low);
+                g.poses = guest_dirs::take_poses(rom, g.mp3_dir, guest_dirs::guests[&g - guests].first_pose);
                 g.box_bytes = box_of(rom, g);
                 g.head_bytes = guest_dirs::uncompressed(
                     guest_dirs::file_bytes(rom, MP3_FS, MP3_HEADS, g.mp3_character));
@@ -6484,6 +6553,7 @@ namespace {
                     guest_dirs::rest_model(rom, MP1_FS, g.source_dir, HIGH), "MP1", g.name);
                 const int motions = remap_motions(rom, at, g.joints);
                 guest_dirs::scale_root_motions(rom, at, DIR_FILES, g.high_bytes, "MP1", g.name);
+                guest_dirs::own_poses(rom, at, guest_dirs::MP1_POSES, g.poses, "MP1", g.name);
                 const std::vector<std::pair<uint32_t, const std::vector<uint8_t>*>> models = { { HIGH, &g.high_bytes },
                     { LOW, &g.low_bytes } };
                 for (const auto& [file, bytes] : models) {
@@ -6505,6 +6575,7 @@ namespace {
                 g.high_bytes.clear();
                 g.low_bytes.clear();
                 g.head_bytes.clear();
+                g.poses.clear();
                 fprintf(stderr, "[combined] MP1: %s's dirs at ROM 0x%zX, 0x%zX bytes, %d motions on MP3's joints, %d"
                     " retimed to a slot's length and %d cut to it\n", g.name, tables, rom.size() - tables, motions,
                     fitted, cut);

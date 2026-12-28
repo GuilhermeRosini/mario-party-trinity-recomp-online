@@ -7,6 +7,8 @@
 # config.cpp: its Graphics tab gets src/settings.cpp's options too, where inject.cmake defines COMBINED_SETTINGS.
 # runtime-patches/renderer.patch goes into MP3's RecompFrontend: its set_render_to_ram, read once as the renderer starts,
 # is read before each display list, so src/room_books.cpp can have a few frames copied to RDRAM.
+# runtime-patches/stick-repeat.patch goes into MP3's RecompFrontend too: recompui's stick repeat remembers the axis
+# that started it, so a stick resting slightly off centre stops repeating when released instead of staying latched.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
@@ -36,6 +38,7 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend stick-repeat.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||

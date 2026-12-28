@@ -398,10 +398,15 @@ static void text_set(s16 window, s32 message) {
 #define ON_STAR -1
 #define LABEL_W 80 // the label's lines, set from the left as every text: as wide as they are
 #define LABEL2_W 62
+#define OFF_X 160 // over the star's top point
+#define OFF_Y 16
+#define OFF_W 116
+#define OFF_SCALE 0.6f
 
 static s16 button_group;
 static s16 button_anims[GAMES];
 static s16 button_texts[2]; // the list's, a line each
+static s16 off_text = -1;   // over ALL
 static s16 arrow_anims[2];  // MP3's, the left and the right one
 static s32 button_games[GAMES]; // the games', top to bottom; 0 the list's
 static s32 button_count;
@@ -442,9 +447,26 @@ static void buttons_focus(s32 focus) {
     }
 }
 
+static s32 list_leaves_out(void);
+
+// Over ALL, why it is grey, where that is the list's doing: a game left out shows on its own button.
+static void off_text_show(s32 shown) {
+    if (shown == (off_text != -1)) {
+        return;
+    }
+    if (shown) {
+        off_text = text_make(OFF_X, OFF_Y, OFF_W, 0x14, OFF_SCALE, BUTTON_TEXT_PRIORITY);
+        text_set(off_text, (s32)(u32) "\x0B\x07\x0F" "Some Mini\x3DGames Off\x16\x19");
+    } else {
+        text_close(off_text);
+        off_text = -1;
+    }
+}
+
 static void buttons_hide(void) {
     s32 i;
 
+    off_text_show(FALSE);
     if (button_group != -1) {
         HuSprGrpKill(button_group);
         button_group = -1;
@@ -468,6 +490,7 @@ static void buttons_show(s32 easy) {
     s32 i;
 
     buttons_hide();
+    off_text_show(!easy && list_leaves_out());
     if (easy) {
         button_games[button_count++] = 0;
     } else {
@@ -577,16 +600,23 @@ static void icon_grey(s32 grey) {
 
 static s32 list_count(s32 game, s32 of_kind, s32 on);
 
-static s32 normal_draws_all(void) {
-    s32 here = games_here();
+// Whether Normal Play goes by the list too, and it leaves out a minigame of a game that is on.
+static s32 list_leaves_out(void) {
+    s32 on = choices.games & games_here();
     s32 i;
 
     for (i = 1; i <= GAMES; i++) {
-        if (choices.normal && game_here(i) && list_count(i, ALL_KINDS, FALSE) != 0) {
-            return FALSE;
+        if (choices.normal && (on >> (i - 1) & 1) && list_count(i, ALL_KINDS, FALSE) != 0) {
+            return TRUE;
         }
     }
-    return (choices.games & here) == here;
+    return FALSE;
+}
+
+static s32 normal_draws_all(void) {
+    s32 here = games_here();
+
+    return (choices.games & here) == here && !list_leaves_out();
 }
 
 // The list: a page for each game here, its logo at the top. A page has a line for all of its game's minigames, then each
@@ -1137,6 +1167,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
     button_group = -1;
     button_anims[0] = button_anims[1] = button_anims[2] = -1;
     button_texts[0] = button_texts[1] = -1;
+    off_text = -1;
     button_count = 0;
 
     func_8010E4BC_msetup(&models, 2, 0);
@@ -1237,6 +1268,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
                 HuAudFXPlay(SOUND_PRESS);
                 button_draw(focus, focus);
                 icon_grey(!normal_draws_all());
+                off_text_show(list_leaves_out());
                 button_say(focus, FALSE);
             } else {
                 HuAudFXPlay(SOUND_NO);

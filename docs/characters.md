@@ -302,6 +302,24 @@ was lost in the winner's music (issue 387, "does not play"). So a line more than
 its own (`Line`, and `CRY_WALUIGI` and `CRY_DAISY` for the cries) that brings it to their mean, or to the full 127.
 MP1's lines play at MP1's own volumes (mp1_voices), and need none.
 
+### Party Extras' characters
+
+Toad, Baby Bowser and Game Guy play in the slot of an MP3 character nobody picked (Mario's, Luigi's, Waluigi's or
+Wario's), and said that one's lines in all three games (#635). MP3 has clips of them for other things: Toad's four
+calls (0x298 to 0x29B), one of Baby Bowser's (0x2A0) and one of Game Guy's (0x2A1). Its `mp3_extra::voice`
+(lib/mario-party-3-recomp's src/game/extra_characters.cpp) says which stands for each of MP3's ten lines, and at what
+pitch: with one clip, a loss is it lower and a hurt it higher. MP3 asks it as each sound effect starts, so MP3's
+boards, minigames and results have theirs with nothing here.
+
+MP2's and MP1's minigames and scenes: guest_voices and mp1_voices take those clips from MP3 beside Waluigi's and
+Daisy's (`says`: who, and MP3's line, to MP3's sound and its pitch), and `dress` points a player's lines at its extra
+character's, in its own slot as in a stand-in's. The sounds of its body stay those of who it plays as. MP2's bank has
+the same recordings of Toad and Baby Bowser (0x11E to 0x121, 0x145), but none of Game Guy.
+
+MP1's and MP2's boards: their events play a player's voice from MP2's or MP1's sounds (mp3-patches/boards.c,
+`guest_voice` and `mp1_cry`), which MP3 doesn't ask about, so an extra character has MP3's line there, as Waluigi and
+Daisy do.
+
 ## MP1's models, motions and faces
 
 MP1 reads a character's files as MP2 does, `dir << 16 | file` from its character table (0x800C59A8, the dir at +4,
@@ -567,11 +585,14 @@ MP1's scenes play that are none of these are its results scenes' (0x40's 0x46E, 
 combined program leaves for MP3's Results.
 
 src/combined.cpp (mp1_voices) adds MP3's waves to MP1's ROM as it is loaded, to each of the two tables those its lines
-play: 28 to the main one, the winner's line's two to the title's. Their samples go after the ROM, and a new array
+play: 38 to the main one, the winner's line's five to the title's (Party Extras' among both). Their samples go after the ROM, and a new array
 after them. The main table's new array holds MP1's 411 sounds, then a sound for each of MP3's waves, then the rest of
 the old array moved down to make room (each pointer the more for it). The descriptor then points at the new array
-and counts 439 sounds. The title's, of 66, counts 68. While a stand-in plays, MP1's frames write its IDs in the FX table
-in the audio heap, fourteen when the main table is loaded and the cheer when the title's is, where they are still MP1's
+and counts 449 sounds. The title's, of 66, counts 71. Sounds of one wave (a line at two pitches, most of a body's)
+share its samples and wave table: MP1's audio heap has room for 0x1650 bytes more in the main table's array and no more,
+as the sound system's start gives up at the first block that does not fit, and MP1 then waits on a white screen
+(`Table::room`; an array that would take more is left out, with a line in the log). While a stand-in plays, MP1's frames write its IDs in the FX table
+in the audio heap, all its lines' when the main table is loaded and the cheer's when the title's is, where they are still MP1's
 own. Each ID becomes a plain sound, not a script: MP3's wave at the rate that gives MP3's rate and pitch in one, as an
 entry has no pitch (12500 Hz for a voice line). A sound of the body has MP3's volume where MP1's is a script, which has
 none in its entry. The minigame's end puts MP1's entries back.

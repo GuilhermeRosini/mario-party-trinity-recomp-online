@@ -40,6 +40,11 @@ namespace extra_guests {
     // `standing` is the model he has in `game` with the same joints. Empty if either is not as expected.
     Bytes moving_model(Game game, const Bytes& standing, const Bytes& moving, int look);
 
+    // model(), with a movement of its own to stand in, as every character's in either game has: a scene that asks for no
+    // movement plays that one. Game Guy's in MP3 has none, so his is the one Mario's model (`mario`) has, made over.
+    Bytes standing_model(Game game, const Bytes& mario, int look, const std::string& head, const std::string& body,
+        const std::string& face);
+
     // MP3's pictures of its head: 18x18, or for `tiny` 16x16; and its box on the status panel, 98x38, the head in it.
     const Bytes& head(int look, bool tiny);
     const Bytes& box(int look);

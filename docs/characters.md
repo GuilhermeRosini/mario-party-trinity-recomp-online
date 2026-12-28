@@ -342,6 +342,8 @@ own. `src/extra_guests.cpp` makes what the two games need from MP3's ROM as the 
 - A body: MP3's own model of theirs, its head's and body's meshes and its face's texture renamed to what MP2 or MP1
   looks a part up by, and its textures' names marked with the look, as a game keeps one texture of each name and Baby
   Bowser's three colours share theirs. Toad's two looks share a body, as Baby Bowser's three do: `BODIES`.
+  A model has a movement of its own, to stand in where a scene asks for none (MP2's ending); Game Guy's has none in MP3,
+  so his is Mario's, made over.
 - Movements: MP3 has only its own for them, so each of Mario's in MP2 and in MP1 is made over for the body
   (`mp3_extra`'s retarget, lib/mario-party-3-recomp's src/game/retarget.cpp), the way MP3's Party Extras makes MP3's.
 - A dir for each look in each slot it can have (`extra_dirs`, `mp1_guest_dirs::extra_dirs`), as Waluigi's and Daisy's.

@@ -2654,13 +2654,15 @@ namespace {
                     bodies[s][i] = body_name(uncompressed(file_bytes(rom, MP2_FS, MP2_SLOT_DIRS[s], 0xD1 + i)));
                 }
             }
+            const std::vector<uint8_t> mario = ::decoded(uncompressed(file_bytes(rom, MP2_FS, MP2_SLOT_DIRS[0], 0xD3)));
             uint32_t faces[extra_guests::LOOKS][2]{};
             append_extras(rom, MP2_FS, extra_guests::Game::MP2, DIR_FILES, 0xD1, MP2_SLOT_DIRS[0], 0xD3,
                 [&](int look, int s, const PutFile& put) {
                     uint32_t models[3];
                     for (int i = 0; i < 3; i++) {
                         models[i] = i == 1 && bodies[s][1] == bodies[s][0] ? models[0]
-                            : append_file(rom, plain_file(extra_guests::model(look, MP2_HEADS[s], bodies[s][i],
+                            : append_file(rom, plain_file(extra_guests::standing_model(
+                                extra_guests::Game::MP2, mario, look, MP2_HEADS[s], bodies[s][i],
                                 "c00" + std::to_string(s) + (i == 2 ? "n" : "l") + "_0_DEF")));
                         put(0xD1 + i, models[i]);
                     }
@@ -7030,6 +7032,7 @@ namespace {
                         guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[s], i == 0 ? HIGH : LOW)));
                 }
             }
+            const std::vector<uint8_t> mario = decoded(guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[0], LOW));
             uint32_t others[DIR_FILES - LOW - 1]{};
             guest_dirs::append_extras(rom, MP1_FS, extra_guests::Game::MP1, DIR_FILES, HIGH, SLOT_DIRS[0], LOW,
                 [&](int look, int s, const guest_dirs::PutFile& put) {
@@ -7037,7 +7040,8 @@ namespace {
                     for (int i = 0; i < 2; i++) {
                         if (i == 0 || bodies[s][1] != bodies[s][0]) {
                             std::vector<uint8_t> file = guest_dirs::plain_file(
-                                extra_guests::model(look, guest_dirs::MP1_HEADS[s], bodies[s][i], ""));
+                                extra_guests::standing_model(extra_guests::Game::MP1, mario, look,
+                                    guest_dirs::MP1_HEADS[s], bodies[s][i], ""));
                             textured_colours(file);
                             at = guest_dirs::append_file(rom, file);
                         }
@@ -7052,7 +7056,6 @@ namespace {
                     }
                 }, extra_dirs);
             // As fit_motions: a slot whose character's own is shorter has it that long.
-            const std::vector<uint8_t> mario = decoded(guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[0], LOW));
             for (const uint32_t f : TIMED_MOTIONS) {
                 const std::vector<uint8_t> his = decoded(guest_dirs::file_bytes(rom, MP1_FS, SLOT_DIRS[0], (int)f));
                 for (int s = 0; s < SLOTS && extra_dirs[0][0] != 0; s++) {

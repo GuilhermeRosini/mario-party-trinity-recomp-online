@@ -303,6 +303,30 @@ namespace {
         }
         return icon;
     }
+
+    // The movement `moving` has in it, made over for the look (extra_guests::moving_model). Empty if it can't be.
+    Bytes own_made_over(extra_guests::Game game, const Bytes& standing, const Bytes& moving, int look) {
+        const std::vector<mp3::Joint> from = mp3::read_joints(standing), start = mp3::read_joints(moving);
+        Movement movement = own_movement(moving);
+        if (looks.empty() || from.empty() || from.size() != start.size() || movement.tracks.empty()) {
+            return {};
+        }
+        // A joint that isn't moved is as this model has it, which is not how the one he stands in does.
+        for (uint32_t j = 0; j < start.size(); j++) {
+            for (uint8_t kind : { MOVE, TURN }) {
+                for (int axis = 0; axis < 3; axis++) {
+                    if (std::none_of(movement.tracks.begin(), movement.tracks.end(),
+                            [&](const Track& t) { return t.joint == j && t.kind == kind && t.axis == 'E' + axis; })) {
+                        const float value = kind == MOVE ? start[j].move[axis] : start[j].turn[axis];
+                        movement.tracks.push_back({ j, kind, (uint8_t)('E' + axis), { { 0, value, 0, 0 } } });
+                    }
+                }
+            }
+        }
+        const Look& l = looks[look];
+        return mp3::retarget(movement_file(movement), from,
+            game == extra_guests::Game::MP1 ? MP1_MARIO : mp3_extra::mario_build(), l.joints, l.body.build);
+    }
 }
 
 namespace extra_guests {
@@ -418,27 +442,18 @@ namespace extra_guests {
     }
 
     Bytes moving_model(Game game, const Bytes& standing, const Bytes& moving, int look) {
-        const std::vector<mp3::Joint> from = mp3::read_joints(standing), start = mp3::read_joints(moving);
-        Movement movement = own_movement(moving);
-        if (looks.empty() || from.empty() || from.size() != start.size() || movement.tracks.empty()) {
-            return {};
-        }
-        // A joint that isn't moved is as this model has it, which is not how the one he stands in does.
-        for (uint32_t j = 0; j < start.size(); j++) {
-            for (uint8_t kind : { MOVE, TURN }) {
-                for (int axis = 0; axis < 3; axis++) {
-                    if (std::none_of(movement.tracks.begin(), movement.tracks.end(),
-                            [&](const Track& t) { return t.joint == j && t.kind == kind && t.axis == 'E' + axis; })) {
-                        const float value = kind == MOVE ? start[j].move[axis] : start[j].turn[axis];
-                        movement.tracks.push_back({ j, kind, (uint8_t)('E' + axis), { { 0, value, 0, 0 } } });
-                    }
-                }
-            }
-        }
-        const Look& l = looks[look];
-        const Bytes made = mp3::retarget(movement_file(movement), from,
-            game == Game::MP1 ? MP1_MARIO : mp3_extra::mario_build(), l.joints, l.body.build);
+        const Bytes made = own_made_over(game, standing, moving, look);
         return made.empty() ? Bytes{} : with_movement(model(look, "", "", ""), movement_of(made));
+    }
+
+    Bytes standing_model(Game game, const Bytes& mario, int look, const std::string& head, const std::string& body,
+        const std::string& face) {
+        const Bytes theirs = model(look, head, body, face);
+        if (!own_movement(theirs).tracks.empty()) {
+            return theirs;
+        }
+        const Bytes made = own_made_over(game, mario, mario, look);
+        return made.empty() ? theirs : with_movement(theirs, movement_of(made));
     }
 
     const Bytes& head(int look, bool tiny) { return tiny ? looks[look].tiny_head : looks[look].head; }

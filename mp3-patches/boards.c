@@ -14941,11 +14941,14 @@ static void test_start(GuestBoard* g) {
 // the board comes back (the space's activation 5 events, its label2444). On a guest board whose game has its own scene,
 // that game's plays here instead, in place, in the guest game's own code (mp3-patches/chance_time.c), and the lander
 // is woken after its sleep to go on as after MP3's. MP2's boards: its Chance Time, and its Bowser space's roulette. An
-// MP1 board's ! and Bowser spaces are ? spaces of its own, whose happening plays MP1's (guest_mp1_space), so none
-// comes here. Traced (40, clear of the boards' own events' numbers: the scene, the player, what the
-// scene returned).
+// MP1 board's ! and Bowser spaces are ? spaces of its own, whose happening plays MP1's (guest_mp1_space), so none of
+// those comes here. The Bowser Phone (MB1Ev_ItemKoopaPhone) leaves the board for the same Bowser overlay, for the player
+// it called: on both games' boards that player gets the board's own Bowser space's scene, and the phone's user, woken,
+// goes on to the dice as after any other item (item_koopa_phone). Traced (40, clear of the boards' own events' numbers:
+// the scene, the player, what the scene returned).
 #define SCENE_CHANCE_TIME 0x6A
 #define SCENE_BOWSER 0x50
+#define PHONE_GAME 0xE // mbGameMode as the Bowser Phone leaves the board (func_800FCA4C_shared_board)
 // MP2's Bowser's Appearing Act, pending until the turn's end (mp3-patches/bowser_bomb.c's walk, as for a Bomb held):
 // boardData's byte 15 on a guest board, saved with the party.
 #define APPEARING_ACT_BYTE 15
@@ -14969,17 +14972,16 @@ static void scene_wake(void) {
     omDelPrcObj(NULL);
 }
 
-// Plays the guest's own scene for the current player: what it returned, 0 if it wasn't played (MP3's own then plays).
-static s32 guest_scene(GuestBoard* g, s32 scene) {
-    s32 cur = GwSystem.current_player_index;
+// Plays the guest's own scene for a player: what it returned, 0 if it wasn't played (MP3's own then plays).
+static s32 guest_scene(GuestBoard* g, s32 scene, s32 player) {
     s32 played = 0;
 
     switch (g->game) {
         case GAME_MP2:
             if (scene == SCENE_CHANCE_TIME) {
-                played = combined_mp2_chance_time(cur, 0);
+                played = combined_mp2_chance_time(player, 0);
             } else {
-                played = combined_mp2_bowser_space(cur);
+                played = combined_mp2_bowser_space(player);
                 if (played & 0x200) {
                     GwSystem.boardData.bytes[APPEARING_ACT_BYTE] = 1;
                 }
@@ -14988,10 +14990,13 @@ static s32 guest_scene(GuestBoard* g, s32 scene) {
                 }
             }
             break;
-        default: // MP1's: its ! and Bowser spaces play theirs as ? spaces (guest_mp1_space)
+        default: // MP1's: the Bowser Phone's alone, as its ! and Bowser spaces play theirs as ? spaces (guest_mp1_space)
+            if (scene == SCENE_BOWSER) {
+                played = combined_mp1_play(MP1_SCENE_BOWSER_SPACE, player);
+            }
             break;
     }
-    combined_board_trace(40, scene, cur, played);
+    combined_board_trace(40, scene, player, played);
     return played;
 }
 
@@ -15004,15 +15009,32 @@ s32 guest_appearing_act_take(void) {
     return 1;
 }
 
+// The Bowser Phone's scene, for the player it called. The board is paused and its boxes show the items while one is
+// used (MBItemSel): it goes on, and they show the coins and Stars again, before the scene moves any, as the Item Shop's
+// phone has them before its shop (MB1Ev_ItemShopPhone).
+static s32 guest_phone_scene(GuestBoard* g) {
+    func_8004A0E0_main();
+    MBStatusShrink(-1);
+    MBStatusItemDispSetAll(0);
+    MBStatusGrow(-1);
+    return guest_scene(g, SCENE_BOWSER, GwSystem.playerIndexVisitingBowser);
+}
+
 RECOMP_PATCH void func_800FF794_shared_board(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     GuestBoard* g = guest_board();
     s32 cur = GwSystem.current_player_index;
 
+    if (g != NULL && cur < 4 && arg0 == SCENE_BOWSER && mbGameMode == PHONE_GAME &&
+        (u32)GwSystem.playerIndexVisitingBowser < 4 && guest_phone_scene(g) != 0) {
+        scene_lander = HuPrcCurrentGet();
+        omAddPrcObj(scene_wake, 0x4800, 0, 0);
+        return;
+    }
     if (g != NULL && cur < 4 && arg1 == 0 && arg3 == 1 &&
         ((arg0 == SCENE_CHANCE_TIME && mbGameMode == 0x10) ||
          (arg0 == SCENE_BOWSER && mbGameMode == 6 && GwSystem.playerIndexVisitingBowser == cur &&
           MBMasuGet(MBMasuLinkMasuIdGet(GwPlayer[cur].clink, GwPlayer[cur].cidx))->space_type == SPACE_BOWSER)) &&
-        guest_scene(g, arg0) != 0) {
+        guest_scene(g, arg0, cur) != 0) {
         scene_lander = HuPrcCurrentGet();
         omAddPrcObj(scene_wake, 0x4800, 0, 0);
         return;
@@ -15022,6 +15044,13 @@ RECOMP_PATCH void func_800FF794_shared_board(s32 arg0, s32 arg1, s32 arg2, s32 a
     D_80105664_shared_board = 8;
     D_800D1380_main = arg2;
     D_80105666_shared_board = arg3;
+}
+
+// Asks for the board's exit, which the Bowser Phone does after its scene: not where that was played in place.
+RECOMP_PATCH void func_800FF7F0_shared_board(s32 arg0) {
+    if (scene_lander == NULL) {
+        D_800D530C_main = 1;
+    }
 }
 
 // The path a party starts on, its first space, as the board's own game puts every player there at a party's start: MP1's
@@ -15789,6 +15818,17 @@ s32 guest_reverse_skip(s16 space, s16 activation, void (*fn)(void)) {
     return 0;
 }
 
+// MP3's Bowser Phone. It returns only where its scene was played in place (guest_phone_scene): the turn then goes on from
+// before the dice, so what the phone set for the board it leaves is put back.
+static void item_koopa_phone(void) {
+    s32 mode = mbGameMode;
+    s16 wipe = D_800D1380_main;
+
+    MB1Ev_ItemKoopaPhone();
+    mbGameMode = mode;
+    D_800D1380_main = wipe;
+}
+
 // MP3's Warp Block, with the background's banks held, as MP2's (each board's item 2, Space Land's 8010B7C0) holds them
 // from the block's hit to the swap's end.
 static void item_warp_block(void) {
@@ -15811,7 +15851,7 @@ static void item_hooks_set(void) {
     MBItemHookSet(0xA, &MB1Ev_ItemNKinoko);
     MBItemHookSet(0xB, &MB1Ev_ItemRKinoko);
     MBItemHookSet(0xE, &MB1Ev_ItemShopPhone);
-    MBItemHookSet(0xF, &MB1Ev_ItemKoopaPhone);
+    MBItemHookSet(0xF, &item_koopa_phone);
     MBItemHookSet(0x10, &MB1Ev_ItemStarYoke);
     MBItemHookSet(0x11, &MB1Ev_ItemKeyManUse);
     MBItemHookSet(0x12, &MB1Ev_ItemNullUse);

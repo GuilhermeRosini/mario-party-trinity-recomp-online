@@ -2143,17 +2143,17 @@ bool combined_boards_costume_bought(uint8_t* rdram) {
 }
 
 // combined_board_costume(guest, chr): the MP2 data number (dir << 16 | file) of MP3's character chr's costume on guest
-// board, 0 for none (mp3-patches/boards.c's MBPlayerModelCreate): the bought one or board_costume's, a low and a high
+// board, 0 for none (mp3-patches/boards.c's player_costume): the bought one or board_costume's, a low and a high
 // model each (costume_files), the high one where Character Models is High Detail, as MP2's own swap reads its
-// costumes' (lib/mario-party-2-recomp's src/game/character_models.cpp).
+// costumes' (lib/mario-party-2-recomp's src/game/character_models.cpp). guest 0 is the board of MP3's own being played,
+// where only having one says something: its pieces are the characters' own files.
 extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
-    (void)rdram;
     const int id = (int)(int32_t)ctx->r4;
     const int chr = (int)(int32_t)ctx->r5;
     ctx->r2 = 0;
-    if (!playable(id) || chr < 0 || chr >= (int)costume_files.size()) return;
+    if ((id != 0 && !playable(id)) || chr < 0 || chr >= (int)costume_files.size()) return;
     const int bought = bought_costume();
-    const int costume = bought >= 0 ? bought : board_costume(boards[id - 1]);
+    const int costume = id == 0 ? combined_boards_costume(rdram) : bought >= 0 ? bought : board_costume(boards[id - 1]);
     // Yoshi with a colour of the bank's keeps it, and an outfit, which has a colour of its own for him, stays off him.
     if (costume < 0 || (chr == 3 && costume >= COMBINED_MP2_COSTUMES && combined_bank::yoshi() >= 0)) return;
     ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + (mp_character_models::high() ? 1 : 0)];

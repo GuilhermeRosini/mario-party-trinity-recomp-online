@@ -1,0 +1,1 @@
+- **The celebration music plays on into the results.** At the end of a party on a Mario Party 1 or 2 board the music started over when the results came up. Now it goes on from where it was, and on Mario Party 1's boards it is the Superstar's own tune, not the one from the bonus Stars before it. Thanks to EmotionalDaisy for the report.

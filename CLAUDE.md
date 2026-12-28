@@ -16,8 +16,12 @@ program built from the three games' own recomps (README).
   `tools/build.sh` and the branch beside a `_WIN32` one, and for both `cmake/inject.cmake`. The other build never runs
   those parts, so a break in them otherwise first shows at the next release and holds it up for a fix PR (v0.1.37: a
   `NameError` in `coff_names.py`, merged after a Linux build only).
-- A design call goes in `docs/decisions.md` (its next free number, never renumbered). Where no decision there answers a
-  question, `docs/vision.md` says how to choose.
+- `docs/vision.md` is where the game is going. Read it before starting any work here, not only when a question has no
+  answer, and weigh the work against it: what to do first, how far to take it, how it should look and play. Work that goes
+  against it, or that rests on a point under its To be settled, is raised before it is built, not decided in passing. The
+  pull request says which way it went and why when the page left a choice.
+- A design call goes in `docs/decisions.md` (its next free number, never renumbered). A decision there holds where it
+  differs from the vision, until it is made over.
 - The repository is public: write for a stranger, nothing about a contributor's machines, accounts or ROMs.
 
 ## Releasing

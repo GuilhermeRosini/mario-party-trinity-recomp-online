@@ -133,5 +133,7 @@ group.
 
 ## Open questions
 
+- The larger ones, about playing alone, progress, online play and where the game is going, are in `docs/vision.md`, To be
+  settled. Until one is settled there, the decisions here hold as they are.
 - What MP2's explanation and results screens should look like in the end (19).
 - Whether other items than the Bowser Bomb (29) get a new effect off their own game's boards.

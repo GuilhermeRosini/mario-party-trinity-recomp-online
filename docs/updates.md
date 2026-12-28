@@ -1,6 +1,6 @@
 # Updates
 
-The launcher looks for a newer release and can put it in place (decision 94). `src/updater.cpp` does the work and says at
+The launcher looks for a newer release and can put it in place (decision 95). `src/updater.cpp` does the work and says at
 its top what it takes and refuses, and how the files are swapped; `src/update_page.cpp` is its page.
 
 What a release has to have for it, or players of older versions can't update to it:

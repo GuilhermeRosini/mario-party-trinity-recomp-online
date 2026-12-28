@@ -2376,6 +2376,48 @@ static void GuestHappening(void) {
     }
 }
 
+// The colour of a player's panel by the space landed on (1 blue, 2 red, 4 green), which picks the sides of the round's
+// minigame. MP3's (1006F0.c), and on an MP1 board MP1's (its SetPlayerLandedSpaceType, 4D770.c): a Bowser space is red
+// and a Mini-Game, Mushroom or Chance Time one blue, where MP3's is green for the ? and Item spaces they are here.
+RECOMP_PATCH void MBPlayerMasuColorSet(s16 playerNo, s16 spaceType) {
+    GW_PLAYER* player = MBPlayerGet(playerNo);
+    GuestBoard* g = guest_board();
+    s32 mark;
+
+    if (g != NULL && g->game == GAME_MP1) {
+        mark = guest_mark(MBMasuLinkMasuIdGet(player->clink, player->cidx));
+        if (mark == MP1_BOWSER) {
+            player->color = 2;
+            return;
+        }
+        if (mark != 0 || spaceType == SPACE_ITEM) {
+            player->color = 1;
+            return;
+        }
+    }
+    switch (spaceType) {
+        case SPACE_BLUE:
+            player->color = 1;
+            break;
+        case SPACE_RED:
+        case SPACE_BOWSER:
+            player->color = 2;
+            break;
+        case SPACE_NONE:
+        case SPACE_HAPPENING:
+        case SPACE_CHANCE_TIME:
+        case SPACE_ITEM:
+        case SPACE_BANK:
+        case SPACE_BATTLE:
+        case SPACE_GAME_GUY:
+            player->color = 4;
+            break;
+        default:
+            player->color = 0;
+            break;
+    }
+}
+
 // MP3's bank, shop and Boo at the guest's: Chilly Waters' own events, each run with the guest's spaces in the places of
 // Chilly's it knows (its bank, shop or Boo space, and where the bank, shopkeeper or Boo stands). Two spaces trade places
 // whole for the event, so the board looks the same throughout; each guest one pairs with its nearest bank, shop or Boo.
@@ -5439,14 +5481,15 @@ void mp1_turn_start(void) {
     }
 }
 
-void mp1_block_after(void) {
+// Returns the space a Warp put the player on, -1 none.
+s16 mp1_block_after(void) {
     s32 cur = GwSystem.current_player_index;
     s32 kind = mp1_block;
 
     mp1_turn = 0;
     mp1_block = -1;
     if (kind < 0 || cur >= 4) {
-        return;
+        return -1;
     }
     combined_board_trace(33, cur, kind, mbWalkNum);
     if (kind == MP1_PLUS) {
@@ -5459,7 +5502,9 @@ void mp1_block_after(void) {
         MBItemWarpBlockSwapPlayerSet(mp1_warp_to);
         MBItemWarpBlockSwapCreate();
         mp1_warp_to = -1;
+        return mp1_player_space(cur);
     }
+    return -1;
 }
 
 // A computer's answer at a station, MP2's (its 801104E0, by the station: 80112780, 801127A4, 801127C8): no with under

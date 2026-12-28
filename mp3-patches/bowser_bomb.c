@@ -1292,7 +1292,7 @@ void mp1_event_block_land(s16 space);
 // boards.c's: a player's turn begins, for MP1's blocks where the party has them.
 void mp1_turn_start(void);
 // boards.c's: what MP1's block a roll was does, after the roll and before the walk.
-void mp1_block_after(void);
+s16 mp1_block_after(void);
 // boards.c's: a guest board's own at the round's start, before the board's own events then.
 void combined_round_start(void);
 // boards.c's: a reversed walk on a guest board, its next space set after a space's events, which stand aside where
@@ -1303,6 +1303,7 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
     event_list_entry *entry;
     Process *proc;
     s16 prevSpace;
+    s16 warped;
     s32 ret;
 
     // The round's end: the Bomb goes off before the board's own.
@@ -1356,7 +1357,11 @@ RECOMP_PATCH s32 MBMasuEventCall(s16 arg0, s16 arg1) {
         mp1_event_block_land(arg0);
     }
     if (arg1 == 9) {
-        mp1_block_after();
+        // MP1's Warp put the player on another space, which the walk of none after it doesn't make the current one.
+        warped = mp1_block_after();
+        if (warped >= 0) {
+            prevSpace = warped;
+        }
     }
     if (arg0 >= 0) {
         guest_reverse_walk(arg0, arg1);

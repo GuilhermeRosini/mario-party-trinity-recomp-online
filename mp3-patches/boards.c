@@ -2047,6 +2047,13 @@ static s32 baby_bowser_place(void) {
     return -1;
 }
 
+// A Star place while neither the Star nor a Toad is there: on an MP2 board the blue space MP2's board file has at every
+// one of them, but at Baby Bowser's a space of no kind (guest_black_star). An MP1 board's with a Star that travels are
+// mp1_star_places_set's; else none.
+static void star_place_clear(s32 at) {
+    MBMasuTypeSet(mb1ev_StarMasu[at], guest_mp2_board() && at != baby_bowser_place() ? 1 : 0);
+}
+
 static void baby_bowser_kill(void) {
     if (baby_bowser != NULL) {
         MBModelKill(baby_bowser);
@@ -2136,7 +2143,7 @@ static void stars_rebuild(void) {
 
     for (i = 0; i < STAR_POSITIONS_TOTAL; i++) {
         star_figure_kill(i);
-        MBMasuTypeSet(mb1ev_StarMasu[i], 0);
+        star_place_clear(i);
     }
     baby_bowser_kill();
     MB1Ev_StarMasuInit();
@@ -3698,12 +3705,13 @@ static void guest_events_add(GuestBoard* g) {
 // never placed and never found.
 //
 // The blocks MP3 places go on any of the guest's blue spaces. MBMasuBlockTblSet's table is the spaces MP3 keeps them
-// off (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest), and a guest board keeps them off
-// none: with its blue spaces listed there, a board of 31 or fewer would have nowhere left to hide one.
+// off (MBMasuBlockGet counts the blue spaces less those, and picks one of the rest): on an MP2 board its Star places, as
+// each of MP2's boards has it (its 80055980's table), on an MP1 board none. With all its blue spaces listed there, a
+// board of 31 or fewer would have nowhere left to hide one.
 #define NO_COIN_BLOCK 0x7FFD
 #define NO_STAR_BLOCK 0x7FFE
 #define NO_ITEM_BLOCK 0x7FFF
-static s16 guest_blocks[1] = { -1 };
+static s16 guest_blocks[STAR_POSITIONS_TOTAL + 1];
 
 #define TEST_BONUS 0x4000 // GuestBoard's options: a test's Bonus on (COMBINED_BOARD_BONUS): the hidden blocks there
 #define TEST_TOADS 0x8000 // and a test's fake Toad (COMBINED_BOARD_TOADS) at the test's start (test_star)
@@ -3712,6 +3720,13 @@ static s16 guest_blocks[1] = { -1 };
                           // parade (COMBINED_BOARD_PARADE) or Space Land's speed traps (COMBINED_BOARD_TRAP)
 
 static void guest_blocks_set(GuestBoard* g) {
+    s32 n = 0;
+
+    while (g->game == GAME_MP2 && n < g->stars && n < STAR_POSITIONS_TOTAL) {
+        guest_blocks[n] = g->starMasu[n];
+        n++;
+    }
+    guest_blocks[n] = -1;
     MBMasuBlockTblSet(guest_blocks);
     kakusiMasuItem = NO_ITEM_BLOCK;
     if (g->game == GAME_MP1) {
@@ -4809,7 +4824,7 @@ static void fake_toad_event(s32 fake) {
             guest_sound(0x36C);
             star_figure_kill(fake);
             FAKE_TOAD = 0;
-            MBMasuTypeSet(mb1ev_StarMasu[fake], 0);
+            star_place_clear(fake);
             func_800EBDAC_shared_board();
             HuPrcSleep(20);
             wl_say(MP2_BABY_BOWSER_SPEAKER, 0x22E);
@@ -5129,12 +5144,12 @@ static void mp1_say(s32 speaker, s32 id) {
 }
 
 // A space it can be hidden on: a blue or red one without one of MP3's hidden blocks, and no Star place, which is blue
-// only until the Star has been there (mp1_star_places_set).
+// only while the Star is elsewhere (mp1_star_places_set, star_place_clear).
 static s32 mp1_event_space(s32 space) {
     s32 type = MBMasuGet(space)->space_type;
     s32 i;
 
-    for (i = 0; mp1_star_travels(guest_board()) && i < STAR_POSITIONS_TOTAL; i++) {
+    for (i = 0; (mp1_star_travels(guest_board()) || guest_mp2_board()) && i < STAR_POSITIONS_TOTAL; i++) {
         if (mb1ev_StarMasu[i] == space) {
             return FALSE;
         }
@@ -16377,7 +16392,6 @@ static void guest_object_setup(GuestBoard* g) {
         D_8011D37C_ChillyWaters[i] = mb1ev_StarGuideMasu[i];
         D_8011D334_ChillyWaters[i][0] = 0;
         D_8011D334_ChillyWaters[i][1] = 0;
-        MBMasuTypeSet(mb1ev_StarMasu[i], 0);
     }
     if (guest_mp3_boo(g)) {
         D_8011D39C_ChillyWaters[0] = g->booMasu[0];
@@ -16397,6 +16411,9 @@ static void guest_object_setup(GuestBoard* g) {
         yti_star_set(); // its star at its island's place, not where MP3's shuffle put it
     }
     test_star(g);
+    for (i = 0; i < g->stars; i++) { // now that the Star's place, and so Baby Bowser's, is known
+        star_place_clear(i);
+    }
     mp1_star_places_set(g);
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();

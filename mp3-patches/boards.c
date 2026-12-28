@@ -3015,7 +3015,8 @@ static const u16 bank_lines[][2] = {
 };
 // The item shop: MP3's (its shared code, w06's 39AD50.c), whose welcome has MP2's choices in MP3's order (buy, nothing,
 // the map). MP3's full-items line (0x3B02) stays: MP2's says one item only, MP3's rules give three. Its lists of items
-// and prices (0x3B05 on) stay MP3's, which name the items this party sells.
+// and prices (0x3B05 on) stay MP3's, which name the items this party sells, but for those the board can't use
+// (combined_shop_menu).
 static const u16 shop_lines[][2] = {
     { 0x3B00, 0x1EE }, // welcome: buy, nothing, the map
     { 0x3B01, 0x1EF }, // not enough coins
@@ -3031,6 +3032,7 @@ static char line_text[256] __attribute__((aligned(8)));
 static s32 line_swapped; // the window being made says MP2's line (its speaker gets MP2's portrait)
 
 s32 combined_board_message(s32 id, char* text);
+s32 combined_shop_menu(s32 msg); // mp3-patches/items.c's
 
 static s32 table_line(const u16 (*lines)[2], s32 count, s32 msg) {
     s32 i;
@@ -3053,6 +3055,9 @@ static s32 guest_line(s32 msg) {
     }
     if (g != NULL && g->game == GAME_MP1 && star_lines_on) {
         return table_line(mp1_star_lines, ARRAY_COUNT(mp1_star_lines), msg);
+    }
+    if (g != NULL) {
+        msg = combined_shop_menu(msg);
     }
     if (g == NULL || g->game != GAME_MP2) {
         return msg;

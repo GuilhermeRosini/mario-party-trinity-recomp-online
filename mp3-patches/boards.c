@@ -17172,22 +17172,34 @@ void func_800500E0_main(s32); // saves the party too
 void combined_board_count(s32 guest_id, s32 chr);
 __asm__(".globl combined_board_count\n combined_board_count = 0x8F000FB4\n");
 
-// The coin bank's (src/bank.cpp): a party's coins and Stars in, and the coins they came to. mp3-patches/results.c says
-// so on the Results screen, once.
-s32 combined_bank_deposit(s32 coins, s32 stars);
+// The coin bank's (src/bank.cpp): a party's coins and Stars in, with the percent more the Player Bank and the Winner Bank
+// give for it, for the one in use, and the coins they came to. mp3-patches/results.c says so on the Results screen, once.
+s32 combined_bank_deposit(s32 coins, s32 stars, s32 players, s32 winner);
 __asm__(".globl combined_bank_deposit\n combined_bank_deposit = 0x8F000FCC\n");
 s32 party_banked;
 
 static void party_bank(void) {
+    static const u8 by_players[4 + 1] = { 0, 0, 16, 33, 50 }; // the Player Bank's, by how many people played
+    static const u8 by_computer[4] = { 4, 6, 8, 10 };         // the Winner Bank's for each computer beaten, Easy first
     s32 coins = 0;
     s32 stars = 0;
+    s32 people = 0;
+    s32 beaten = 0;
     s32 i;
 
-    for (i = 0; i < 4; i++) {
-        coins += GwPlayer[i].coin;
-        stars += GwPlayer[i].star;
+    // From the last to the first, so the one person's place has every computer behind them counted.
+    for (i = 3; i >= 0; i--) {
+        const s32 player = RESULTS_ORDER[i];
+
+        coins += GwPlayer[player].coin;
+        stars += GwPlayer[player].star;
+        if (!(GwPlayer[player].stat & PLAYER_IS_CPU)) {
+            people++;
+        } else if (people == 0) {
+            beaten += by_computer[GwPlayer[player].cpu_difficulty & 3];
+        }
     }
-    party_banked = combined_bank_deposit(coins, stars);
+    party_banked = combined_bank_deposit(coins, stars, by_players[people], people == 1 ? beaten : 0);
 }
 
 // The save's party closed, as boardresult closes it on its way out (func_8010BAD8_boardresult, below), which a guest's

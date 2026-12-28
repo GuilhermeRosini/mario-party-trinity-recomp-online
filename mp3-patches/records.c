@@ -50,6 +50,12 @@ s32 combined_bank_yoshis(void);
 s32 combined_bank_yoshi(s32 colour, s32 price);
 __asm__(".globl combined_bank_yoshis\n combined_bank_yoshis = 0x8F000FF8\n"
         ".globl combined_bank_yoshi\n combined_bank_yoshi = 0x8F000FFC\n");
+// The special banks, in the same way again (src/bank.h's order): bought, and from bit 20 the one in use + 1, -1 without
+// MP1; and one put to use, or out of it for the plain bank.
+s32 combined_bank_specials(void);
+s32 combined_bank_special(s32 special, s32 price);
+__asm__(".globl combined_bank_specials\n combined_bank_specials = 0x8F001008\n"
+        ".globl combined_bank_special\n combined_bank_special = 0x8F00100C\n");
 // mp3-patches/minigame_room.c's: words and a number added to a text, and where it ends then.
 char* text_add(char* at, const char* text);
 char* number_add(char* at, s32 n);
@@ -93,6 +99,7 @@ extern u8 D_800A2194_main[];   // each letter's width
 #define BUTTON_A 0x8000
 #define BUTTON_B 0x4000
 #define BUTTON_Z 0x2000
+#define BUTTON_START 0x1000
 #define BUTTON_LEFT 0x0200
 #define BUTTON_RIGHT 0x0100
 #define BUTTON_L 0x0020
@@ -503,9 +510,10 @@ static s32 board_read(s32 game, s32 board, u8* counts) {
 }
 
 // The coin bank's page: its lines, made and shown one by one as a board's are, MP3's "Back" last in its own place, and
-// over it Z's, for Yoshi's colours, and, where there are costumes, A's. Its two numbers have windows of their own, as the tab stops are too far apart
-// to end both at one place.
-#define BANK_WINDOWS 11 // its lines, and the numbers' windows
+// over it what it sells, each with its button: the costumes, where there are any, Yoshi's colours, and the special banks,
+// where MP1 is there to play them. Its two numbers have windows of their own, as the tab stops are too far apart to end
+// both at one place.
+#define BANK_WINDOWS 12 // its lines, and the numbers' windows
 #define BACK_TOP ((s32)BOARD_LAYOUT[BOARD_LINES - 1][1])
 
 static s16 text_window(s32 text, s32 left, s32 top, s32 width, s32 height) {
@@ -524,26 +532,34 @@ static s16 value_window(const char* text, s32 left, s32 top) {
     return text_window((s32)(u32)text, left + VALUE_END - width, top, width + VALUE_ROOM, TEXT_H);
 }
 
+// The buttons that open a page of what it sells.
+static s32 bank_buttons(void) {
+    return BUTTON_Z | (combined_bank_costumes() < 0 ? 0 : BUTTON_A) | (combined_bank_specials() < 0 ? 0 : BUTTON_START);
+}
+
 static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
     static const struct {
         s16 top;
+        u16 button; // the line's own, 0 none
         const char* words;
     } lines[] = {
-        { 0, "\x0B\x05" "Coin Bank\x08" },
-        { 17, "\x0B" "Coins in the bank" },
-        { 31, "\x0B" "Stars brought home" },
-        { 48, "\x0B" "Every party\\s coins go in here\x82" },
-        { 62, "\x0B" "with 50 more for each Star\x85" },
-        { 76, "\x0B" "Spend them in the Mini=Game Room\x85" },
-        { 93, "\x0B!\x85\x85\x85" "Costumes" }, // 0x21, the A button
-        { 107, "\x0B\x27\x85\x85\x85" "Yoshi\\s Colors" }, // 0x27, Z
+        { 0, 0, "\x0B\x05" "Coin Bank\x08" },
+        { 14, 0, "\x0B" "Coins in the bank" },
+        { 26, 0, "\x0B" "Stars brought home" },
+        { 40, 0, "\x0B" "Every party\\s coins go in here\x82" },
+        { 52, 0, "\x0B" "with 50 more for each Star\x85" },
+        { 64, 0, "\x0B" "Spend them in the Mini=Game Room\x85" },
+        { 78, BUTTON_A, "\x0B!\x85\x85\x85" "Costumes" }, // 0x21, the A button
+        { 90, BUTTON_Z, "\x0B\x27\x85\x85\x85" "Yoshi\\s Colors" }, // 0x27, Z
+        { 102, BUTTON_START, "\x0B" "START\x85\x85\x85" "Special Banks" },
     };
+    const s32 buttons = bank_buttons();
     const s32 values[2] = { combined_bank_coins(), combined_bank_stars() };
     s32 count = 0;
     s32 i;
 
     for (i = 0; i < ARRAY_COUNT(lines); i++) {
-        if (i == ARRAY_COUNT(lines) - 2 && combined_bank_costumes() < 0) {
+        if (lines[i].button & ~buttons) {
             continue;
         }
         windows[count++] = text_window((s32)(u32)lines[i].words, x, y + lines[i].top, TEXT_W, TEXT_H);
@@ -563,7 +579,8 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 // numbers), MP2's five and the five outfits themed on a board, and Yoshi's ten colours (src/yoshi.cpp's), each with its
 // price until it is bought, then whether it is on. An outfit's board has to be played first. The glove picks one: A asks
 // before it buys one, which puts it on, and puts a bought one on or takes it off. All four players wear a costume, on
-// every board (src/boards.cpp's combined_boards_costume); Yoshi has his colour in every scene of the three games.
+// every board (src/boards.cpp's combined_boards_costume); Yoshi has his colour in every scene of the three games. The
+// four special banks have one page, and what each does is in its question.
 #define SHOP_ROWS 5 // a page's, of its own numbers
 #define COSTUME_PRICE 500
 #define SHOP_TOP 36
@@ -575,8 +592,8 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 #define ROW_INDENT "\x1A\x1A" // the glove's room
 #define ROW(name) ROW_INDENT "\x0C" name "\x0D"
 
-// Its pages: the costumes and the colours, each a page and its second.
-enum { SHOP_COSTUMES, SHOP_OUTFITS, SHOP_YOSHI, SHOP_YOSHI_2 };
+// Its pages: the costumes and the colours, each a page and its second, and the special banks, one alone.
+enum { SHOP_COSTUMES, SHOP_OUTFITS, SHOP_YOSHI, SHOP_YOSHI_2, SHOP_BANKS };
 
 static const char* const costume_names[2 * SHOP_ROWS] = { "Cowboy", "Pirate", "Wizard", "Space", "Explorer",
     "Birthday Cake", "Battle Canyon", "Bowser Land", "Chilly Waters", "Creepy Cavern" };
@@ -591,7 +608,21 @@ static const struct {
     { "a yellow", "green", 200 }, { "a brown", "beige", 200 }, { "an orange", "dark blue", 200 },
     { "a purple", "magenta", 200 }, { "a black", "white", 500 }, { "a white", "light blue", 500 },
 };
+static const struct {
+    const char* name;
+    const char* does; // two lines
+    s16 price;
+} specials[] = {
+    { "Lucky Box", "Every party\\s coins\x0A" "come to a tenth more\x85", 1000 },
+    { "Casino Box", "Stop its light\xC2 You get half\x0A" "the coins\x82 all\x82 or double\x85", 1000 },
+    { "Player Bank", "The more people play\x82 the more\x0A" "coins\x82 up to half again for four\x85", 1500 },
+    { "Winner Bank", "Play alone\xC2 Each computer you\x0A" "beat is worth more coins\x85", 1500 },
+};
 static char shop_text[160] __attribute__((aligned(8)));
+
+static s32 shop_price(s32 page, s32 item) {
+    return page == SHOP_BANKS ? specials[item].price : page >= SHOP_YOSHI ? yoshis[item].price : COSTUME_PRICE;
+}
 
 // What the list says for one that can't be bought, until A or B.
 static void shop_refuse(s16 list) {
@@ -603,7 +634,7 @@ static void shop_refuse(s16 list) {
 }
 
 // What an unbought one's A says and asks, in the list's place; whether to buy it.
-static s32 shop_ask(s16 list, s32 colours, s32 item, s32 price, s32 coins, s32 locked) {
+static s32 shop_ask(s16 list, s32 page, s32 item, s32 price, s32 coins, s32 locked) {
     char* at = text_add(shop_text, "\x0B");
 
     if (locked) {
@@ -622,7 +653,14 @@ static s32 shop_ask(s16 list, s32 colours, s32 item, s32 price, s32 coins, s32 l
     }
     HuAudFXPlay(SOUND_YES);
     at = text_add(at, "Buy ");
-    if (colours) {
+    if (page == SHOP_BANKS) {
+        at = text_add(at, "the ");
+        at = text_add(at, specials[item].name);
+        at = text_add(at, " for ");
+        at = number_add(at, price);
+        at = text_add(at, " coins\xC3\x0A");
+        at = text_add(at, specials[item].does);
+    } else if (page >= SHOP_YOSHI) {
         at = text_add(at, yoshis[item].skin);
         at = text_add(at, " Yoshi with\x0A");
         at = text_add(at, yoshis[item].shoes);
@@ -647,7 +685,7 @@ static s32 shop_ask(s16 list, s32 colours, s32 item, s32 price, s32 coins, s32 l
 // From `page`, a first one, until B there.
 static void shop_page(s32 page, s16 x, s16 y) {
     static const char* const titles[] = { "\x0B\x05" "Costumes\x08", "\x0B\x05" "Board Outfits\x08",
-        "\x0B\x05" "Yoshi\\s Colors\x08", "\x0B\x05" "Yoshi\\s Colors\x08" };
+        "\x0B\x05" "Yoshi\\s Colors\x08", "\x0B\x05" "Yoshi\\s Colors\x08", "\x0B\x05" "Special Banks\x08" };
     static const char* const rows[] = {
         "\x0B" ROW("Cowboy") "\x0A" ROW("Pirate") "\x0A" ROW("Wizard") "\x0A" ROW("Space") "\x0A" ROW("Explorer") "\x0A"
             ROW("Board Outfits\x85\x85\x85"),
@@ -656,8 +694,11 @@ static void shop_page(s32 page, s16 x, s16 y) {
         "\x0B" ROW("Red") "\x0A" ROW("Light Blue") "\x0A" ROW("Pink") "\x0A" ROW("Blue") "\x0A" ROW("Yellow") "\x0A"
             ROW("More Colors\x85\x85\x85"),
         "\x0B" ROW("Brown") "\x0A" ROW("Orange") "\x0A" ROW("Purple") "\x0A" ROW("Black") "\x0A" ROW("White"),
+        "\x0B" ROW("Lucky Box") "\x0A" ROW("Casino Box") "\x0A" ROW("Player Bank") "\x0A" ROW("Winner Bank"),
     };
-    const s32 colours = page >= SHOP_YOSHI;
+    const s32 banks = page == SHOP_BANKS;
+    const s32 colours = page == SHOP_YOSHI;
+    const s32 count = banks ? ARRAY_COUNT(specials) : SHOP_ROWS; // on each of its pages
     s16 lines[4];
     s16 values[1 + SHOP_ROWS];
     s16 list;
@@ -669,18 +710,18 @@ static void shop_page(s32 page, s16 x, s16 y) {
     lines[2] = text_window(MSG_BACK, x, y + BACK_TOP, TEXT_W, TEXT_H);
     list = lines[3] = text_window((s32)(u32)"\x0B", x, y + SHOP_TOP, TEXT_W, SHOP_LIST_H);
     while (1) {
-        state = colours ? combined_bank_yoshis() : combined_bank_costumes();
+        state = banks ? combined_bank_specials() : colours ? combined_bank_yoshis() : combined_bank_costumes();
         coins = combined_bank_coins();
         sprintf(line_text[0], "\x0B%d", (int)coins);
         values[0] = value_window(line_text[0], x, y + 17);
-        for (i = 0; i < SHOP_ROWS; i++) {
+        for (i = 0; i < count; i++) {
             item = (page & 1) * SHOP_ROWS + i;
             if (state >> item & 1) {
                 sprintf(line_text[1 + i], state >> 20 == item + 1 ? "\x0B\x07On\x08" : "\x0B\x06" "Bought\x08");
             } else if (state >> (10 + item) & 1) {
                 sprintf(line_text[1 + i], "\x0B" "Not yet");
             } else {
-                sprintf(line_text[1 + i], "\x0B%d", colours ? yoshis[item].price : COSTUME_PRICE);
+                sprintf(line_text[1 + i], "\x0B%d", shop_price(page, item));
             }
             values[1 + i] = value_window(line_text[1 + i], x, y + SHOP_TOP + i * SHOP_H);
         }
@@ -692,28 +733,29 @@ static void shop_page(s32 page, s16 x, s16 y) {
         if (i < 0 && (page & 1) == 0) {
             break;
         }
-        if (i < 0 || i >= SHOP_ROWS) { // the other page, B's from the second
+        if (i < 0 || i >= count) { // the other page, B's from the second
             HuAudFXPlay(SOUND_PAGE);
             page ^= 1;
             row = (page & 1) == 0 ? SHOP_ROWS : 0;
             func_8005B43C_main(lines[0], (s32)(u32)titles[page], -1, -1);
-            windows_end(values, 1 + SHOP_ROWS);
+            windows_end(values, 1 + count);
             continue;
         }
         row = i;
         item = (page & 1) * SHOP_ROWS + row;
-        price = colours ? yoshis[item].price : COSTUME_PRICE;
+        price = shop_price(page, item);
         bought = state >> item & 1;
         if (!bought) {
-            windows_end(values + 1, SHOP_ROWS);
+            windows_end(values + 1, count);
         }
-        if ((bought || shop_ask(list, colours, item, price, coins, state >> (10 + item) & 1)) &&
-            (colours ? combined_bank_yoshi(item, price) : combined_bank_costume(item, price))) {
+        if ((bought || shop_ask(list, page, item, price, coins, state >> (10 + item) & 1)) &&
+            (banks ? combined_bank_special(item, price)
+                : colours ? combined_bank_yoshi(item, price) : combined_bank_costume(item, price))) {
             HuAudFXPlay(bought ? SOUND_YES : SOUND_BOUGHT);
         }
-        windows_end(values, bought ? 1 + SHOP_ROWS : 1);
+        windows_end(values, bought ? 1 + count : 1);
     }
-    windows_end(values, 1 + SHOP_ROWS);
+    windows_end(values, 1 + count);
     windows_end(lines, ARRAY_COUNT(lines));
     HuPrcSleep(3);
 }
@@ -816,11 +858,11 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         do {
             HuPrcVSleep();
             pressed = (PRESSED & (BUTTON_B | (castle_game_count > 1 ? BUTTON_L | BUTTON_R : 0))) |
-                      (game == PAGE_BANK ? PRESSED & (combined_bank_costumes() < 0 ? BUTTON_Z : BUTTON_A | BUTTON_Z)
+                      (game == PAGE_BANK ? PRESSED & bank_buttons()
                                          : (PRESSED | func_801130E8_option(0)) & (BUTTON_LEFT | BUTTON_RIGHT));
         } while (pressed == 0);
         if (!(pressed & BUTTON_B)) {
-            if (pressed & (BUTTON_A | BUTTON_Z)) {
+            if (pressed & (BUTTON_A | BUTTON_Z | BUTTON_START)) {
                 HuAudFXPlay(SOUND_YES);
                 castle_tabs_end();
             } else if (pressed & (BUTTON_L | BUTTON_R)) {
@@ -845,8 +887,8 @@ RECOMP_PATCH void func_8010C3E4_option(s32 file, s16 x, s16 y) {
         if (pressed & BUTTON_B) {
             break;
         }
-        if (pressed & (BUTTON_A | BUTTON_Z)) {
-            shop_page(pressed & BUTTON_A ? SHOP_COSTUMES : SHOP_YOSHI, x, y);
+        if (pressed & (BUTTON_A | BUTTON_Z | BUTTON_START)) {
+            shop_page(pressed & BUTTON_A ? SHOP_COSTUMES : pressed & BUTTON_Z ? SHOP_YOSHI : SHOP_BANKS, x, y);
             castle_tabs(page, y + TABS_Y);
         }
     }

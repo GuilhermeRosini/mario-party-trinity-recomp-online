@@ -1,5 +1,5 @@
-// The coin bank's costume and Yoshi's colour, and what it held (src/bank.cpp), for the boards, for its scene and for
-// an online match's files.
+// The coin bank's costume and Yoshi's colour, its special bank, and what it held (src/bank.cpp), for the boards, for its
+// scene and for an online match's files.
 
 #pragma once
 
@@ -11,6 +11,14 @@ namespace combined_bank {
     int worn();
     // The bought colour Yoshi has (src/yoshi.h), the host's in an online match; -1 his own green.
     int yoshi();
+    // The special banks, in the order they are sold in: MP1's Lucky Box and Casino Box, and the program's two.
+    enum { LUCKY_BOX, CASINO_BOX, PLAYER_BANK, WINNER_BANK, SPECIALS };
+    // The one in use, the host's in an online match; -1 the plain bank, or no MP1 to play its scene.
+    int special();
+    // What it gave the last party, the Casino Box's bet not among it.
+    int extra();
+    // The Casino Box's bet, as its scene ended: the party's coins once more, 0, or less than 0 for half of them.
+    void bet(int won);
     // The coins the bank held before the banked ones went in, for the scene that shows them going in
     // (combined_bank_scene); 0 in an online match, whose scene is the same on every PC.
     int before(int banked);

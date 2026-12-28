@@ -2109,6 +2109,11 @@ bool combined_boards_costumes() {
     return !guests[G_MP2].rom.empty();
 }
 
+// Whether MP1's scene of the coin bank can be played, for its special banks (src/bank.cpp).
+bool combined_boards_mp1() {
+    return !guests[G_MP1].rom.empty();
+}
+
 // The costume bought from the coin bank and put on there, in board_costume's numbers and after them the outfits' (5 to 9,
 // src/costumes.h), -1 none: it goes over the board's own, on every board (docs/decisions.md, 82).
 static int bought_costume() {

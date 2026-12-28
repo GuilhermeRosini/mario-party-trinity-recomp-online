@@ -7,10 +7,15 @@
 // is taken off. They are MP2's five, for sale from the start, and five outfits themed on a board, each once a party was
 // finished on it. Yoshi's colours (src/yoshi.cpp) are there the same way ("yoshis 5" and "yoshi 2").
 //
+// It sells special banks too, MP1's Lucky Box and Casino Box and two of the program's own ("specials 3", a bit each in
+// Special's order, and "special 1", the one in use): each party's coins, the Stars' with them, come to more there, by a
+// rule of its own. MP1's scene of the bank plays them (mp1-patches/bank.c), on every board.
+//
 // In an online match every player's own bank gets the party's coins, as the minigames that come up go in every player's
 // own list, but nothing is sold for the rest of the run: the room goes by the host's list then (src/combined.cpp's
 // own_files_online), the same on every PC, and a bank is not. The costume worn there is the host's ("C 2" among the
-// files it sends), and so is Yoshi's colour ("Y 2"), so that every PC has the same models.
+// files it sends), and so are Yoshi's colour ("Y 2") and the special bank ("S 1"), so that every PC has the same models
+// and the same scene.
 //
 // Rewind and save states put it back with the games, and the played list with it (src/combined.cpp): a party taken back
 // and played on again pays in once, and a minigame's coins never come back with it left open.
@@ -37,13 +42,16 @@
 // room (its game, 1 to 3, and its ID; MP3's index from 0) as one that came up in a party is.
 bool combined_room_online();
 void combined_room_open(int game, int id);
-// src/boards.cpp's: whether there are costumes to wear, MP2's ROM being there.
+// src/boards.cpp's: whether there are costumes to wear, MP2's ROM being there, and whether MP1's is.
 bool combined_boards_costumes();
+bool combined_boards_mp1();
 
 namespace {
     constexpr int32_t MOST = 99999;
     constexpr int32_t STAR = 50;
     constexpr int COSTUMES = COMBINED_COSTUMES;
+    constexpr int SPECIALS = combined_bank::SPECIALS;
+    constexpr int32_t LUCKY = 10; // the Lucky Box's percent, MP1's
 
     std::filesystem::path path() {
         return recomp::get_config_path() / "coin_bank.txt";
@@ -56,6 +64,9 @@ namespace {
         int32_t worn = -1;    // one of those, -1 none
         int32_t yoshis = 0;   // his colours bought, a bit each
         int32_t yoshi = -1;   // the one put on, -1 his own green
+        int32_t specials = 0; // special banks bought, a bit each
+        int32_t special = -1; // the one in use, -1 the plain one
+        int32_t extra = 0;    // what it gave the last party, for the scene; not in the file
 
         bool operator==(const Bank&) const = default;
     };
@@ -82,12 +93,21 @@ namespace {
                 else if (word == "yoshi") {
                     read.yoshi = value;
                 }
+                else if (word == "specials") {
+                    read.specials = value & ((1 << SPECIALS) - 1);
+                }
+                else if (word == "special") {
+                    read.special = value;
+                }
             }
             if (read.worn < 0 || read.worn >= COSTUMES || (read.costumes >> read.worn & 1) == 0) {
                 read.worn = -1;
             }
             if (read.yoshi < 0 || read.yoshi >= COMBINED_YOSHIS || (read.yoshis >> read.yoshi & 1) == 0) {
                 read.yoshi = -1;
+            }
+            if (read.special < 0 || read.special >= SPECIALS || (read.specials >> read.special & 1) == 0) {
+                read.special = -1;
             }
             return read;
         }();
@@ -115,6 +135,12 @@ namespace {
             if (value.yoshi >= 0) {
                 out << "yoshi " << value.yoshi << '\n';
             }
+            if (value.specials != 0) {
+                out << "specials " << value.specials << '\n';
+            }
+            if (value.special >= 0) {
+                out << "special " << value.special << '\n';
+            }
             out.close();
             if (!out) {
                 ec = std::make_error_code(std::errc::io_error);
@@ -132,7 +158,7 @@ namespace {
 
     KeptRecords<Bank> bank_kept(bank, [] { save(bank()); });
 
-    int hosts_worn = -1, hosts_yoshi = -1; // an online match's
+    int hosts_worn = -1, hosts_yoshi = -1, hosts_special = -1; // an online match's
 
     // Whether a costume is for sale: MP2's are, an outfit once its board was played, a party finished there. The guest
     // boards' are counted here (src/board_records.cpp), MP3's in its save, nine bytes a board in RAM, the games first.
@@ -161,28 +187,51 @@ int combined_bank::yoshi() {
     return tested != nullptr ? std::atoi(tested) : combined_room_online() ? hosts_yoshi : bank().yoshi;
 }
 
+int combined_bank::special() {
+    // For a test, one whatever the bank has.
+    static const char* tested = std::getenv("COMBINED_SPECIAL_BANK");
+    return !combined_boards_mp1() ? -1 : tested != nullptr ? std::clamp(std::atoi(tested), -1, SPECIALS - 1)
+        : combined_room_online() ? hosts_special : bank().special;
+}
+
+int combined_bank::extra() {
+    return bank().extra;
+}
+
+void combined_bank::bet(int won) {
+    bank().coins = std::clamp<int32_t>(bank().coins + won, 0, MOST);
+    fprintf(stderr, "[combined] the coin bank: the Casino Box %s, %d coins, %d coins now\n",
+        won > 0 ? "doubled the party's" : won < 0 ? "halved the party's" : "left the party's as they were", won, bank().coins);
+    save(bank());
+}
+
 int combined_bank::before(int banked) {
     return combined_room_online() ? 0 : std::max(bank().coins - banked, 0);
 }
 
 std::string combined_bank::own_lines() {
     return (bank().worn < 0 ? "" : "C " + std::to_string(bank().worn) + '\n')
-        + (bank().yoshi < 0 ? "" : "Y " + std::to_string(bank().yoshi) + '\n');
+        + (bank().yoshi < 0 ? "" : "Y " + std::to_string(bank().yoshi) + '\n')
+        + (bank().special < 0 ? "" : "S " + std::to_string(bank().special) + '\n');
 }
 
 void combined_bank::use_hosts() {
-    hosts_worn = hosts_yoshi = -1;
+    hosts_worn = hosts_yoshi = hosts_special = -1;
 }
 
 bool combined_bank::use_line(const std::string& line) {
-    const bool colour = line.rfind("Y ", 0) == 0;
-    if (line.size() != 3 || (!colour && line.rfind("C ", 0) != 0) || line[2] < '0'
-        || line[2] >= '0' + (colour ? COMBINED_YOSHIS : COSTUMES)) {
-        return false;
+    static const struct { char letter; int count; int* hosts; const char* what; } kinds[] = {
+        { 'C', COSTUMES, &hosts_worn, "costume" }, { 'Y', COMBINED_YOSHIS, &hosts_yoshi, "colour of Yoshi" },
+        { 'S', SPECIALS, &hosts_special, "special bank" },
+    };
+    for (const auto& kind : kinds) {
+        if (line.size() == 3 && line[0] == kind.letter && line[1] == ' ' && line[2] >= '0' && line[2] < '0' + kind.count) {
+            *kind.hosts = line[2] - '0';
+            fprintf(stderr, "[combined] the host's %s: %c\n", kind.what, line[2]);
+            return true;
+        }
     }
-    (colour ? hosts_yoshi : hosts_worn) = line[2] - '0';
-    fprintf(stderr, "[combined] the host's %s: %c\n", colour ? "colour of Yoshi" : "costume", line[2]);
-    return true;
+    return false;
 }
 
 // combined_bank_coins(): the coins in the bank, -1 where nothing is sold (an online match).
@@ -197,17 +246,25 @@ extern "C" void combined_bank_stars(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = bank().stars;
 }
 
-// combined_bank_deposit(coins, stars): a party's, all its players' together. The coins they came to.
+// combined_bank_deposit(coins, stars, players, winner): a party's, all its players' together, with what the special bank
+// in use adds: the Lucky Box a tenth, the Player and the Winner Bank those percent, worked out from the party's players
+// (mp3-patches/boards.c), and the Casino Box nothing yet, as its scene is the bet (combined_bank::bet). The coins they
+// came to.
 extern "C" void combined_bank_deposit(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int32_t stars = std::clamp<int32_t>((int32_t)ctx->r5, 0, 4 * 99);
     const int32_t in = std::clamp<int32_t>((int32_t)ctx->r4, 0, 4 * 999) + stars * STAR;
-    bank().coins = std::min(bank().coins + in, MOST);
+    const int special = combined_bank::special();
+    const int32_t percent = special == combined_bank::LUCKY_BOX ? LUCKY
+        : special == combined_bank::PLAYER_BANK ? (int32_t)ctx->r6
+        : special == combined_bank::WINNER_BANK ? (int32_t)ctx->r7 : 0;
+    bank().extra = in * std::clamp<int32_t>(percent, 0, 100) / 100;
+    bank().coins = std::min(bank().coins + in + bank().extra, MOST);
     bank().stars = std::min(bank().stars + stars, MOST);
-    fprintf(stderr, "[combined] the coin bank: %d coins and %d Stars in, %d coins now\n", (int32_t)ctx->r4,
-        (int32_t)ctx->r5, bank().coins);
+    fprintf(stderr, "[combined] the coin bank: %d coins and %d Stars in, special bank %d, %d more, %d coins now\n",
+        (int32_t)ctx->r4, (int32_t)ctx->r5, special, bank().extra, bank().coins);
     save(bank());
-    ctx->r2 = in;
+    ctx->r2 = in + bank().extra;
 }
 
 // combined_bank_buy(game, id, price): that minigame bought, open in the room from now on; 0 where the bank has too few
@@ -304,5 +361,38 @@ extern "C" void combined_bank_yoshi(uint8_t* rdram, recomp_context* ctx) {
     bank() = after;
     fprintf(stderr, "[combined] the coin bank: Yoshi's colour %d %s, %d coins left\n", colour,
         !bought ? "bought and put on" : after.yoshi < 0 ? "taken off" : "put on", after.coins);
+    ctx->r2 = 1;
+}
+
+// combined_bank_specials(): the special banks bought, a bit each, and from bit 20 the one in use + 1, 0 the plain one; -1
+// where nothing is sold (an online match, or no MP1, whose scene they need).
+extern "C" void combined_bank_specials(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->r2 = combined_room_online() || !combined_boards_mp1() ? -1 : bank().specials | (bank().special + 1) << 20;
+}
+
+// combined_bank_special(special, price): that bank used from now on, bought first if it isn't yet, or, if it is in use,
+// the plain one again; 0 where the bank has too few coins, or could not be written.
+extern "C" void combined_bank_special(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    const int special = (int32_t)ctx->r4;
+    const int32_t price = (int32_t)ctx->r5;
+    ctx->r2 = 0;
+    if (combined_room_online() || !combined_boards_mp1() || special < 0 || special >= SPECIALS || price < 0) {
+        return;
+    }
+    Bank after = bank();
+    const bool bought = (after.specials >> special & 1) != 0;
+    if (!bought) {
+        after.coins -= price;
+        after.specials |= 1 << special;
+    }
+    after.special = bought && after.special == special ? -1 : special;
+    if (after.coins < 0 || !save(after)) {
+        return;
+    }
+    bank() = after;
+    fprintf(stderr, "[combined] the coin bank: special bank %d %s, %d coins left\n", special,
+        !bought ? "bought and in use" : after.special < 0 ? "no longer in use" : "in use", after.coins);
     ctx->r2 = 1;
 }

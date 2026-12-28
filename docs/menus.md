@@ -93,7 +93,7 @@ has come up in a party.
 - **The coin bank.** `src/bank.cpp` keeps it, in `coin_bank.txt` ("coins 523", then "stars 12", each at most 99999) beside
   `played_minigames.txt`, for every save file. A party puts in its four players' coins and 50 for each of their Stars as
   boardresult closes it (`party_over`, `mp3-patches/boards.c`: MP3's boards and the guests', not Story Mode or a duel),
-  through `combined_bank_deposit(coins, stars)` (0x8F000FCC). As the Results are left, MP2's or MP1's own scene
+  through `combined_bank_deposit(coins, stars, players%, winner%)` (0x8F000FCC), the last two for the special banks below. As the Results are left, MP2's or MP1's own scene
   shows them going in (`docs/boards.md`, The coin bank's scene); only where neither can play it, a window over the
   ranking tells the party's sum and the bank's until a player's A (`mp3-patches/results.c`). In the room a grey book for sale has the minigame's
   name, the price (`BOOK_PRICE`, 100) and what the bank holds (`combined_bank_coins()`, 0x8F000FC8), and A asks before it
@@ -120,6 +120,17 @@ has come up in a party.
   keeps them ("yoshis 5", a bit each in src/yoshi.cpp's order, and "yoshi 2"). `combined_bank_yoshis()` (0x8F000FF8) is
   what is bought and, from bit 20, the one he has on + 1, and `combined_bank_yoshi(colour, price)` (0x8F000FFC) buys,
   puts on and takes off. What one does is in `docs/characters.md`, Yoshi's colours.
+- **The special banks.** START on the bank page opens four on the same sheet (`specials`, `mp3-patches/records.c`;
+  `docs/decisions.md`, 99), bought, put to use and taken out of use as the costumes are, one at a time, the plain bank
+  being none of them. Each works on all a party puts in, its coins and 50 for each Star: MP1's Lucky Box (1000 coins)
+  gives 10% more; MP1's Casino Box (1000) stops a light at half, the same or twice as much; the Player Bank (1500)
+  gives 16%, 33% or 50% more for two, three or four people; the Winner Bank (1500) gives a person playing alone 4%, 6%,
+  8% or 10% more for each Easy, Normal, Hard or Super Hard computer they finished ahead of. All round down. The percents
+  are `party_bank`'s (`mp3-patches/boards.c`), the sums `src/bank.cpp`'s. `coin_bank.txt` keeps them ("specials 5", a bit
+  each in src/bank.h's order, and "special 2"). `combined_bank_specials()` (0x8F001008) is what is bought and, from bit
+  20, the one in use + 1, or -1 without MP1's ROM, whose scene shows what they do: START does nothing there.
+  `combined_bank_special(special, price)` (0x8F00100C) buys, puts to use and takes out of use. In an online match
+  everyone's party goes by the host's, into each player's own bank. The scene is in `docs/boards.md`, The coin bank's scene.
 - **Records.** A guest's minigame that keeps a record in its own game keeps it here: MP1's 8 u16s at 0x800ED102
   (GwCommon's mgRecord: 0 Bobsled Run, 1-2 Slot Car Derby's courses, 3 Handcar Havoc, 4 the Mini-Game House's toy,
   5-7 Bumper Ball Maze 1-3, in frames) and MP2's 13 at 0x800F8C62 (1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots,
@@ -168,7 +179,7 @@ has come up in a party.
   games were counted in MP3's save as its host's, Chilly Waters, and those stay there. In an online match the counts
   are the host's, sent with its other files, and no other player's are written. The green one's Duel Map sheet is MP3's
   own, with Backtrack's page from the start (`mp3-patches/records.c`'s `_CheckFlag`). After MP3's page the green one has
-  the coin bank's (`PAGE_BANK`, `bank_page`): its coins, the Stars that came in and what they are for, A for the costumes and Z for Yoshi's colours it sells, its tab a mark of
+  the coin bank's (`PAGE_BANK`, `bank_page`): its coins, the Stars that came in and what they are for, A for the costumes, Z for Yoshi's colours and START for the special banks it sells, its tab a mark of
   our own (`bank_mark`, `src/logos.cpp`). An online match has no such page, since the bank is each PC's own.
 - **The castle's Sound Room.** Toad's Music Box and the Parrot Box, in the same castle, have pages for each game too,
   MP3's shown first and as they were (what they hide until it is won still hidden): L and R turn the games, with the

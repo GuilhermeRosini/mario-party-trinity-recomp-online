@@ -113,7 +113,8 @@ see differently, is at the end (To be settled).
   is better than many loose pieces.
 - A large set of additions comes in one feature at a time, off at first, so that each can be looked at, played and
   judged by itself ([#488](https://github.com/n64hub/mario-party-trinity-recomp/issues/488)).
-- Of the Party Extras offered there, what makes play quicker comes first. New items and changed boards wait.
+- The Party Extras there are a generous offer from nreezs. What makes play quicker comes first, and two of those are in
+  already: skipping the startup logos and the rules questions. The new items and changed boards are looked at after that.
 - A crash or a freeze doesn't wait for polish.
 - A wish waits until somebody asks for it in an issue. For a large addition few would use, a pull request is welcome.
 

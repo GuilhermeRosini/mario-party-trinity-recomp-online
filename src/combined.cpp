@@ -6955,14 +6955,18 @@ namespace {
         using guest_voices::put_be32;
         using guest_voices::align;
         // An FX table: 'T3', its count, its entries, then its descriptor: sounds, blob, blob size, tbl (offsets from fx).
+        // room: how much more of the audio heap its blob may take. The sound system's start stops at the first block that
+        // does not fit, and MP1 then waits for its sounds forever, on a white screen. The main set with
+        // MP1's own blob leaves 0x3C60 bytes before the start's last two blocks, which take 0x2570 and 0xA0. The title's
+        // set leaves over 0x30000.
         struct Table {
-            uint32_t fx, count;
+            uint32_t fx, count, room;
             constexpr uint32_t desc() const { return fx + 8 + 8 * count; }
             constexpr uint32_t header() const { return 0x54330000u | count; }
         };
         // The main one, and the title's set's (mp1::SOUND_SET 1), which the Superstar's scene plays from too.
         constexpr int MAIN = 0, TITLE = 1;
-        constexpr Table tables[] = { { 0x01832AE0, 0x4AE }, { 0x01BB8460, 0xA5 } };
+        constexpr Table tables[] = { { 0x01832AE0, 0x4AE, 0x1650 }, { 0x01BB8460, 0xA5, 0x4000 } };
         constexpr uint32_t SOUND_SIZE = 16, ENVELOPE_SIZE = 16, WAVE_TABLE_SIZE = 0x18;
         constexpr gpr FX_TABLE = addr(0x800CEA90); // the FX table in the audio heap (func_8000D65C)
         using guest_voices::WALUIGI;
@@ -7057,14 +7061,14 @@ namespace {
                 }
             }
             align(rom, 16);
-            const size_t sample_at = rom.size();
+            const size_t sample_at = rom.size(), first_sound = sounds.size();
+            // Each one's wave table, one for all that play the same wave: a voice line at two pitches, and most of the
+            // sounds of a body, which MP3 has as one sample at several rates.
+            std::vector<uint32_t> its_tables;
             for (size_t k = 0; k < its.size(); k++) {
                 const guest_voices::Wave& w = *its[k].wave;
                 const uint32_t rate = (uint32_t)std::lround(
                     (w.rate != 0 ? w.rate : 32000) * std::exp2((w.pitch + its[k].voice.pitch) / 1200.0));
-                align(rom, 16);
-                const uint32_t base = (uint32_t)(rom.size() - tbl);
-                rom.insert(rom.end(), w.samples.begin(), w.samples.end());
                 // As MP1's own: full volume from 100 us in to the wave's end (ADPCM, 16 samples in 9 bytes).
                 align(table, 16);
                 const uint32_t envelope = (uint32_t)table.size();
@@ -7075,21 +7079,35 @@ namespace {
                 put_be32(table, envelope + 8, 100);
                 table[envelope + 12] = 0x7F;
                 table[envelope + 13] = 0x7F;
-                const uint32_t book = (uint32_t)table.size();
-                table.insert(table.end(), w.book.begin(), w.book.end());
-                align(table, 8);
-                uint32_t loop = 0;
-                if (!w.loop.empty()) {
-                    loop = (uint32_t)table.size();
-                    table.insert(table.end(), w.loop.begin(), w.loop.end());
+                const auto same = std::find_if(its.begin(), its.begin() + k, [&](const Its& i) {
+                    return i.wave->type == w.type && i.wave->samples == w.samples && i.wave->book == w.book
+                        && i.wave->loop == w.loop;
+                });
+                uint32_t wave_table = 0;
+                if (same != its.begin() + k) {
+                    wave_table = its_tables[same - its.begin()];
                 }
-                const uint32_t wave_table = (uint32_t)table.size();
-                table.resize(table.size() + WAVE_TABLE_SIZE);
-                put_be32(table, wave_table, base);
-                put_be32(table, wave_table + 4, (uint32_t)w.samples.size());
-                table[wave_table + 8] = (uint8_t)(w.type >> 24);
-                put_be32(table, wave_table + 0x0C, loop);
-                put_be32(table, wave_table + 0x10, book);
+                else {
+                    align(rom, 16);
+                    const uint32_t base = (uint32_t)(rom.size() - tbl);
+                    rom.insert(rom.end(), w.samples.begin(), w.samples.end());
+                    const uint32_t book = (uint32_t)table.size();
+                    table.insert(table.end(), w.book.begin(), w.book.end());
+                    align(table, 8);
+                    uint32_t loop = 0;
+                    if (!w.loop.empty()) {
+                        loop = (uint32_t)table.size();
+                        table.insert(table.end(), w.loop.begin(), w.loop.end());
+                    }
+                    wave_table = (uint32_t)table.size();
+                    table.resize(table.size() + WAVE_TABLE_SIZE);
+                    put_be32(table, wave_table, base);
+                    put_be32(table, wave_table + 4, (uint32_t)w.samples.size());
+                    table[wave_table + 8] = (uint8_t)(w.type >> 24);
+                    put_be32(table, wave_table + 0x0C, loop);
+                    put_be32(table, wave_table + 0x10, book);
+                }
+                its_tables.push_back(wave_table);
                 const uint32_t sound = SOUND_SIZE * (nsounds + (uint32_t)k);
                 put_be32(table, sound, envelope);
                 put_be32(table, sound + 8, wave_table);
@@ -7098,6 +7116,14 @@ namespace {
                 sounds.push_back({ which, its[k].voice, (uint16_t)(nsounds + k), rate, w.volume });
             }
             align(table, 16);
+            if (table.size() - blob_size > tables[which].room) {
+                fprintf(stderr, "[combined] MP1's sounds (its %s FX table) would take 0x%zX bytes more of its audio heap,"
+                    " which has 0x%X: its stand-ins keep their voices\n", which == MAIN ? "main" : "title's",
+                    table.size() - blob_size, tables[which].room);
+                sounds.resize(first_sound);
+                rom.resize(sample_at);
+                return;
+            }
             align(rom, 16);
             const size_t blob_at = rom.size();
             rom.insert(rom.end(), table.begin(), table.end());

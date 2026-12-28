@@ -174,8 +174,7 @@ typedef struct GuestBoard {
     /* 0x65A */ s16 eventSong; // the song its event plays besides its own (Bowser Land's parade), -1 none
     /* 0x65C */ s16 resultsBg; // its game's Results picture of its board, after a minigame (in hvq, as bg), -1 none
     /* 0x660 */ u32 logo;      // its board's logo, its own pause screen's (its data number in fs, dir << 16 | file), 0 none
-    /* 0x664 */ s16 endSong;   // the song its party's end plays on as it fades to black (its Superstar's), -1 none
-    /* 0x666 */ s16 starSong; // the song its Star show plays (MB1Ev_StarMapView), -1 none
+    /* 0x664 */ s16 starSong; // the song its Star show plays (MB1Ev_StarMapView), -1 none
     /* 0x668 */ u32 signs[2];  // an MP1 board's Piranha Plant pot signs of Waluigi and Daisy (MP1 has neither), its sign
                                // model 0x1D's with their face: data numbers in fs, 0 none (peach_spot_show)
     /* 0x670 */ s16 addedShops;       // the item shops an MP1 board has while the party's Item Shop option is on
@@ -16959,8 +16958,8 @@ RECOMP_PATCH void func_80108C0C_opboard(omObjData* o) {
 // plays in its place: src/combined.cpp's combined_guest_ending plays MP2's or MP1's bonus Stars and Superstar, with
 // MP3's players, coins, Stars, bonus counts and Bonus, while MP3's screen stays black, up to where the guest's fades to
 // black and leaves for its own results. The Stars it gave come back into GwPlayer, its song (the Superstar's, merged
-// into MP3's bank, GuestBoard's endSong) plays on, and MP3 goes straight to its Results board with the places filled
-// in, as boardresult leaves for it. Where the guest is not there to play it, MP3's own plays.
+// into MP3's bank) plays on from where it was, and MP3 goes straight to its Results board with the places filled in, as
+// boardresult leaves for it. Where the guest is not there to play it, MP3's own plays.
 s32 combined_guest_ending(s16* changes, s32 bonus, s32 turns);
 __asm__(".globl combined_guest_ending\n combined_guest_ending = 0x8F000F90\n");
 
@@ -17061,12 +17060,16 @@ RECOMP_PATCH void func_8010BAD8_boardresult(void) {
 // 0 where it was not played, and nothing changed.
 static s32 guest_ending(GuestBoard* g) {
     s16 changes[8];
-    s32 i, coins, stars;
+    s32 i, coins, stars, song;
 
-    if (g == NULL || (g->game != GAME_MP1 && g->game != GAME_MP2) ||
-        !combined_guest_ending(changes, GWBoardFlagCheck(0xF) != 0, (GwSystem.current_turn << 8) | GwSystem.total_turns)) {
+    if (g == NULL || (g->game != GAME_MP1 && g->game != GAME_MP2)) {
         return 0;
     }
+    song = combined_guest_ending(changes, GWBoardFlagCheck(0xF) != 0, (GwSystem.current_turn << 8) | GwSystem.total_turns);
+    if (song == 0) {
+        return 0;
+    }
+    song = (s16)song; // MP3's of the one the guest left on, -1 none
     for (i = 0; i < 4; i++) {
         coins = GwPlayer[i].coin + changes[i];
         GwPlayer[i].coin = coins < 0 ? 0 : coins > 999 ? 999 : coins;
@@ -17086,8 +17089,9 @@ static s32 guest_ending(GuestBoard* g) {
         }
         RESULTS_ORDER[place] = i;
     }
-    if (g->endSong >= 0) {
-        combined_board_trace(99, g->endSong, HuAudSeqPlay(g->endSong), 4);
+    // Already playing from where the guest's was (src/combined.cpp's end_music), where this starts nothing over.
+    if (song >= 0) {
+        combined_board_trace(99, song, HuAudSeqPlay(song), 4);
     }
     party_over();
     omOvlGotoEx(RESULTS_BOARD, 0, RESULTS_BOARD_STAT);

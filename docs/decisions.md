@@ -1,7 +1,7 @@
 # Design decisions
 
 What Mario Party Trinity: Recompiled is meant to be, one decision a line. ⚠ marks a decision that is not built yet,
-or only in part.
+or only in part. `docs/vision.md` has the thinking behind them, for a question no line here answers.
 
 **Keep it current.** A change that makes a design call (what a player sees or does, what is in or out) adds it
 here in the same change, and one that overturns a decision edits its line rather than adding a second. Numbers are
@@ -17,10 +17,12 @@ group.
 5. MP1's and MP2's minigames are never rewritten: each plays in its own game's code inside the program. Each guest boots a stripped-down copy of its game and waits, parked, until it is needed.
 6. The games exchange values only when one hands over to the other (`src/combined.cpp`). Going in: players, teams and coins. Coming back: places, coins, items and Stars.
 7. All three ROMs are required. The launcher shows a row for each, takes them in any order, refuses a wrong file with a message, and keeps them in the program's own folder. Nothing from a ROM goes in git or a download.
-8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet).
+8. Out of scope: playing MP1 or MP2 on its own, rewriting guest minigames in MP3's engine, and custom PartyPlanner64/Legacy boards (not yet). Not for now either: the PAL versions and languages other than English (#392, a pull request is considered), and turning a party's items off, until somebody asks for it.
 9. Windows test builds go out as prereleases on the repository (no ROM in them), deleted once the work they test is on main. A version is an ordinary release.
 56. The settings are MP3's, on its own tabs. A guest's setting MP3 has none of is added to them as the program's own and drives the guest's code through the guest's own switch: MP2's See-Through Models, on the Graphics tab, Smooth by default as in MP2. A setting the games share (2D Backgrounds, say) stays one, MP3's.
 69. With `RECOMPLAUNCHER_DATA` set, everything the program writes goes in the folder it names, RT64's own folder too, before `portable.txt` and the usual folder (N64Recomp-browser's patch of RecompFrontend, in MP3's build too): RecompLauncher and Quiver Launcher keep a game's settings and saves with the game that way. Without it nothing changes.
+92. ⚠ The look is Mario Party 3's because that was the practical way to start, not because it should stay so. Over time it looks no more like Mario Party 3 than like 1 or 2: about half a mix of the three, half its own (45 is the first of it). It changes a screen at a time, as a screen is worked on for itself, and never so that the game looks like two at once (4). The three games are respected, and tweaked where that makes sense, the reason written here.
+93. A good choice made for the players comes before an option. Options are still added where players really want different things, each weighed by what it is worth against what it costs: how many would use it, and which other options it meets, since every pair that can meet has to be played.
 
 ## Minigames
 
@@ -73,7 +75,7 @@ group.
 
 ## Menus
 
-39. The menus grow out of MP3's own rather than separate screens, so it reads as one game (`docs/menus.md`).
+39. The menus grow out of MP3's own rather than separate screens, so it reads as one game (`docs/menus.md`). That is where they start; where their look is going: 92.
 40. Board select: a page per game, each board with its own picture, name, difficulty and story, each page titled with its game's logo. Boards not rebuilt yet are dimmed. Party mode only; Duel keeps MP3's boards. L and R flip the pages, shown as a strip of the games' logo tabs (45).
 41. Mini-Game Room: each of Toad's shelves also holds MP2's and MP1's minigames of its kind, on pages titled with each game's logo, flipped with L and R as in 40. A guest minigame opens there once it has come up in a party.
 42. Guest minigames keep their own records in the room.

@@ -100,7 +100,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8 and
 0x8F000FFC the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
-`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
+`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
+sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 
 ## What the patch does with it
 
@@ -259,9 +260,15 @@ minigame left the player, which the board, back, pays where it gives an Item min
   patch fills it in the guest's end's place, by Stars and then coins, a tie to the lower player number. A Daisy or
   Waluigi player is named by their own name in the guest's text (the Bonus Stars' awards, the Superstar), as the
   names the guest's text draws (MP2's pictures, MP1's messages) are made theirs (`docs/characters.md`).
-  The guest's end song plays on under MP3's Results: `merge_music` adds MP2's 0x10 and MP1's 0x40 (`end_songs`,
-  `GuestBoard`'s `endSong`), and the patch starts it as it goes to 0x55, which plays no song of its own (trace 99
-  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
+  The guest's end song plays on under MP3's Results from where it was, as in the guest's own (#569): `merge_music` adds
+  the songs the ends leave on (`end_songs`): MP2's 0x10, MP1's Superstar's (3 with the title's sound set, so of its
+  second song file) and 0x40, on which MP1's end without a Star (0x43) leaves. `mp3_music::end_music` (`src/combined.cpp`)
+  starts MP3's copy on parked MP3 as the guest starts its own, unheard, and before each of the guest's audio tasks makes
+  MP3's frames of it up to the guest's place (the sequence's ticks and the time since) and two past it. At the switch
+  those are queued and MP3's own next frame follows on. The patch still asks for the song as it goes to 0x55, which
+  plays none of its own (trace 99 with 4): nothing starts over where it plays already. To load a song on a parked MP3,
+  its sound driver's ROM read (`func_80000FE4_main`) doesn't wait for the PI's message, which only the running game gets
+  (`mp3-patches/end_music.c`). `COMBINED_AUDIO_TRACE` prints both places. MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
   boardresult closes the saved party on its way out (`func_8010BAD8_boardresult`: the party's flags cleared, the board
   and its winner's character counted as played, the save written), so the patch does the same (`party_over`): without
   it the mode select's cannon still led back into the party that had ended. `COMBINED_MP3_ENDING=1` plays
@@ -553,7 +560,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   the guest parks. The stop is only asked for then: the frame already made, the voices' release and the reverb's echo
   still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
   50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
-  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above).
+  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above, and the party's end's song).
   MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
   one it stopped ring on till then.
   `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.

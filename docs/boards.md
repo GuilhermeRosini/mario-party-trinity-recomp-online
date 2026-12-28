@@ -98,8 +98,8 @@ coins going into the coin bank there (The coin bank's scene, below); 0x8F000F9C 
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
-0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8 and
-0x8F000FFC the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
+0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8,
+0x8F000FFC, 0x8F001008, 0x8F00100C and 0x8F001010 the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
 sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
@@ -836,6 +836,16 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   MP3's plays on under it (`mp3_music`): the Results' way out leaves its fade of the song out then
   (`HuAudSeqFadeOut`, patched in `mp3-patches/results.c`), and it goes with the scene's own fade to black.
   `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
+- **The coin bank's scene with a special bank** (`docs/menus.md`, The special banks). It is MP1's on every board then, as
+  MP2 has no such boxes, with the board's own picture behind it off MP1's boards. `mp1-patches/bank.c` sets which box
+  stands there (0x800ED147: 1 the Lucky Box, 2 the Casino Box, which its Mushroom Bank gave) by
+  `combined_bank_special_scene(what)` (0x8F001010: 0 the bank in use, 1 the party's Stars in coins, 2 what the bank
+  gave). The Player Bank and the Winner Bank are the plain box with the Lucky Box's words. MP1's boxes go by the coins
+  alone: here the Stars' coins fall in after the players', and the box's turn is about them all
+  (`func_800FA5E0_ResultsEternalStar2`). The Lucky Box's, the Player Bank's and the Winner Bank's coins are in the bank
+  before the scene, which shows them. The Casino Box's bet is the scene's own, MP1's light over half, the same or twice
+  as much until a player presses A or B (by itself after 150 steps), so the bank is put right by what the guest's
+  total says as the scene ends (`combined_bank::bet`, `src/combined.cpp`); where no scene plays, it leaves the coins as they are.
 - **The picture behind the Event Block's scenes on MP2's and MP3's boards** (`scene_backdrop` in `src/combined.cpp`,
   `mp1-patches/backdrop.c`; #547). MP1 has a picture for each of its own boards only, so those scenes play as on DK's
   Jungle Adventure (where their characters stand is by board too), but each 64x48 tile MP1's `func_8004A394` would
@@ -1526,6 +1536,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
 | `COMBINED_NO_BANK_SCENE=1` | A party's coins told of in a window over the Results, not seen going into the coin bank (The coin bank's scene, above). |
+| `COMBINED_SPECIAL_BANK=<n>` | That special bank in use, bought or not: 0 the Lucky Box, 1 the Casino Box, 2 the Player Bank, 3 the Winner Bank. |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
 | `COMBINED_MP1_BLOCK=plus` | Every turn's plain roll that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's or MP1's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the

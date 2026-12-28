@@ -1238,7 +1238,8 @@ namespace {
     // space, a byte a pixel), which its rules draw beside "Rotate". So its knob, the letter's first five rows, goes
     // around over the rest of it, seen from in front as the letter is, and the shaft reaches up under the knob.
     Image toggle_stick(int step, int detail) {
-        constexpr int STICK_TURN = 8, W = 10, H = 12, LETTER = '(' - ' ', KNOB = 5, SHAFT = 3, EDGE = 2;
+        constexpr int STICK_TURN = 8, W = 10, H = 12, LETTER = '(' - ' ', KNOB = 5, SHAFT = 3;
+        constexpr int EDGE_X = 3, EDGE_Y = 2; // the picture is 4n pixels wide: MP3 loads another width a row too far
         constexpr float WIDE = 1.7f, HIGH = 1.0f; // the knob's way around, in the letter's pixels
         const std::vector<uint8_t> font = mainfs::file(guest_rom(combined_roms::MP1), MP1_FS, 0, 122);
         const size_t palette = mainfs::be32(font, 0), pixels = (size_t)mainfs::be32(font, 4) + LETTER * W * H;
@@ -1275,11 +1276,11 @@ namespace {
         };
         const float turn = step * 2 * 3.14159265f / STICK_TURN;
         const float dx = WIDE * std::cos(turn), dy = HIGH * std::sin(turn);
-        const int w = (W + 2 * EDGE) * detail, h = (H + 2 * EDGE) * detail;
+        const int w = (W + 2 * EDGE_X) * detail, h = (H + 2 * EDGE_Y) * detail;
         Image image{ w, h, std::vector<uint8_t>((size_t)w * h * 4) };
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
-                const float fx = (x + 0.5f) / detail - 0.5f - EDGE, fy = (y + 0.5f) / detail - 0.5f - EDGE;
+                const float fx = (x + 0.5f) / detail - 0.5f - EDGE_X, fy = (y + 0.5f) / detail - 0.5f - EDGE_Y;
                 const std::array<float, 4> base = smooth(fx, fy, false), knob = smooth(fx - dx, fy - dy, true);
                 uint8_t* p = &image.rgba[((size_t)y * w + x) * 4];
                 const float cover = knob[3] + base[3] * (1 - knob[3]);

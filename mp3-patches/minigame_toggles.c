@@ -627,7 +627,6 @@ static s32 normal_draws_all(void) {
 #define TEXT_LEFT 36
 #define TEXT_W 208
 #define BAR_RIGHT 246 // short of the switches, the chosen one's 36 pixels too
-#define BAR_FAINT 0x70 // while the row's switch is chosen
 #define PILL_X 268
 #define SCROLL_X 290
 #define SCROLL_Y 73
@@ -668,7 +667,7 @@ static s32 normal_draws_all(void) {
 #define STICK_EVERY 5 // frames each
 #define STICK_DETAIL 3
 #define STICK_SCALE 0.9f
-#define STICK_GAP 14 // from the name's end to its middle
+#define STICK_GAP 16 // from the name's end to its middle
 // The switch at the box's top right, over the title's arrow: its text and, under it, its pill.
 #define NORMAL_TEXT_W 112 // at full size, the text wraps past it
 #define NORMAL_TEXT_X 251 // past the games' logos, and ends where its pill does
@@ -945,7 +944,6 @@ static void rows_marks(s32 top, s32 at) {
     if (menu_anims[AT_BAR] != -1) {
         if (at != ON_NORMAL) {
             func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + BAR_RIGHT) / 2, row_y(at - top));
-            func_80055458_main(menu_group, AT_BAR, on_pill && row_told(at) ? BAR_FAINT : 0xFF);
         }
         menu_show(AT_BAR, at != ON_NORMAL);
     }

@@ -9050,7 +9050,7 @@ namespace {
         namespace face_lift {
             constexpr uint32_t ROM = 0x12BC20, VRAM = 0x800F65E0u;
             constexpr uint32_t WIDE_TABLE = 0x131DEC, ROOM = 0x131F00, ROOM_SIZE = 0x2C, SLOT = 16;
-            constexpr uint32_t OWN_SIZE = 12; // a string's
+            constexpr uint32_t OWN_SIZE = 12, OWN_END = 0x131F70; // a string's; Mario's, the last, ends there
             // The glove each player points with: a table of files by character (Mario to DK, dir 0x20's 5-0xA), the
             // same six as MP2's Face Lift's, where guest_files gives Waluigi Luigi's and Daisy Peach's. So here. The
             // rules screen before it, an overlay of its own (ROM 0x2DB2A0), has the same table for its row of gloves.
@@ -9177,11 +9177,13 @@ namespace {
                 const std::string wide = full_width(character >= EXTRA ? wide_name(character) : mp3_names[character]);
                 // Party Extras' GAMEGUY after Daisy's; their others are short enough for the stand-in's own string.
                 uint32_t slot = character == 6 ? ROOM : character == 7 ? ROOM + SLOT : ROOM + ROOM_SIZE - SLOT;
+                uint32_t end = ROOM + ROOM_SIZE;
                 if (character >= EXTRA && wide.size() <= OWN_SIZE && mp1_rom != nullptr && pointer + 4 <= mp1_rom_size) {
                     slot = guest_dirs::be32(std::span<const uint8_t>(mp1_rom, mp1_rom_size), pointer) - VRAM + ROM;
+                    end = OWN_END;
                 }
-                if (mp1_rom != nullptr && wide.size() <= SLOT && slot >= ROM && slot + wide.size() <= ROOM + ROOM_SIZE
-                    && ROOM + ROOM_SIZE <= mp1_rom_size) {
+                if (mp1_rom != nullptr && wide.size() <= SLOT && slot >= ROOM && slot + wide.size() <= end
+                    && end <= mp1_rom_size) {
                     uint8_t to[4];
                     put_u32(to, VRAM + (slot - ROM));
                     for (int i = 0; i < 4; i++) {

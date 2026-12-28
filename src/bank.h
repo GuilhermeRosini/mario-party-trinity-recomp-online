@@ -1,4 +1,5 @@
-// The coin bank's costume and Yoshi's colour (src/bank.cpp), for the boards and for an online match's files.
+// The coin bank's costume and Yoshi's colour, and what it held (src/bank.cpp), for the boards, for its scene and for
+// an online match's files.
 
 #pragma once
 
@@ -10,6 +11,9 @@ namespace combined_bank {
     int worn();
     // The bought colour Yoshi has (src/yoshi.h), the host's in an online match; -1 his own green.
     int yoshi();
+    // The coins the bank held before the banked ones went in, for the scene that shows them going in
+    // (combined_bank_scene); 0 in an online match, whose scene is the same on every PC.
+    int before(int banked);
 
     // For an online match's files (src/combined.cpp's combined_own_files and combined_use_own_files): this player's own
     // as lines, none on as the match's are to come, and one of the host's lines, false for another's.

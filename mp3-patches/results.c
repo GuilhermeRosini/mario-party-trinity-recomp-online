@@ -8,8 +8,10 @@
 // for an earlier screen: the member's picture is changed in place (func_80055024_main keeps its place, priority and
 // whether it shows), the old one killed and the new one put in the group's list, which the screen's end kills.
 
-// Once the ranking has dropped in after a party, a window over it says what the party put in the coin bank (src/bank.cpp)
-// and what it holds now, until a player's A.
+// After a party, once a player leaves the screen, the coins and Stars its players kept are seen going into the coin bank
+// (src/bank.cpp), in MP2's or MP1's own scene of it (src/combined.cpp's combined_bank_scene; docs/decisions.md 91). Where
+// neither is there to play it, a window over the ranking, once it has dropped in, says what the party put in and what
+// the bank holds now, until a player's A.
 
 #include "patches.h"
 #include "game/board.h"
@@ -48,6 +50,8 @@ typedef struct ResultsGroup {
 // the bank holds, -1 in an online match, which has the same words on every PC; and minigame_room.c's text.
 extern s32 party_banked;
 s32 combined_bank_coins(void);
+s32 combined_bank_scene(s32 banked, s16* changes, s16* order);
+__asm__(".globl combined_bank_scene\n combined_bank_scene = 0x8F001004\n");
 char* text_add(char* at, const char* text);
 char* number_add(char* at, s32 n);
 extern u16 D_800C9520_main[]; // each pad's buttons pressed this frame, as the screen reads them
@@ -143,11 +147,50 @@ RECOMP_PATCH void func_80108958_boardresult2(void) {
     s16 window;
 
     guest_thumbnail();
-    if (party_banked > 0) {
+    if (party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 0) {
         omAddPrcObj(bank_window, BANK_PRIORITY, 0x1000, 0);
     }
     window = *(s16*)((u8*)SCREEN + 8);
     func_8005D294_main(window);
     func_8005B43C_main(window, MESSAGES[CHOICE], -1, -1);
     func_80105B98_boardresult2(**(s16**)(*(u8**)((u8*)SCREEN[0] + 0x3C) + 0x40), MOTION_IDS[MOTIONS[CHOICE]]);
+}
+
+s32 WipeStatGet(void);
+void func_8010979C_boardresult2(void);
+void func_80109740_boardresult2(void);
+void func_8005F524_main(void);
+
+#define RESULTS_ORDER ((s16*)0x800CC378) // the player in each place (mp3-patches/boards.c's)
+#define SONG_FADE 0x14
+
+// The screen's way out, once it is black: the bank's scene first, where a guest plays it.
+RECOMP_PATCH void func_801096AC_boardresult2(void) {
+    static s16 changes[8]; // none: MP3 has given the bonus Stars, and the bank takes nothing off the players
+    static s32 wait;
+    s32 scene;
+    s32 banked;
+
+    if (WipeStatGet() != 0) {
+        return;
+    }
+    if (party_banked > 0) {
+        scene = combined_bank_scene(0, NULL, NULL);
+        if (scene == 2 && wait < SONG_FADE + 4) { // MP2's has its own song
+            if (wait++ == 0) {
+                HuAudSeqFadeOut(SONG_FADE);
+            }
+            return;
+        }
+        wait = 0;
+        banked = party_banked;
+        party_banked = 0;
+        if (scene != 0) {
+            combined_bank_scene(banked, changes, RESULTS_ORDER);
+        }
+    }
+    func_8010979C_boardresult2();
+    func_80109740_boardresult2();
+    func_8005F524_main();
+    omOvlReturnEx(1);
 }

@@ -6309,15 +6309,23 @@ namespace {
         // stand-in's, on MP1's joints: Waluigi hit the dice with one leg stretched to the ground and his head thrown back
         // (#617). Theirs: the source's (Luigi's, Peach's) on MP3's joints, the root scaled as their dirs' motions are.
         // Those have a track for every joint: no pose to write in. After append_faces, whose FACE_DIR they are named in
-        // (dress_shared_motions): a file is found by its distance after its dir.
+        // (dress_shared_motions): a file is found by its distance after its dir. That dir is behind the last one then,
+        // so guest_dirs::file_bytes, which ends a dir where the next number's starts, finds none of it: read here from
+        // its start, as far as its data can go (LZSS's is at most a bit a byte longer than what it decodes to).
         void append_shared_motions(std::vector<uint8_t>& rom) {
+            const size_t dir = MP1_FS + be32(rom, MP1_FS + 4 + 4 * FACE_DIR);
+            auto stored = [&](int file) {
+                const size_t at = dir + be32(rom, dir + 4 + 4 * (size_t)file);
+                const size_t end = std::min(rom.size(), at + 8 + 2 * (size_t)be32(rom, at));
+                return (uint32_t)file < be32(rom, dir) && at < end
+                    ? std::vector<uint8_t>(rom.begin() + at, rom.begin() + end) : std::vector<uint8_t>{};
+            };
             for (Guest& g : guests) {
                 std::fill(std::begin(g.shared), std::end(g.shared), 0);
                 const int source = (int)(std::find(std::begin(SLOT_DIRS), std::end(SLOT_DIRS), g.source_dir) - SLOT_DIRS);
                 int made = 0;
                 for (size_t i = 0; i < std::size(SHARED_MOTIONS); i++) {
-                    std::vector<uint8_t> file = guest_dirs::uncompressed(
-                        guest_dirs::file_bytes(rom, MP1_FS, FACE_DIR, SHARED_MOTIONS[i] + source));
+                    std::vector<uint8_t> file = guest_dirs::uncompressed(stored(SHARED_MOTIONS[i] + source));
                     if (!remap_motion(file, 0, g.joints)
                         || (std::fabs(g.root - 1) >= 1e-4f && !guest_dirs::scale_root(&file[8], file.size() - 8, g.root))) {
                         fprintf(stderr, "[combined] MP1: the shared motion 0x%X is not as expected: %s's stand-in's plays\n",

@@ -185,8 +185,8 @@ int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP
 // src/boards.cpp: MP3's copy of the song a guest's party end leaves on (its own number, by game, 1 or 2), -1 none.
 int combined_boards_end_song(int game, int song);
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
-int combined_boards_costume(uint8_t* rdram); // src/boards.cpp: the party's board's costume (party_costumes), -1 none
-bool combined_boards_costume_bought(uint8_t* rdram); // and whether it is one bought from the coin bank
+int combined_boards_costume(uint8_t* rdram, int chr); // src/boards.cpp: MP3's character's on the party's board, -1 none
+bool combined_boards_costume_bought(uint8_t* rdram, int chr); // and whether it is one bought from the coin bank
 bool combined_minigame_costumes_on(); // src/settings.cpp: Costumes in Minigames on the Graphics tab
 
 namespace {
@@ -2443,13 +2443,14 @@ namespace {
             return tested() < 0 ? combined_minigame_costumes_on() : tested() != 0;
         }
 
-        // The party's costume, by the board MP3 plays (in MP3's RDRAM), whatever the setting; -1 none.
-        int of_board(uint8_t* rdram) {
-            return forced() ? tested() - 10 : combined_boards_costume(rdram);
+        // What MP3's character `character` wears in the party, by the board MP3 plays (in MP3's RDRAM), whatever the
+        // setting; -1 none. Each has their own bought one, or the board's, the same for all.
+        int of_board(uint8_t* rdram, int character) {
+            return forced() ? tested() - 10 : combined_boards_costume(rdram, character);
         }
-        // And what it wears in a minigame, by the setting too.
-        int of_party(uint8_t* rdram) {
-            return on() ? of_board(rdram) : -1;
+        // And in a minigame, by the setting too.
+        int of_party(uint8_t* rdram, int character) {
+            return on() ? of_board(rdram, character) : -1;
         }
         // And in a guest's minigame `id` (`game` 1 MP1, 2 MP2): none, from its explanation on, where a costume doesn't
         // work (docs/boards.md, The costumes in the party's minigames):
@@ -2458,7 +2459,7 @@ namespace {
         // - Slot Car Derby's players are only a head, their own model's, on a car, and from its camera heads in hats alike
         //   are hard to tell apart (issue 610). Bowl Over's pins and Deep Sea Salvage's subs have such a head too, but are
         //   in each player's own colour, so they keep the costume.
-        int of_guest_minigame(uint8_t* rdram, int game, int id) {
+        int of_guest_minigame(uint8_t* rdram, int game, int id, int character) {
             constexpr struct { int game, id; } PLAIN[] = {
                 { 1, 0x1D }, { 2, 0x1B }, // Bobsled Run
                 { 1, 0x25 }, { 2, 0x35 }, // Slot Car Derby
@@ -2468,20 +2469,20 @@ namespace {
                     return -1;
                 }
             }
-            return of_party(rdram);
+            return of_party(rdram, character);
         }
         // And in MP2's own scenes of a board, which MP2 dresses in its board's costume itself: a bought one's over that.
-        bool bought(uint8_t* rdram) {
-            return !forced() && combined_boards_costume_bought(rdram);
+        bool bought(uint8_t* rdram, int character) {
+            return !forced() && combined_boards_costume_bought(rdram, character);
         }
-        int of_mp2_scene(uint8_t* rdram) {
-            return bought(rdram) ? of_board(rdram) : of_party(rdram);
+        int of_mp2_scene(uint8_t* rdram, int character) {
+            return bought(rdram, character) ? of_board(rdram, character) : of_party(rdram, character);
         }
         // And in MP3's scene `to`: on the board and in its scenes, the party's end among them, whatever the setting (the
         // pieces of MP3's own boards are made from these files); the minigames, their explanation and results by it.
-        int of_mp3_scene(uint8_t* rdram, int32_t to) {
+        int of_mp3_scene(uint8_t* rdram, int32_t to, int character) {
             const bool game = (to >= 0 && to < mp3::BOARDCALL) || (to >= mp3::INSTRUCTIONS && to <= mp3::BATTLE_RESULTS);
-            return game ? of_party(rdram) : of_board(rdram);
+            return game ? of_party(rdram, character) : of_board(rdram, character);
         }
 
         // MP2's file system at `fs` in `rom` with Wario's Mystery Land high model again at the ROM's end, his head named
@@ -2535,12 +2536,6 @@ namespace {
             }
         }
 
-        // Whether that is Yoshi in a colour of the bank's (src/yoshi.cpp) while the party has an outfit on: his colour
-        // stays, and the outfit, which has one of its own for him, is not on him.
-        bool own_yoshi(int character, int costume) {
-            return character == YOSHI && costume >= MP2_COSTUMES && combined_bank::yoshi() >= 0;
-        }
-
         // MP2's dir of its character `slot` (a stand-in's own, guest_dirs) with costume `costume` for its models, by
         // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after). `own_kept`: the character's
         // own models stay as they are, for a scene that shows both (a board's opening).
@@ -2565,15 +2560,14 @@ namespace {
             if (guest_dirs::be32(rom, table) != guest_dirs::DIR_FILES) {
                 return;
             }
-            const bool own = own_yoshi(character, costume);
-            const int outfit = own ? -1 : costume - MP2_COSTUMES; // below 0 one of MP2's own
+            const int outfit = costume - MP2_COSTUMES; // below 0 one of MP2's own
             if (outfit >= 0 && (outfits[2 * outfit] == 0 || outfits[2 * outfit + 1] == 0)) {
                 return;
             }
             const uint32_t low = outfit >= 0 ? outfits[2 * outfit] - table
-                : guest_dirs::be32(rom, table + 4 + 4 * (own ? guest_dirs::OWN_MODELS[0] : FIRST + 2 * costume));
+                : guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume));
             uint32_t high = outfit >= 0 ? outfits[2 * outfit + 1] - table
-                : guest_dirs::be32(rom, table + 4 + 4 * (own ? guest_dirs::OWN_MODELS[1] : FIRST + 2 * costume + 1));
+                : guest_dirs::be32(rom, table + 4 + 4 * (FIRST + 2 * costume + 1));
             if (character == WARIO && costume == MYSTERY && mp2_wario != 0) {
                 high = mp2_wario - table;
             }
@@ -2676,19 +2670,21 @@ namespace {
             return party && (MEM_B(0, mp3::PLAY_MODE) & 2) == 0; // Duel mode's boards are MP3's own
         }
 
-        // MP3's four players in their costume (-1 none, their own models) from here on: their dirs' places in its
+        // MP3's four players in their costumes from here on, `of` each character (-1 none, their own models): their dirs' places in its
         // DataDirTbl, which DataRead reads a dir's file table by when the dir's place is not the kept one's. In MP3's
         // RDRAM, as it leaves for another scene.
-        void dress_mp3(uint8_t* rdram, int costume) {
+        template <typename Of>
+        void dress_mp3(uint8_t* rdram, Of&& of) {
             constexpr gpr DATA_DIR_MAX = addr(0x800ABFC4), DATA_DIR_TBL = addr(0x800ABFC8);
-            static int worn = -1;
+            static std::array<int, CHARACTERS> worn = { -1, -1, -1, -1, -1, -1, -1, -1 };
+            std::array<int, CHARACTERS> wears;
+            wears.fill(-1);
             const gpr table = (gpr)(int32_t)MEM_W(0, DATA_DIR_TBL);
             const uint32_t dirs = (uint32_t)MEM_W(0, DATA_DIR_MAX);
-            bool plays[CHARACTERS]{};
-            for (int i = 0; i < 4 && costume >= 0; i++) {
+            for (int i = 0; i < 4; i++) {
                 const int c = MEM_B(mp3::CHR, mp3::PLAYERS + i * mp3::PLAYER_SIZE);
                 if (c >= 0 && c < CHARACTERS) {
-                    plays[c] = true;
+                    wears[c] = of(c);
                 }
             }
             const std::span<const uint8_t> rom = recomp::get_rom();
@@ -2698,15 +2694,21 @@ namespace {
                     continue;
                 }
                 const uint32_t own = guest_dirs::be32(rom, guest_dirs::MP3_FS + 4 + 4 * (size_t)dir);
-                const uint32_t to = plays[c] && !own_yoshi(c, costume) && mp3_dirs[c][costume] != 0 ? mp3_dirs[c][costume] : own;
+                const uint32_t to = wears[c] >= 0 && mp3_dirs[c][wears[c]] != 0 ? mp3_dirs[c][wears[c]] : own;
                 if ((uint32_t)MEM_W(4 * dir, table) != to) {
                     MEM_W(4 * dir, table) = (int32_t)to;
                 }
             }
-            if (worn != costume) {
-                fprintf(stderr, "[combined] %.3f s: MP3's players in %s\n", seconds(), costume < 0
-                    ? "their own clothes" : ("costume " + std::to_string(costume)).c_str());
-                worn = costume;
+            if (worn != wears) {
+                std::string text;
+                for (int c = 0; c < CHARACTERS; c++) {
+                    if (wears[c] >= 0) {
+                        text += (text.empty() ? "" : ", ") + std::to_string(c) + " in costume " + std::to_string(wears[c]);
+                    }
+                }
+                fprintf(stderr, "[combined] %.3f s: MP3's characters: %s\n", seconds(),
+                    text.empty() ? "all in their own clothes" : text.c_str());
+                worn = wears;
             }
         }
     }
@@ -6870,8 +6872,7 @@ namespace {
         // MP1's character `slot`, played by MP3's `character` (its own, or a guest, dressed already), in costume
         // `costume` (party_costumes): the models of its dir, a guest's own one there.
         void dress_costume(uint8_t* rdram, int slot, int character, int costume) {
-            if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr
-                || party_costumes::own_yoshi(character, costume)) {
+            if (slot < 0 || slot >= SLOTS || costume < 0 || costume >= party_costumes::COSTUMES || mp1_rom == nullptr) {
                 return;
             }
             const uint32_t* made = costumes[slot];
@@ -8014,6 +8015,7 @@ namespace {
         int items[3] = { -1, -1, -1 }; // MP3's items held, -1 none (an MP1 board's scene, its status panels)
         int color = 0;     // the status panel's (an MP1 board's scene)
         int used = -1;     // the item a scene used, gone from MP3's player after it
+        int costume = -1;  // what they wear in it (party_costumes), -1 none
     };
     struct Minigame {
         Kind kind = Kind::None;
@@ -8029,7 +8031,6 @@ namespace {
         int winner = -1;   // Duel: -1 a draw
         bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
         int outcome = -1;  // Bowser space: its roulette's (mp2::BOWSER_OUTCOME); Ending: the song it left on; -1 none
-        int costume = -1;  // the board's costume the party wears (party_costumes), -1 none
         uint32_t left_out = 0; // Item: what combined_boards_item_mask leaves out, read while MP3's memory is in place
         bool appearing_act = false; // Bowser space: Bowser walks at the turn's end
         bool skip_rules = false; // its explanation skipped (MP3's Hide Mini-Game Explanations, its room's Skip Rules)
@@ -8040,6 +8041,9 @@ namespace {
         int star_coins = 0; // what the party's Stars are worth in coins there
         int extra = 0;     // and what the special bank gave
         int ranking[4] = { 0, 1, 2, 3 }; // Bank: the players from first to fourth
+        bool costumes() const { // whether anybody wears one
+            return std::any_of(std::begin(players), std::end(players), [](const Player& p) { return p.costume >= 0; });
+        }
     };
     Minigame minigame;
     PartyEnd party_end() {
@@ -8830,12 +8834,12 @@ namespace {
         constexpr int BOWSER_LAND = 5;
         const bool own_kept = minigame.kind == Kind::Scene && minigame.game == 2 && minigame.id == mp2::OPENING &&
             minigame.pot != BOWSER_LAND;
-        for (int i = 0; theirs && i < 4 && minigame.costume >= 0; i++) {
+        for (int i = 0; theirs && i < 4; i++) {
             const int character = minigame.players[i].character;
             for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
                 if (stand_in[c] == character || (c == character && stand_in[c] < 0)) {
-                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, own_kept,
-                        write);
+                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character,
+                        minigame.players[i].costume, own_kept, write);
                 }
             }
         }
@@ -9796,16 +9800,16 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             if (to == mp1::INSTRUCTIONS) minigame.outcome |= 0x400 | ((int16_t)MEM_H(0, mp1::MINIGAME_ID) & 0xFF);
             // The board's costume is off for Bowser's minigame, from its explanation on, unless Costumes in Minigames
             // is On, and back on where it returns to him.
-            if (to == mp1::INSTRUCTIONS && !party_costumes::on() && minigame.costume >= 0) {
+            if (to == mp1::INSTRUCTIONS && !party_costumes::on() && minigame.costumes()) {
                 mp1_guest_dirs::undress_files(rdram, true);
                 fprintf(stderr, "[combined] MP1: the players in their usual clothes for Bowser's minigame\n");
             }
-            else if (to == mp1::BOWSER_SPACE && !mp1_guest_dirs::in_costume() && minigame.costume >= 0) {
+            else if (to == mp1::BOWSER_SPACE && !mp1_guest_dirs::in_costume() && minigame.costumes()) {
                 for (int i = 0; i < 4; i++) {
                     mp1_guest_dirs::dress_costume(rdram, MEM_B(mp1::CHARACTER, mp1::PLAYERS + i * mp1::PLAYER_SIZE),
-                        minigame.players[i].character, minigame.costume);
+                        minigame.players[i].character, minigame.players[i].costume);
                 }
-                fprintf(stderr, "[combined] MP1: the players in costume %d again\n", minigame.costume);
+                fprintf(stderr, "[combined] MP1: the players in their costumes again\n");
             }
             fprintf(stderr, "[combined] %.3f s: MP1's scene 0x%02X: 0x%02X on to 0x%02X\n", seconds(), minigame.id, from,
                 to);
@@ -9974,7 +9978,7 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             mp1_names::dress(rdram, characters[i], p.character);
         }
         mp1_voices::dress(characters[i], p.character, extras[p.character]);
-        mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, minigame.costume);
+        mp1_guest_dirs::dress_costume(rdram, characters[i], p.character, p.costume);
         MEM_B(mp1::CHARACTER, player) = characters[i];
         // All four's coins go into the bank, as MP2's (mp2_goto_hook).
         MEM_H(mp1::FLAGS, player) = (MEM_H(mp1::FLAGS, player) & ~1) | (p.computer && minigame.kind != Kind::Bank ? 1 : 0);
@@ -10562,6 +10566,7 @@ void combined_boot_guests(uint8_t* rdram) {
         return;
     }
     guests_booted = true;
+    combined_bank::offer_looks();
     combined_boards_map_roms(); // src/boards.cpp: the guests' ROMs in MP3's cartridge space, before MP2's boot
     fresh_start::take(); // for starts_over; after the mapping, which a program does once
     if (env_or("COMBINED_MP2", 1) != 0) {
@@ -10578,7 +10583,7 @@ void combined_boot_guests(uint8_t* rdram) {
 // host's save): the guests' minigame records ("R MP2 1 4950" a line) and the room's played list ("P MP2 0x25", MP3's
 // found online too, which its save may not have yet), and the guest boards' records ("B mp2-horror-land 3 1 0 0 2 0 0 0 0",
 // src/board_records.cpp), and the choice of minigames where it was changed ("T games 5", src/minigame_toggles.cpp), and the
-// costume worn of those bought ("C 2", src/bank.cpp).
+// costumes each character wears of those bought ("C 3 2", src/bank.cpp).
 // This player's own, after a match by another host's as well.
 std::vector<uint8_t> combined_own_files() {
     std::string text;
@@ -10695,8 +10700,10 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
             (int)from, (int)*overlay, (int)*event, (int)*stat, (int16_t)MEM_H(0, mp3::OMOVLHISIDX));
     }
     mp3_unlocks(rdram);
-    party_costumes::dress_mp3(rdram, room_game != 0 || !party_costumes::in_party(rdram, (int32_t)*overlay) ? -1
-        : party_costumes::of_mp3_scene(rdram, (int32_t)*overlay));
+    const bool costumes = room_game == 0 && party_costumes::in_party(rdram, (int32_t)*overlay);
+    party_costumes::dress_mp3(rdram, [&](int character) {
+        return costumes ? party_costumes::of_mp3_scene(rdram, (int32_t)*overlay, character) : -1;
+    });
     if (room_game != 0) {
         const int32_t to = (int32_t)*overlay;
         if (from == MP3_MGENTER && (to == mp3::INSTRUCTIONS || (to >= 0x01 && to <= 0x46))) {
@@ -10790,10 +10797,12 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         .player = (int8_t)MEM_B(0, mp3::CURRENT_PLAYER),
         .opponent = (int16_t)MEM_H(0, mp3::DUEL_OPPONENT),
         .stake = (int16_t)MEM_H(0, mp3::DUEL_STAKE),
-        .costume = party_costumes::of_guest_minigame(rdram, to_mp1 ? 1 : 2, id),
         .left_out = kind == Kind::Item ? combined_boards_item_mask(rdram) : 0,
     };
     mp3_players(rdram);
+    for (Player& p : minigame.players) {
+        p.costume = party_costumes::of_guest_minigame(rdram, minigame.game, id, p.character);
+    }
     minigame_played(minigame.game, minigame.id);
     fprintf(stderr, "[combined] %.3f s: MP3's %s minigame 0x%02X (type %d) -> MP%d's 0x%02X; teams %d%d%d%d, characters"
         " %d %d %d %d, computers %d%d%d%d, player %d, opponent %d, pot %d, stake %d\n", seconds(), kind_names[(int)kind],
@@ -10902,9 +10911,11 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
         return false;
     }
     minigame = scene;
-    // MP1's own scenes in the board's costume, as MP2's own have it from MP2, whatever the setting.
-    minigame.costume = mp1 ? party_costumes::of_board(rdram) : party_costumes::of_mp2_scene(rdram);
     mp3_players(rdram);
+    // MP1's own scenes in the board's costume, as MP2's own have it from MP2, whatever the setting.
+    for (Player& p : minigame.players) {
+        p.costume = mp1 ? party_costumes::of_board(rdram, p.character) : party_costumes::of_mp2_scene(rdram, p.character);
+    }
     for (int i = 0; i < 4; i++) {
         minigame.players[i].group = i == holder ? 0 : 1;
     }

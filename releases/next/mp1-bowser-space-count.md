@@ -1,0 +1,1 @@
+- **The results screen counts Bowser Spaces and Chance Time on Mario Party 1 boards.** Both columns stayed at 0. Thanks to elcanadiano for the report.

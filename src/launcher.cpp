@@ -25,6 +25,7 @@
 #include "xxHash/xxhash.h"
 
 #include "roms.h"
+#include "update_page.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
 
 void combined_online_init(); // src/online.cpp
@@ -342,6 +343,34 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.check();
     l.say(l.all_in() ? "" : "Load the US ROM of each game (.z64, .v64 or .n64).");
     l.show();
+}
+
+namespace {
+    // The launcher's own version label, which LauncherMenu makes and has no getter of.
+    struct VersionLabel : recompui::LauncherMenu {
+        static recompui::Label* of(recompui::LauncherMenu* menu) {
+            return menu->*&VersionLabel::version_label;
+        }
+    };
+}
+
+// The stock launcher has "v0.2.12" in the bottom left corner, small and straight on the picture, where it is easily
+// missed: here it is in the size of the ROMs' rows, in words, on a dark plate.
+void combined_launcher_version(recompui::LauncherMenu* menu) {
+    recompui::Label* label = VersionLabel::of(menu);
+    label->set_text("Version " + recomp::get_project_version().to_string());
+    label->set_typography(recompui::theme::Typography::LabelSM);
+    label->set_color(recompui::theme::color::Text);
+    label->set_background_color(recompui::Color{ 0, 0, 0, 160 });
+    label->set_border_radius(8.0f);
+    label->set_padding(8.0f);
+    label->set_left(24.0f);
+    label->set_bottom(24.0f);
+    update_page::add(menu);
+}
+
+void combined_launcher_update() {
+    update_page::tick();
 }
 
 // Last, as its macros would reach the UI's headers.

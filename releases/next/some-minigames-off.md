@@ -1,0 +1,1 @@
+- **The grey ALL star says why.** With Apply to Normal Play on and some minigames switched off in the list, a small "Some Mini-Games Off" stands over the star at the party's setup. Proposed by clintosfan ([#603](https://github.com/n64hub/mario-party-trinity-recomp/issues/603)).

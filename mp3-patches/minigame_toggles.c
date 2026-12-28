@@ -11,6 +11,10 @@
 
 #include "patches.h"
 #include "game/board.h"
+#include "game/data.h"
+#include "game/hvq.h"
+#include "game/sprite.h"
+#include "variables.h"
 
 typedef s16 Array2D[2][18];
 
@@ -42,6 +46,8 @@ void recomp_hud_sprite_nudge(void* sprite, s32 quarters, s32 jumped);
 __asm__(".globl recomp_hud_sprite_nudge\n recomp_hud_sprite_nudge = 0x8F000FE0\n");
 s32 combined_logo(s32 game, void* dst, s32 max_w, s32 max_h);
 s32 combined_room_unlocked(s32 game, s32 id); // -1 without the game (2 MP2, 1 MP1)
+s32 combined_room_picture(s32 game, s32 id, void* dst); // and its rules: src/room_books.cpp's, as minigame_room.c has them
+void combined_room_rules(s32 game, s32 id, s32 beside, char* text);
 const Mp2Minigame* mp2_room_pool(s32 kind, s32* count);
 const Mp2Minigame* mp1_pool(s32 kind, s32* count);
 
@@ -53,6 +59,10 @@ void HuMemMemoryFreeTemp(void* ptr);
 void* HuMemMemoryAllocPerm(u32 size);
 void HuPrcVSleep(void);
 s16 func_80055810_main(void*);
+s16 func_8000B838_main(s32 file); // a sprite file's picture
+void func_80061388_main(s16);     // a window opened, as MP3 opens it, and closed
+void func_80061A5C_main(s16, s16);
+extern u8 D_800A2194_main[]; // each letter's width
 void func_80032FC0_main(s16 anim, s32 arg1, s32 arg2);
 void func_80033430_main(s16);
 void func_8001C258_main(s16, s32, s32);
@@ -398,10 +408,15 @@ static void text_set(s16 window, s32 message) {
 #define ON_STAR -1
 #define LABEL_W 80 // the label's lines, set from the left as every text: as wide as they are
 #define LABEL2_W 62
+#define OFF_X 160 // over the star's top point
+#define OFF_Y 16
+#define OFF_W 116
+#define OFF_SCALE 0.7f
 
 static s16 button_group;
 static s16 button_anims[GAMES];
 static s16 button_texts[2]; // the list's, a line each
+static s16 off_text = -1;   // over ALL
 static s16 arrow_anims[2];  // MP3's, the left and the right one
 static s32 button_games[GAMES]; // the games', top to bottom; 0 the list's
 static s32 button_count;
@@ -442,9 +457,26 @@ static void buttons_focus(s32 focus) {
     }
 }
 
+static s32 list_leaves_out(void);
+
+// Over ALL, why it is grey, where that is the list's doing: a game left out shows on its own button.
+static void off_text_show(s32 shown) {
+    if (shown == (off_text != -1)) {
+        return;
+    }
+    if (shown) {
+        off_text = text_make(OFF_X, OFF_Y, OFF_W, 0x14, OFF_SCALE, BUTTON_TEXT_PRIORITY);
+        text_set(off_text, (s32)(u32) "\x0B\x07\x0F" "Some Mini\x3DGames Off\x16\x19");
+    } else {
+        text_close(off_text);
+        off_text = -1;
+    }
+}
+
 static void buttons_hide(void) {
     s32 i;
 
+    off_text_show(FALSE);
     if (button_group != -1) {
         HuSprGrpKill(button_group);
         button_group = -1;
@@ -468,6 +500,7 @@ static void buttons_show(s32 easy) {
     s32 i;
 
     buttons_hide();
+    off_text_show(!easy && list_leaves_out());
     if (easy) {
         button_games[button_count++] = 0;
     } else {
@@ -577,16 +610,23 @@ static void icon_grey(s32 grey) {
 
 static s32 list_count(s32 game, s32 of_kind, s32 on);
 
-static s32 normal_draws_all(void) {
-    s32 here = games_here();
+// Whether Normal Play goes by the list too, and it leaves out a minigame of a game that is on.
+static s32 list_leaves_out(void) {
+    s32 on = choices.games & games_here();
     s32 i;
 
     for (i = 1; i <= GAMES; i++) {
-        if (choices.normal && game_here(i) && list_count(i, ALL_KINDS, FALSE) != 0) {
-            return FALSE;
+        if (choices.normal && (on >> (i - 1) & 1) && list_count(i, ALL_KINDS, FALSE) != 0) {
+            return TRUE;
         }
     }
-    return (choices.games & here) == here;
+    return FALSE;
+}
+
+static s32 normal_draws_all(void) {
+    s32 here = games_here();
+
+    return (choices.games & here) == here && !list_leaves_out();
 }
 
 // The list: a page for each game here, its logo at the top. A page has a line for all of its game's minigames, then each
@@ -616,6 +656,7 @@ static s32 normal_draws_all(void) {
 #define TITLE_ARROW 80 // from the middle to an arrow's
 #define TEXT_LEFT 36
 #define TEXT_W 208
+#define BAR_RIGHT 246 // short of the switches, the chosen one's 36 pixels too
 #define PILL_X 268
 #define SCROLL_X 290
 #define SCROLL_Y 73
@@ -630,6 +671,33 @@ static s32 normal_draws_all(void) {
 #define BAR_PRIORITY 0x130
 #define PILL_PRIORITY 0x120
 #define LIST_TEXT_PRIORITY 0x110
+#define BOOK_PRIORITY 0xE0
+#define BOOK_PICTURE_PRIORITY 0xD0
+#define BOOK_MARKER_PRIORITY 0xC0
+// A minigame's description: the Mini-Game Room's window for the book its glove is on (func_801090C4_mgmode), its size and
+// the places in it the room's, over the row it is of, or under it where there is no room above.
+#define BOOK_W 0x110
+#define BOOK_H 0x50
+#define BOOK_GAP 11 // from the row's middle
+#define BOOK_TOP 0x10
+#define BOOK_LEFT (PAGE_X - BOOK_W / 2)
+#define BOOK_PICTURE_X 52
+#define BOOK_PICTURE_Y 40
+#define BOOK_PICTURE_SCALE 0.75f
+#define BOOK_MARKER_Y 68
+#define BOOK_PICTURE_FILE 0x12000E // a sprite of the previews' size
+#define BOOK_MARKER_FILE 0x120013  // "EASY SET"
+#define BOOK_PICTURE_BYTES 0x6000  // 128x96, 16 bits a pixel
+#define BOOK_BUFFERS 3
+#define PREVIEWS 0x170000
+#define PREVIEW_EASY 0x8000
+#define INDENT "\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A\x1A" // past the picture
+// MP1's Control Stick, turning, after the name of a minigame that has it turned.
+#define STICK_TURN 8  // pictures a turn
+#define STICK_EVERY 5 // frames each
+#define STICK_DETAIL 3
+#define STICK_SCALE 0.9f
+#define STICK_GAP 16 // from the name's end to its middle
 // The switch at the box's top right, over the title's arrow: its text and, under it, its pill.
 #define NORMAL_TEXT_W 112 // at full size, the text wraps past it
 #define NORMAL_TEXT_X 251 // past the games' logos, and ends where its pill does
@@ -640,6 +708,7 @@ static s32 normal_draws_all(void) {
 typedef struct Row {
     s8 kind;
     s8 id; // -1 the line of all of the kind, or of the game with ALL_KINDS
+    u8 easy;
     s32 name;
 } Row;
 
@@ -650,13 +719,17 @@ enum { // the group's sprites
     AT_THUMB,
     AT_LOGO,
     AT_ARROWS,
-    AT_PILLS = AT_ARROWS + 2, // each row's OFF, ON, and those two on the row chosen
+    AT_PICTURE = AT_ARROWS + 2, // the description's, and its "EASY SET"
+    AT_MARKER,
+    AT_PILLS, // each row's OFF, ON, and those two chosen
     AT_NORMAL = AT_PILLS + ROWS * 4, // the switch's, as a row's
-    AT_END = AT_NORMAL + 4
+    AT_STICKS = AT_NORMAL + 4, // each row's
+    AT_END = AT_STICKS + ROWS
 };
 enum { // their pictures, the same up to the pills
     ANIM_PILLS = AT_PILLS,
-    ANIM_END = ANIM_PILLS + 4
+    ANIM_STICKS = ANIM_PILLS + 4,
+    ANIM_END = ANIM_STICKS + STICK_TURN
 };
 
 static const char* const kind_lines[KINDS] = {
@@ -673,11 +746,17 @@ static s16 menu_anims[ANIM_END];
 static s16 menu_title;
 static s16 menu_normal;
 static s16 menu_names[ROWS];
+static s32 on_pill; // the chosen row's switch, not its name
 
-static void row_add(s32 kind, s32 id, s32 name) {
+// MP1's minigames that have the Control Stick turned: Pedal Power, Cast Aways, Deep Sea Divers, Tug o' War and Paddle
+// Battle. (Bowser's Tug o' War, which has too, is Mini-Game Island's alone.)
+static const s8 stick_ids[] = { 0x0C, 0x2B, 0x31, 0x33, 0x34 };
+
+static void row_add(s32 kind, s32 id, s32 name, s32 easy) {
     if (row_count < ROWS_MAX) {
         rows[row_count].kind = kind;
         rows[row_count].id = id;
+        rows[row_count].easy = easy;
         rows[row_count++].name = name;
     }
 }
@@ -691,13 +770,13 @@ static void rows_make(void) {
     s32 easy;
 
     row_count = 0;
-    row_add(ALL_KINDS, -1, (s32)(u32) "\x0B\x05\x0F" "All Mini\x3DGames\x16\x19");
+    row_add(ALL_KINDS, -1, (s32)(u32) "\x0B\x05\x0F" "All Mini\x3DGames\x16\x19", FALSE);
     for (kind = 0; kind < KINDS; kind++) {
         for (i = 0; minigame_at(page_game, kind, i, &id, &name, &easy); i++) {
             if (i == 0) {
-                row_add(kind, -1, (s32)(u32)kind_lines[kind]);
+                row_add(kind, -1, (s32)(u32)kind_lines[kind], FALSE);
             }
-            row_add(kind, id, name);
+            row_add(kind, id, name, easy);
         }
     }
 }
@@ -814,6 +893,9 @@ static s32 row_y(s32 i) {
 }
 
 static s32 sprite_anim(s32 member) {
+    if (member >= AT_STICKS) {
+        return menu_anims[ANIM_STICKS];
+    }
     return menu_anims[member < AT_PILLS ? member : ANIM_PILLS + (member - AT_PILLS) % 4];
 }
 
@@ -823,13 +905,64 @@ static void menu_show(s32 member, s32 shown) {
     }
 }
 
-// The rows' pills, the bar and the thumb, of the page from its row top on, the row at chosen.
+// Whether the row is a minigame's: it has a description, and so a name to choose apart from its switch.
+static s32 row_told(s32 at) {
+    return at != ON_NORMAL && rows[at].id >= 0;
+}
+
+static s32 row_stick(const Row* row) {
+    s32 i;
+
+    for (i = 0; page_game == 1 && row->id >= 0 && i < ARRAY_COUNT(stick_ids); i++) {
+        if (row->id == stick_ids[i]) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// The sticks of the page's rows from top on, each after its row's name.
+static void rows_sticks(s32 top) {
+    s32 i;
+
+    for (i = 0; menu_anims[ANIM_STICKS] != -1 && i < ROWS; i++) {
+        s32 shown = top + i < row_count && row_stick(&rows[top + i]);
+
+        if (shown) {
+            const u8* c = (const u8*)(u32)rows[top + i].name;
+            s32 x = TEXT_LEFT + STICK_GAP;
+
+            for (; *c != 0; c++) {
+                x += D_800A2194_main[*c];
+            }
+            func_80054904_main(menu_group, AT_STICKS + i, x, row_y(i));
+        }
+        menu_show(AT_STICKS + i, shown);
+    }
+}
+
+// All of them a step on, once in STICK_EVERY frames.
+static void sticks_turn(void) {
+    static s32 frame;
+    s32 anim;
+    s32 i;
+
+    frame = (frame + 1) % (STICK_TURN * STICK_EVERY);
+    anim = menu_anims[ANIM_STICKS + frame / STICK_EVERY];
+    for (i = 0; frame % STICK_EVERY == 0 && anim != -1 && menu_anims[ANIM_STICKS] != -1 && i < ROWS; i++) {
+        func_80055024_main(menu_group, AT_STICKS + i, anim, 0);
+    }
+}
+
+// The rows' pills, the bar and the thumb, of the page from its row top on, the row at chosen: its name, or its switch.
+// A line of all of a kind and the switch at the top have nothing but the switch.
 static void rows_marks(s32 top, s32 at) {
     s32 i;
     s32 j;
 
     for (i = 0; i < ROWS; i++) {
-        s32 pill = top + i < row_count ? row_on(&rows[top + i]) + (top + i == at ? 2 : 0) : -1;
+        s32 chosen = top + i == at && (on_pill || !row_told(at));
+        s32 pill = top + i < row_count ? row_on(&rows[top + i]) + (chosen ? 2 : 0) : -1;
 
         for (j = 0; j < 4; j++) {
             menu_show(AT_PILLS + i * 4 + j, j == pill);
@@ -840,7 +973,7 @@ static void rows_marks(s32 top, s32 at) {
     }
     if (menu_anims[AT_BAR] != -1) {
         if (at != ON_NORMAL) {
-            func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + SCROLL_X) / 2 - 3, row_y(at - top));
+            func_80054904_main(menu_group, AT_BAR, (TEXT_LEFT + BAR_RIGHT) / 2, row_y(at - top));
         }
         menu_show(AT_BAR, at != ON_NORMAL);
     }
@@ -860,6 +993,153 @@ static void rows_names(s32 top) {
 
     for (i = 0; i < ROWS; i++) {
         text_set(menu_names[i], top + i < row_count ? rows[top + i].name : (s32)(u32) "\x0B");
+    }
+    rows_sticks(top);
+}
+
+// The description of a minigame, as the Mini-Game Room shows it (minigame_room.c's book_show): its picture and "EASY
+// SET", its name and its rules, or the last two alone where there is no picture of it yet.
+static s16 book = -1;
+static s32 book_jumped; // the renderer was told so of its sprites
+static void* book_buffers[BOOK_BUFFERS]; // the pictures', in turn: the one on the screen stays whole
+static s32 book_next;
+static void* book_own; // the picture's own pixels, to be freed with it
+static char book_text[512] __attribute__((aligned(8)));
+
+static void** picture_pixels(void) {
+    return &func_80055194_main(menu_anims[AT_PICTURE])->unk00->unk00;
+}
+
+static void book_make(void) {
+    s32 i;
+
+    book = -1;
+    book_next = 0;
+    book_jumped = FALSE;
+    menu_anims[AT_PICTURE] = func_8000B838_main(BOOK_PICTURE_FILE);
+    menu_anims[AT_MARKER] = func_8000B838_main(BOOK_MARKER_FILE);
+    book_own = *picture_pixels();
+    for (i = 0; i < BOOK_BUFFERS; i++) {
+        book_buffers[i] = HuMemMemoryAllocPerm(BOOK_PICTURE_BYTES);
+    }
+}
+
+static void book_free(void) {
+    s32 i;
+
+    *picture_pixels() = book_own;
+    for (i = 0; i < BOOK_BUFFERS; i++) {
+        if (book_buffers[i] != NULL) {
+            HuMemMemoryFreePerm(book_buffers[i]);
+        }
+    }
+}
+
+// MP3's message of a minigame's rules, by its index: the room's list (D_80119200_mgmode, not in memory at the setup),
+// which is the messages' order but for these.
+static s32 book_rules(s32 index) {
+    if (index == 0x19) {
+        return 0x4429;
+    }
+    if (index == 0x2B) {
+        return 0x4428;
+    }
+    return index + (index >= 0x1A && index <= 0x27 ? 0x4400 : index >= 0x28 && index <= 0x2A ? 0x4402 : 0x4401);
+}
+
+static s32 preview_read(s32 preview, void* buffer) {
+    void* image = DataRead(PREVIEWS | preview);
+    void* tables = DataRead(PREVIEWS | (preview + 1));
+    void* work = HuMemMemoryAllocPerm(0xC00);
+    s32 read = image != NULL && tables != NULL && work != NULL;
+
+    if (read) {
+        hvqMpsInit1(0xFF);
+        hvqMpsDecodeStart1(tables);
+        hvqMpsDecode1(image, buffer, 0x80, work);
+    }
+    if (work != NULL) {
+        HuMemMemoryFreePerm(work);
+    }
+    if (image != NULL) {
+        DataClose(image);
+    }
+    if (tables != NULL) {
+        DataClose(tables);
+    }
+    return read;
+}
+
+static void book_fill(const Row* row) {
+    void* buffer = book_buffers[book_next];
+    s32 easy = row->easy;
+    s32 seen;
+
+    if (page_game == GAME_MP3) {
+        s32 index = row->id - 1;
+        s32 preview = *(u16*)((u8*)&D_800A6D44_main[index] + 2);
+
+        seen = buffer != NULL && preview_read(preview & 0x7FF, buffer);
+        easy = preview & PREVIEW_EASY;
+        func_8005B6BC_main(book, row->name, 0);
+        func_8005B43C_main(book, book_rules(index), -1, -1);
+    } else {
+        const char* name = (const char*)(u32)row->name;
+        char* at;
+
+        seen = buffer != NULL && combined_room_picture(page_game, row->id, buffer);
+        at = text_add(book_text, seen ? "\x0B" INDENT "\x05\x0F" : "\x0B\x05\x0F");
+        at = text_add(at, name[0] == 0x0B ? name + 1 : name);
+        at = text_add(at, "\x16\x19");
+        combined_room_rules(page_game, row->id, seen, at);
+        func_8005B43C_main(book, (s32)(u32)book_text, -1, -1);
+    }
+    if (seen) {
+        *picture_pixels() = buffer;
+        book_next = (book_next + 1) % BOOK_BUFFERS;
+    }
+    menu_show(AT_PICTURE, seen);
+    menu_show(AT_MARKER, seen && easy);
+}
+
+// By the row whose middle is at y. It jumps there: the renderer is not to draw it on the way.
+static void book_place(s32 y) {
+    s32 top = y - BOOK_GAP - BOOK_H >= BOOK_TOP ? y - BOOK_GAP - BOOK_H : y + BOOK_GAP;
+    s16 group = D_800CC69C_main[book].unk_6C;
+    s32 i;
+
+    func_8005BA90_main(book, PAGE_X, top + BOOK_H / 2);
+    func_80054904_main(menu_group, AT_PICTURE, BOOK_LEFT + BOOK_PICTURE_X, top + BOOK_PICTURE_Y);
+    func_80054904_main(menu_group, AT_MARKER, BOOK_LEFT + BOOK_PICTURE_X, top + BOOK_MARKER_Y);
+    for (i = 0; i < WINDOW_SPRITES; i++) {
+        if (HuSprGrpData[group]->members[i] != NULL) {
+            recomp_hud_sprite_nudge(HuSprGrpData[group]->members[i], 0, TRUE);
+        }
+    }
+    recomp_hud_sprite_nudge(HuSprGrpData[menu_group]->members[AT_PICTURE], 0, TRUE);
+    recomp_hud_sprite_nudge(HuSprGrpData[menu_group]->members[AT_MARKER], 0, TRUE);
+    book_jumped = TRUE;
+}
+
+static void book_open(const Row* row, s32 y) {
+    book = func_80061188_main(-1, BOOK_LEFT, BOOK_TOP, BOOK_W, BOOK_H, 0);
+    if (book == -1) {
+        return;
+    }
+    func_8005BEE0_main(book, 0xFF); // the list is not to show through
+    func_8005BE30_main(book, BOOK_PRIORITY);
+    book_place(y);
+    book_fill(row);
+    func_80061388_main(book);
+}
+
+static void book_close(void) {
+    if (book != -1) {
+        menu_show(AT_PICTURE, FALSE);
+        menu_show(AT_MARKER, FALSE);
+        func_80061A5C_main(book, 0);
+        text_close(book);
+        book = -1;
     }
 }
 
@@ -918,6 +1198,10 @@ static void menu_make(void) {
     for (i = 0; i < 4; i++) {
         menu_anims[ANIM_PILLS + i] = picture_make(5, i, MENU_DETAIL);
     }
+    for (i = 0; game_here(1) && i < STICK_TURN; i++) {
+        menu_anims[ANIM_STICKS + i] = picture_make(7, i, STICK_DETAIL);
+    }
+    book_make();
 
     menu_group = HuSprGrpCreate(AT_END, 0);
     if (menu_group == -1) {
@@ -929,7 +1213,7 @@ static void menu_make(void) {
             func_80055458_main(menu_group, AT_BOX + i, BOX_ALPHA);
         }
     }
-    sprite_set(menu_group, AT_BAR, menu_anims[AT_BAR], BAR_PRIORITY, 0, 0, (SCROLL_X - TEXT_LEFT - 6) / 4.0f, 17 / 4.0f);
+    sprite_set(menu_group, AT_BAR, menu_anims[AT_BAR], BAR_PRIORITY, 0, 0, (BAR_RIGHT - TEXT_LEFT) / 4.0f, 17 / 4.0f);
     sprite_set(menu_group, AT_TRACK, menu_anims[AT_TRACK], BAR_PRIORITY, SCROLL_X, SCROLL_Y + SCROLL_H / 2, 0.75f,
                SCROLL_H / 4.0f);
     sprite_set(menu_group, AT_THUMB, menu_anims[AT_THUMB], PILL_PRIORITY, SCROLL_X, SCROLL_Y, 1.0f, 1.0f);
@@ -945,6 +1229,13 @@ static void menu_make(void) {
         sprite_set(menu_group, AT_NORMAL + i, menu_anims[ANIM_PILLS + i], PILL_PRIORITY, PILL_X, NORMAL_PILL_Y,
                    1.0f / MENU_DETAIL, 1.0f / MENU_DETAIL);
     }
+    for (i = 0; i < ROWS; i++) {
+        sprite_set(menu_group, AT_STICKS + i, menu_anims[ANIM_STICKS], PILL_PRIORITY, 0, 0, STICK_SCALE / STICK_DETAIL,
+                   STICK_SCALE / STICK_DETAIL);
+    }
+    sprite_set(menu_group, AT_PICTURE, menu_anims[AT_PICTURE], BOOK_PICTURE_PRIORITY, 0, 0, BOOK_PICTURE_SCALE,
+               BOOK_PICTURE_SCALE);
+    sprite_set(menu_group, AT_MARKER, menu_anims[AT_MARKER], BOOK_MARKER_PRIORITY, 0, 0, 1.0f, 1.0f);
 }
 
 // All but the box.
@@ -981,7 +1272,8 @@ static void pictures_behind(s32 behind) {
     }
 }
 
-// The list, until B or Start.
+// The list, until B or Start. On a minigame's row Left and Right go between its name, whose A opens its description, and
+// its switch; past those, and on the other rows, they go to another game's page.
 static void menu_run(void) {
     s32 at = 0;
     s32 top = 0;
@@ -989,6 +1281,7 @@ static void menu_run(void) {
     s16 held;
     s32 i;
 
+    on_pill = FALSE;
     func_8010B998_msetup();
     menu_make();
     if (menu_group != -1) {
@@ -1020,12 +1313,29 @@ static void menu_run(void) {
         s32 new_top = top;
 
         HuPrcVSleep();
+        if (book_jumped) {
+            recomp_hud_sprite_nudge(NULL, 0, FALSE);
+            book_jumped = FALSE;
+        }
+        sticks_turn();
         pad = func_8010D684_msetup(D_8011A948_msetup, &held);
-        if (pad & (PAD_B | PAD_START)) {
+        if ((pad & PAD_START) || ((pad & PAD_B) && book == -1)) {
             break;
         }
+        if (pad & PAD_B) {
+            HuAudFXPlay(SOUND_NO);
+            book_close();
+            continue;
+        }
         if (pad & PAD_A) {
-            if (at == ON_NORMAL) {
+            if (row_told(at) && !on_pill) {
+                HuAudFXPlay(SOUND_PRESS);
+                if (book == -1) {
+                    book_open(&rows[at], row_y(at - top));
+                } else {
+                    book_close();
+                }
+            } else if (at == ON_NORMAL) {
                 HuAudFXPlay(SOUND_PRESS);
                 choices.normal ^= 1;
                 rows_marks(top, at);
@@ -1037,11 +1347,19 @@ static void menu_run(void) {
             }
             continue;
         }
+        if (row_told(at) && (pad & (on_pill ? PAD_LEFT : PAD_RIGHT))) { // the name, or its switch
+            HuAudFXPlay(SOUND_MOVE);
+            on_pill ^= 1;
+            rows_marks(top, at);
+            continue;
+        }
         if (pad & (PAD_LEFT | PAD_RIGHT)) { // the game before, or the next
             s32 game = page_next(pad & PAD_LEFT ? -1 : 1);
 
             if (game != page_game) {
                 HuAudFXPlay(SOUND_MOVE);
+                book_close();
+                on_pill = FALSE;
                 at = at == ON_NORMAL ? ON_NORMAL : 0;
                 top = frames = 0;
                 page_open(game, at);
@@ -1072,6 +1390,12 @@ static void menu_run(void) {
                 rows_names(top);
             }
             rows_marks(top, at);
+            if (book != -1 && row_told(at)) { // the description goes along
+                book_place(row_y(at - top));
+                book_fill(&rows[at]);
+            } else {
+                book_close();
+            }
         }
     }
 
@@ -1079,6 +1403,8 @@ static void menu_run(void) {
         choices_keep();
         HuAudFXPlay(SOUND_CLOSE);
         menu_marks_hide();
+        text_close(book);
+        book = -1;
         text_close(menu_title);
         text_close(menu_normal);
         for (i = 0; i < ROWS; i++) {
@@ -1089,6 +1415,7 @@ static void menu_run(void) {
         pictures_behind(FALSE);
         caption_show(TRUE);
     }
+    book_free();
     for (i = 0; i < ANIM_END; i++) {
         if (menu_anims[i] != -1) {
             HuSprKill(menu_anims[i]);
@@ -1137,6 +1464,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
     button_group = -1;
     button_anims[0] = button_anims[1] = button_anims[2] = -1;
     button_texts[0] = button_texts[1] = -1;
+    off_text = -1;
     button_count = 0;
 
     func_8010E4BC_msetup(&models, 2, 0);
@@ -1237,6 +1565,7 @@ static s32 option_star(UnkStarLift* arg0, s32 file, s32* texts) {
                 HuAudFXPlay(SOUND_PRESS);
                 button_draw(focus, focus);
                 icon_grey(!normal_draws_all());
+                off_text_show(list_leaves_out());
                 button_say(focus, FALSE);
             } else {
                 HuAudFXPlay(SOUND_NO);

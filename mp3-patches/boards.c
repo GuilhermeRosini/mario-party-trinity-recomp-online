@@ -2431,7 +2431,8 @@ static void guest_mushroom(void) {
 // in MP1 as its minigames are (mp3-patches/chance_time.c), not MP3's. MP1's Bowser space is all of MP1's: his
 // roulette of coins, a Star, Bowser's Chance Time, and his minigame, whose losers pay him. Traced (27: the space, the
 // player, its MP1 kind << 12 | what the scene returned, 0 if MP1 was not there and nothing happened). MP3 counted it
-// for the ? space star, as a ? space; it is not one, so the count is taken back.
+// for the ? space star, as a ? space; it is not one, so the count is taken back and goes to its own kind's, MP3's !
+// or Bowser spaces, which the results screen shows.
 s32 combined_mp1_play(s32 overlay, s32 player);
 #define MP1_SCENE_CHANCE_TIME 0x01
 #define MP1_SCENE_BOWSER_SPACE 0x46
@@ -2445,6 +2446,11 @@ static void guest_mp1_space(s32 kind) {
 
     if (GwPlayer[p].stats.prize.hatenaPrize > 0) {
         GwPlayer[p].stats.prize.hatenaPrize--;
+    }
+    if (kind == MP1_CHANCE) {
+        GwPlayer[p].stats.prize.eventPrize++;
+    } else {
+        GwPlayer[p].stats.prize.kupaPrize++;
     }
     played = combined_mp1_play(kind == MP1_CHANCE ? MP1_SCENE_CHANCE_TIME : MP1_SCENE_BOWSER_SPACE, p);
     combined_board_trace(27, MBMasuCurGet(), p, (kind << 12) | played);
@@ -2946,6 +2952,11 @@ static s32 mp1_star_stays(void) {
     GuestBoard* g = guest_board();
 
     return g != NULL && g->game == GAME_MP1 && (g->stars == 1 || guest_read == YOSHI_ISLAND);
+}
+
+// An MP1 board whose Star goes round its places: DK's, Wario's, Luigi's and Magma Mountain.
+static s32 mp1_star_travels(GuestBoard* g) {
+    return g != NULL && g->game == GAME_MP1 && !mp1_star_stays() && guest_read != ETERNAL_STAR;
 }
 
 // Whether the board stays closed after Toad's scene where it gave a Star: the board's exit to the show of where the
@@ -5072,10 +5083,17 @@ static void mp1_say(s32 speaker, s32 id) {
     MBDlgWinKill();
 }
 
-// A space it can be hidden on: a blue or red one without one of MP3's hidden blocks.
+// A space it can be hidden on: a blue or red one without one of MP3's hidden blocks, and no Star place, which is blue
+// only until the Star has been there (mp1_star_places_set).
 static s32 mp1_event_space(s32 space) {
     s32 type = MBMasuGet(space)->space_type;
+    s32 i;
 
+    for (i = 0; mp1_star_travels(guest_board()) && i < STAR_POSITIONS_TOTAL; i++) {
+        if (mb1ev_StarMasu[i] == space) {
+            return FALSE;
+        }
+    }
     return (type == 1 || type == 2) && space != kakusiMasuCoin && space != kakusiMasuStar && space != kakusiMasuItem;
 }
 
@@ -16262,6 +16280,28 @@ static void guest_arrows_set(void) {
     }
 }
 
+// The Star places of an MP1 board whose Star travels (DK's, Wario's, Luigi's and Magma Mountain, whose code for it is one
+// and the same, DK's 0x2418D0): blue where the Star hasn't been, Chance Time where it has, and all but the Star's own
+// Chance Time once it has been round them all (the board's flag 4). The Star's own is MB1Ev_StarMasuInit's. Told from
+// the party's own order of places, which a saved party keeps.
+static void mp1_star_places_set(GuestBoard* g) {
+    s32 i;
+
+    if (!mp1_star_travels(g)) {
+        return;
+    }
+    for (i = 0; i < g->stars; i++) {
+        s16 space = mb1ev_StarMasu[GwSystem.star_spawn_indices[i]];
+        s32 been = i < GwSystem.current_star_spawn || GWBoardFlagCheck(4) != 0;
+
+        if (i == GwSystem.current_star_spawn) {
+            continue;
+        }
+        MBMasuTypeSet(space, been ? 4 : 1);
+        guest_marks[space] = been ? MP1_CHANCE : 0;
+    }
+}
+
 static void guest_object_setup(GuestBoard* g) {
     s32 last = g->stars - 1;
     s32 i;
@@ -16314,6 +16354,7 @@ static void guest_object_setup(GuestBoard* g) {
         yti_star_set(); // its star at its island's place, not where MP3's shuffle put it
     }
     test_star(g);
+    mp1_star_places_set(g);
     MB1Ev_StarMasuInit();
     MB1_StarGuideCreateAll();
     if (guest_mp3_boo(g)) {

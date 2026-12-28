@@ -2422,6 +2422,19 @@ namespace {
         int of_party(uint8_t* rdram) {
             return on() ? of_board(rdram) : -1;
         }
+        // And in a guest's minigame `id` (`game` 1 MP1, 2 MP2): none where the game itself changes the players' own models
+        // for the minigame's own halfway through, as a costume would come off in the middle of it. Bobsled Run's players
+        // push the sled as themselves and ride it as seated models of its own (issue 604), so they wear their usual
+        // clothes from its explanation on (docs/boards.md, The costumes in the party's minigames).
+        int of_guest_minigame(uint8_t* rdram, int game, int id) {
+            constexpr struct { int game, id; } PLAIN[] = { { 1, 0x1D }, { 2, 0x1B } }; // MP1's and MP2's Bobsled Run
+            for (const auto& plain : PLAIN) {
+                if (plain.game == game && plain.id == id) {
+                    return -1;
+                }
+            }
+            return of_party(rdram);
+        }
         // And in MP2's own scenes of a board, which MP2 dresses in its board's costume itself: a bought one's over that.
         bool bought(uint8_t* rdram) {
             return !forced() && combined_boards_costume_bought(rdram);
@@ -10624,7 +10637,7 @@ extern "C" void __wrap_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, 
         .player = (int8_t)MEM_B(0, mp3::CURRENT_PLAYER),
         .opponent = (int16_t)MEM_H(0, mp3::DUEL_OPPONENT),
         .stake = (int16_t)MEM_H(0, mp3::DUEL_STAKE),
-        .costume = party_costumes::of_party(rdram),
+        .costume = party_costumes::of_guest_minigame(rdram, to_mp1 ? 1 : 2, id),
         .left_out = kind == Kind::Item ? combined_boards_item_mask(rdram) : 0,
     };
     mp3_players(rdram);

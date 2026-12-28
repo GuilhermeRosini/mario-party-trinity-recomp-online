@@ -288,9 +288,11 @@ namespace {
             for (const updater::Release& r : releases) {
                 add_release(p.notes, r, mine);
             }
-            (can ? p.update : p.back)->focus();
-        } else if (v.phase != p.phase && (!busy || v.phase == Phase::Downloading)) {
-            (v.phase == Phase::Failed && can ? p.update : p.back)->focus();
+        }
+        if (v.phase != p.phase && (!busy || v.phase == Phase::Downloading)) {
+            // On Update as the page opens and after a failure; on Back after a cancel, and on Cancel, the same button.
+            const bool opened = p.phase == Phase::Idle || p.phase == Phase::Looking;
+            (can && (opened || v.phase == Phase::Failed) ? p.update : p.back)->focus();
         }
         p.phase = v.phase;
     }
@@ -357,6 +359,7 @@ namespace {
             build_page();
         }
         p.shown.clear();
+        p.phase = Phase::Idle;
         hide_context(get_launcher_context_id());
         show_context(p.ctx, "");
     }
@@ -404,7 +407,8 @@ void update_page::tick() {
     }
     if (p.open && !p.offers && updater::view().phase == Phase::Looked) {
         const std::vector<updater::Release> releases = updater::releases();
-        if (const updater::Release* next = newer(releases)) {
+        const updater::Release* next = newer(releases);
+        if (next && updater::way() != Way::Launcher) {
             const bool focused = get_current_context().get_focused_element() == p.open;
             p.offer->set_text("Update to " + next->version);
             p.offer->display_show();

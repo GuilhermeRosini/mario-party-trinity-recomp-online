@@ -2514,7 +2514,7 @@ namespace {
 
         // MP2's dir of its character `slot` (a stand-in's own, guest_dirs) with costume `costume` for its models, by
         // `write`, a byte of its ROM at a time (stand_in_rom, which puts them back after). `own_kept`: the character's
-        // own models stay as they are, for a scene that shows both (opening_costumes).
+        // own models stay as they are, for a scene that shows both (a board's opening).
         template <typename Write>
         void dress_mp2(const std::span<const uint8_t> rom, int slot, int character, int costume, bool own_kept,
             Write&& write) {
@@ -2568,23 +2568,6 @@ namespace {
             for (int i = 0; i < MP2_FACE_COUNT && outfit >= 0 && character == slot; i++) {
                 if (const uint32_t face = mp2_faces[slot][(size_t)outfit * MP2_FACE_COUNT + i]; face != 0) {
                     entry(MP2_FACES + i, face - table);
-                }
-            }
-        }
-
-        // MP2's opening of a board (issue 613): the players first run past as their own models and come back as the
-        // board's costume's (func_8005DFE8_5EBE8, by a table of the models' rows a board), so dress_mp2 leaves their own
-        // models alone there. Bowser Land has no costume and its rows are the own models again: they are made a
-        // costume's files, any of the five as dress_mp2 makes all of them the one worn. In MP2's main data, by `write`.
-        template <typename Write>
-        void opening_costumes(uint8_t* rdram, Write&& write) {
-            constexpr gpr ROWS = (gpr)(int32_t)0x800CB160; // 0x10 a row, its model's dir << 16 | file first
-            constexpr int LAND_LOW = 0x5A, LAND_HIGH = 0x60; // Bowser Land's rows, one a character
-            for (int c = 0; c < 6; c++) {
-                const gpr low = ROWS + 0x10 * (LAND_LOW + c), high = ROWS + 0x10 * (LAND_HIGH + c);
-                if (MEM_HU(2, low) == 0xD3 && MEM_HU(2, high) == 0xD1) {
-                    write(low + 3, (uint8_t)FIRST);
-                    write(high + 3, (uint8_t)(FIRST + 1));
                 }
             }
         }
@@ -8708,18 +8691,17 @@ namespace {
         if (theirs && minigame.kind == Kind::Item) {
             item_sets(write);
         }
-        const bool opening = minigame.kind == Kind::Scene && minigame.game == 2 && minigame.id == mp2::OPENING;
-        if (theirs && opening && minigame.costume >= 0) {
-            party_costumes::opening_costumes(rdram, [&](gpr at, uint8_t value) {
-                ram_kept.push_back({ at, MEM_BU(0, at) });
-                MEM_B(0, at) = value;
-            });
-        }
+        // MP2's opening of a board (issue 613): the players first run past as their own models and come back as the
+        // board's costume's (func_8005DFE8_5EBE8), so their own stay. Bowser Land's never changes them: there a worn
+        // costume is on all through.
+        constexpr int BOWSER_LAND = 5;
+        const bool own_kept = minigame.kind == Kind::Scene && minigame.game == 2 && minigame.id == mp2::OPENING &&
+            minigame.pot != BOWSER_LAND;
         for (int i = 0; theirs && i < 4 && minigame.costume >= 0; i++) {
             const int character = minigame.players[i].character;
             for (int c = 0; c < mp2::CHARACTERS; c++) { // the slot they play in: their own, or a stand-in's
                 if (stand_in[c] == character || (c == character && stand_in[c] < 0)) {
-                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, opening,
+                    party_costumes::dress_mp2({ mp2_rom, mp2_rom_size }, c, character, minigame.costume, own_kept,
                         write);
                 }
             }

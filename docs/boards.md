@@ -733,10 +733,9 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   on, so `dress_mp2` puts the worn one in the place of the other four. MP2's opening of a board (overlay 0x55) shows
   the players twice: running past as their own models, then coming back as the board's costume's (`func_8005DFE8_5EBE8`,
   by a table of model rows a board). So there `dress_mp2` leaves their own models alone, whether the costume is the
-  board's or a worn one (issue 613). Bowser Land has no costume and its rows are the own models again, so
-  `opening_costumes` points them at a costume's files for a worn one to show on the way back. Toad is one model all
-  through, in the board's costume from the start, as in MP2. The minigames, their explanation and results go by
-  Costumes in Minigames, as with a board's own. In an online match it is the host's, a line of the files it sends
+  board's or a worn one (issue 613). Bowser Land has no costume and its opening never makes that change, so a worn one
+  shows there from the start. Toad is one model all through, in the board's costume from the start, as in MP2. The
+  minigames, their explanation and results go by Costumes in Minigames, as with a board's own. In an online match it is the host's, a line of the files it sends
   ("C 2", `combined_own_files`). The Mini-Game Room keeps the usual clothes.
 - **The board outfits** (issue 556, `docs/decisions.md`, 88). Five more of the bank's costumes, numbered 5 to 9 after
   MP2's: Peach's Birthday Cake, Wario's Battle Canyon, Bowser Land, Chilly Waters and Creepy Cavern, each for sale once

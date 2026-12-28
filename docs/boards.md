@@ -718,11 +718,12 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   others. A minigame that draws a character from files of its own (a car, a tank, a bowling pin, a rider) draws them as
   ever. Bobsled Run (MP1's 0x1D, MP2's 0x1B) is played in the usual clothes from its explanation on
   (`of_guest_minigame`'s list, decision 98): its players push the sled as their own models and ride it as models of its
-  own, so a costume would come off halfway. So are Slot Car Derby (MP1's 0x25, MP2's 0x35), Bowl Over (0x11, 0x0F) and
-  MP2's Deep Sea Salvage (0x48) (decision 100): their cars, pins and subs are the minigame's own, but the head on one is
-  the player's own model's, found by its name (docs/characters.md, A head on something else), so the costume's hat came
-  with it, the same one on every player, with little else of the character to see. Shell Shocked's drivers are part of
-  their tanks and never wear one. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14
+  own, so a costume would come off halfway. So is Slot Car Derby (MP1's 0x25, MP2's 0x35) (decision 100): its
+  cars are the minigame's own, but the head on one is the player's own model's, found by its name (docs/characters.md, A
+  head on something else), so the costume's hat came with it, the same one on every player, with little else of the
+  character to see. Bowl Over's pins (0x11, 0x0F) and the subs of MP2's Deep Sea Salvage (0x48) have such a head too, and
+  keep the costume: each is in its player's own colour. Shell Shocked's drivers are part of their tanks and never wear
+  one. `COMBINED_PARTY_COSTUMES` is the setting for a test: 0 off, 1 on, 10 to 14
   that costume in every scene, on any board or none, 15 to 19 an outfit (below).
 - **A costume from the coin bank** (issue 484, `docs/menus.md`). The one worn goes over the board's own on every board of
   all three games, for all four players, until it is taken off (`combined_boards_costume` in src/boards.cpp;

@@ -359,9 +359,23 @@ Files the minigames keep for each character are the extra's own where they show 
 (`extra_files` for MP2, `append_extra_files` for MP1): the small heads, Look Away's heads and faces, Sneak 'n' Snore's
 players, Day at the Races' bubbles, Bobsled Run's push and jump, Dizzy Dancing's stagger, Rakin' 'em In's levers and
 Mecha-Marathon's winding up; in MP1 also Mario Bandstand's faces and Shy Guy Says' flags, hung on the extra's own hands.
-Still those of the one it plays as: what is only in a character's colours or shape (cars, tanks, balloons, dolls, pins,
-penguins, archers, gliders), the gloves that hold Shy Guy Says' flags, and the riders once seated in Bobsled Run and Sky
-Pilots.
+
+What is only in a character's colours or shape is the extra's own too, by one recipe each (`extra_pieces`, in
+`src/combined.cpp`), so all six looks are told apart in every minigame as on a board:
+
+- Riders, drivers and dolls are MP3's model of theirs, posed as Mario's file has him (`piece` and `doll` in
+  `src/extra_guests.cpp`): Bobsled Run's seated riders in both games, Sky Pilots' pilots, Speed Hockey's drivers with
+  the three movements Mario has there, and the Crane Games' dolls. `PILOT_LIFT` and `RIDER_LIFT` move a body that
+  would sit too low or too far back.
+- Cars, tanks, shells, submarines, pins, balloons, penguins, magnets, archers, targets, barrels, gloves and Sky Pilots'
+  passengers are Luigi's file in the look's colours. A car's or a pin's head is found by name and is the player's own
+  model's. A pin and a shell are made from each slot's own file, where the minigame looks its parts up by the slot's
+  names.
+- The colours (`SHADES`): Toad white with red, the other Toad turquoise with orange, the Baby Bowsers their shell's
+  green, red or blue with orange, Game Guy yellow with crimson. Sneak 'n' Snore's barrels have a stencil of each body
+  (`STENCILS`: a mushroom, a horned head, a hat with a 7), as MP2's have its characters' marks.
+
+MP1 and MP2 keep one texture of each name, so what is painted is renamed with the look's number.
 
 A test needs `party_extras` "On" and the characters picked by hand, as `COMBINED_CHARACTERS` has only MP3's eight; from
 there the survey's event plays any minigame.

@@ -1,0 +1,2 @@
+- **A Mario Party 1 Warp Block plays the space it puts you on.** Swapped onto a Bowser Space, you got the board's own event (Wario's Battle Canyon turned its cannons), as the game still looked at the space you left. Thanks to elcanadiano for the report.
+- **Mario Party 1's boards colour your panel as Mario Party 1 does.** A Bowser Space makes it red, and a 1-Player Game, Mushroom or Chance Time Space blue, where all of them were green. The colours pick the teams for the round's minigame. Thanks to elcanadiano for the report.

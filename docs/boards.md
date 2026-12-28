@@ -467,7 +467,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
     and what the block does is done after the roll and before the walk (`MBMasuEventCall`'s activation 9,
     `mp1_block_after`). Speed rolls 8 to 10 and Slow 1 to 3; Plus gives as many coins as the roll and Minus takes as
     many; Warp swaps the player with another at random on another space (MP3's Warp Block's swap), and the player
-    doesn't move after it. With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
+    doesn't move after it: MP3 sets the current space as a player walks, so `MBMasuEventCall` leaves the space the Warp
+    put them on as the current one, and what is there is what plays (#564). With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
     once a turn (`mp1_block_choose`; a party without any draws no random number for it, and the dice a board's event
     rolls, or the turn order's, are never one), so the player sees which it is before the hit: `func_800DC128_shared_board`
     (EE660.c) is patched to make MP1's own block (`mp1_block_model`), MP1's model (data 0xA0000, the Warp's 0xA0001)
@@ -744,6 +745,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   same trip. The coins and Stars a scene moves come back and are given or taken by MP3's rules; the Bowser space's
   outcome comes back with them, and the Appearing Act's Bowser walks at the turn's end as a Bomb's does (boardData's
   byte 15, `guest_appearing_act_take`). Each is traced (40: the scene, the player, what it returned).
+  MP3's Bowser Phone leaves the board for the same Bowser overlay, for the player it called (#566), so on a guest board
+  that player gets the scene of the board's own Bowser space: MP2's as above, MP1's its overlay 0x46, as on an MP1
+  board's Bowser spaces. The phone is an item, used with the board paused and the players' boxes turned to their items, so
+  `guest_phone_scene` first lets the board go on and turns the boxes back. MP3 comes back from its scene to a board made
+  again; here the board never left, so the phone returns (`item_koopa_phone`) and its user rolls the dice.
 - **The wipes around a scene.** A board closes for a scene, and opens after it, with the wipe its own game uses there:
   a shape (`guest_wipe`, the guest's own 64x64 mask drawn by MP3's shape wipe), not MP3's stripes, which tore these
   frames into black bands. `scene_wipe_type` (`mp3-patches/chance_time.c`) has each scene's type, read from both games'
@@ -831,7 +837,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
-  `combined_item_used` and 0x8F000F10 `combined_stand_in` (both MP1's only).
+  `combined_item_used` (MP1's only), and `combined_stand_in`, 0x8F000F10 in MP1 and 0x8F000F14 in MP2.
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the

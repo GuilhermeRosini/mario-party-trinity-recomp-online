@@ -113,6 +113,9 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 
 - All eight of MP3's characters play everything. Daisy and Waluigi, whom MP1 and MP2 never had, play those games'
   minigames as themselves, with their own models, faces, names and voices.
+- Toad, Baby Bowser and Game Guy can play too, once Party Extras is on (General tab; off by default, from the next
+  start): a party's character select has a third row with them, made from your own Mario Party 3.
+  In MP1's and MP2's minigames and scenes you see the character whose place each takes. Not in online play.
 - Daisy and Waluigi can be played in MP3's Story Mode too, where Luigi, Peach and Wario take the parts they leave open.
 - MP2's Bowser Bomb is an item here, on every board, won in MP2's Item minigames. At the end of the round, Bowser comes
   out, rolls three dice and takes every coin of each player he passes. Turn it off at the party's setup to play without.
@@ -124,7 +127,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
   on the menu's Controls tab.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
-  an event seen before. The General tab sets its speed (2x to 5x) and whether it is held or pressed on and off.
+  an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),
+  whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.
 - Rewind and save states, once Rewind and Save States is on (General tab; off by default, from the next start): hold the
   left stick pressed in, or Backspace, to go back through the last minutes. F5 keeps one moment and F7 returns to it,
   until the program closes. The Controls tab binds them to a gamepad. Not in online play.

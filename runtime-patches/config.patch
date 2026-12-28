@@ -1,7 +1,7 @@
 diff --git a/src/game/config.cpp b/src/game/config.cpp
 --- a/src/game/config.cpp
 +++ b/src/game/config.cpp
-@@ -45,6 +45,13 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
+@@ -48,6 +48,13 @@ extern "C" void recomp_bg_zoom_2d(uint8_t* rdram, recomp_context* ctx) {
      ctx->r2 = (static_cast<Bg2DMode>(std::get<uint32_t>(value)) == Bg2DMode::ZoomToFill) ? 1 : 0;
  }
  
@@ -15,17 +15,17 @@ diff --git a/src/game/config.cpp b/src/game/config.cpp
  void marioparty::init_config() {
      std::filesystem::path app_dir = recompui::file::get_app_folder_path();
      if (!app_dir.empty()) {
-@@ -61,6 +68,9 @@ void marioparty::init_config() {
-     mp_window_text::add(general);
-     mp_fast_forward::add(general);
+@@ -66,6 +73,9 @@ void marioparty::init_config() {
      mp_rewind::add(general);
+     mp3_party_extras::add(general);
+     mp3_skips::add(general);
 +#ifdef COMBINED_SETTINGS
 +    combined_general_options(general);
 +#endif
      mp_default_controls::set();
      recompui::config::create_controls_tab();
      recomp::config::Config& graphics = recompui::config::create_graphics_tab();
-@@ -68,6 +78,9 @@ void marioparty::init_config() {
+@@ -73,6 +83,9 @@ void marioparty::init_config() {
      mp_input_lag::add(graphics);
      mp_console_grain::add(graphics);
      mp_background_colors::add(graphics);

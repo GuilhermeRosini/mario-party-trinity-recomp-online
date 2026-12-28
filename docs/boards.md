@@ -308,9 +308,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   party's first Star and after each purchase, is MP2's (its boards' `func_80102FFC`, the same on all six), by the
   board's own MP2 guide in MP3's guide corner and camera (issue 186): Toad in the board's dress, or Baby Bowser on
   Bowser Land, MP2's model for the board (MP2's `MBGuideCreate`, 0x80050304, and its table at 0x800CC0E0) at MP2's
-  1.43, turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and Horror Land), with his motion (0x800CC6A8's) from
-  his hop in on (MP2's `func_80102F4C` ends by starting it; MP3's hop, `func_80106544`, starts none, so the show does)
-  and again at each place: the turn is that motion's, and in his own he would stand side on (issue 573). He says one message of MP2's in three pages, the party's first Star's, the next one's, or the one with the
+  1.43, turned by MP2's angle (0x800CC6C4: 30 degrees on Pirate and Horror Land) with his head turned back by it, so
+  that he looks at the player (`mp2_guide_head`: MP2's 0x8005B338, which turns off the head's own turns in his motion
+  and sets the part `c100_1-atama` to -30; issue 573), with his motion (0x800CC6A8's) from his hop in on (MP2's
+  `func_80102F4C` ends by starting it; MP3's hop, `func_80106544`, starts none, so the show does) and again at each
+  place. He says one message of MP2's in three pages, the party's first Star's, the next one's, or the one with the
   fake Toad out (0x6AF, 0x6B0 and 0x6B1; Baby Bowser's 0x6B2, 0x6B3 and 0x6B4), with his word as he starts (Toad's
   0x11E, Baby Bowser's 0x363). Page 1; the camera to the Star's place and its Toad grows in (`MB1Ev_StarGuideIn`); page
   2; the camera to Baby Bowser's place (or, with the fake Toad out, MP2's random order between the Star's and the

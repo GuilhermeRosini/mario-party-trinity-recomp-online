@@ -82,6 +82,7 @@ namespace {
         Element* notes = nullptr;
         bool listed = false;  // notes has the releases
         std::string shown;    // what update_page last showed, so that it only changes when that does
+        Phase phase = Phase::Idle; // the one the focus was last placed for
         bool restarting = false;
     };
 
@@ -255,9 +256,10 @@ namespace {
                 add_release(p.notes, r, mine);
             }
             (can ? p.update : p.back)->focus();
-        } else if (v.phase == Phase::Downloading || (!busy && !can)) {
-            p.back->focus();
+        } else if (v.phase != p.phase && (!busy || v.phase == Phase::Downloading)) {
+            (v.phase == Phase::Failed && can ? p.update : p.back)->focus();
         }
+        p.phase = v.phase;
     }
 
     void close_page() {

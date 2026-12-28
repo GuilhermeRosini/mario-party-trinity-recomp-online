@@ -1,1 +1,0 @@
-- **Costumes stay on in the map view.** Looking at the whole board with View Map, or in an event that shows it from afar, put every player back in their usual clothes. They now keep the costume or outfit they are wearing. Thanks to Kevan33 for the report.

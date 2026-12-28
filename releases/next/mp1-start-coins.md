@@ -1,1 +1,0 @@
-- **Everyone starts a Mario Party 1 board with 10 coins.** It was 20: the 10 coins from Koopa's welcome were given twice. Thanks to elcanadiano for the report.

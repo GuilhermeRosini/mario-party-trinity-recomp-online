@@ -100,7 +100,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8 and
 0x8F000FFC the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
-`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
+`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
+sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 
 ## What the patch does with it
 
@@ -201,9 +202,16 @@ minigame left the player, which the board, back, pays where it gives an Item min
   (`MBTelopMgTypeCreate`: 56 over the camera's point), the item space's Toad or Baby Bowser, his light and the item's
   ball (`func_800F7FE8`, `func_800F76A4`: 50 and 25 over the player) and the duel's Goomba (`MBKettouExec`,
   `MBBattleKuriboStart`: 30 over the player), whose calls the battle space's routine
-  (`func_800FB624`) is patched to make too, in place of its own copies. Those two bob at a height of their own, which MP3 has at 0, as its
-  spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece of MP3's on a guest board
-  with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
+  (`func_800FB624`) is patched to make too, in place of its own copies. The Magic Lamp and the Lucky Lamp
+  (`MB1Ev_ItemMajinLamp`, `MB1Ev_ItemStarYoke`: down from 100 to 30 over the player, their smoke, and the Lucky Lamp's
+  star, which flies at the camera and takes the Star away) are sized there too, and so are the Barter Box, the Plunder
+  Chest, the Lucky Charm's coin and Game Guy, by their models' numbers as a board model is drawn
+  (`func_800D93C0_shared_board`), and the Poison or Reverse Mushroom circling the player it was given
+  (`func_80116904`, `func_80116758`). A player's own height is not a model's number, so the two events that lift one are
+  patched to scale it: Game Guy flying off with the player (`MB1Ev_ItemGambleCoin`) and the Warp Block's swap
+  (`MBItemWarpBlockSwap`), which MP1's own warp uses too. The Toad, the Goomba and the lamps bob at a height of their own, which MP3 has
+  at 0, as its spaces are; on an MP1 board it is the player's, its spaces standing at their own heights. A new piece
+  of MP3's on a guest board with a number for a size or distance multiplies it the same way. Time is the other thing MP3 fixed for its own
   boards: it takes every step in the walk speed option's 5, 10 or 15 frames, its spaces being about evenly apart, where
   MP1 walks at 19 a frame and its long steps (DK's bridges) take longer. On an MP1 board a walking step
   (`MBPlayerPosMoveSet`) takes its length over 19 frames, scaled by the option as MP3 scales its own (frames over 10);
@@ -259,9 +267,15 @@ minigame left the player, which the board, back, pays where it gives an Item min
   patch fills it in the guest's end's place, by Stars and then coins, a tie to the lower player number. A Daisy or
   Waluigi player is named by their own name in the guest's text (the Bonus Stars' awards, the Superstar), as the
   names the guest's text draws (MP2's pictures, MP1's messages) are made theirs (`docs/characters.md`).
-  The guest's end song plays on under MP3's Results: `merge_music` adds MP2's 0x10 and MP1's 0x40 (`end_songs`,
-  `GuestBoard`'s `endSong`), and the patch starts it as it goes to 0x55, which plays no song of its own (trace 99
-  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
+  The guest's end song plays on under MP3's Results from where it was, as in the guest's own (#569): `merge_music` adds
+  the songs the ends leave on (`end_songs`): MP2's 0x10, MP1's Superstar's (3 with the title's sound set, so of its
+  second song file) and 0x40, on which MP1's end without a Star (0x43) leaves. `mp3_music::end_music` (`src/combined.cpp`)
+  starts MP3's copy on parked MP3 as the guest starts its own, unheard, and before each of the guest's audio tasks makes
+  MP3's frames of it up to the guest's place (the sequence's ticks and the time since) and two past it. At the switch
+  those are queued and MP3's own next frame follows on. The patch still asks for the song as it goes to 0x55, which
+  plays none of its own (trace 99 with 4): nothing starts over where it plays already. To load a song on a parked MP3,
+  its sound driver's ROM read (`func_80000FE4_main`) doesn't wait for the PI's message, which only the running game gets
+  (`mp3-patches/end_music.c`). `COMBINED_AUDIO_TRACE` prints both places. MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
   boardresult closes the saved party on its way out (`func_8010BAD8_boardresult`: the party's flags cleared, the board
   and its winner's character counted as played, the save written), so the patch does the same (`party_over`): without
   it the mode select's cannon still led back into the party that had ended. `COMBINED_MP3_ENDING=1` plays
@@ -551,7 +565,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   the guest parks. The stop is only asked for then: the frame already made, the voices' release and the reverb's echo
   still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
   50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
-  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above).
+  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above, and the party's end's song).
   MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
   one it stopped ring on till then.
   `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.

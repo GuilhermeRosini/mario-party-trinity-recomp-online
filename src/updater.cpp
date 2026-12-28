@@ -791,7 +791,7 @@ namespace {
         std::vector<uint8_t> archive;
         archive.reserve(size_t(release.size));
         std::string why;
-        const bool answered = get(release.archive, [&](const char* data, size_t size) {
+        bool answered = get(release.archive, [&](const char* data, size_t size) {
             if (archive.size() + size > release.size) {
                 return false;
             }
@@ -799,6 +799,10 @@ namespace {
             s.got = archive.size();
             return !s.stop.load();
         }, why);
+        if (answered && archive.size() < release.size) {  // WinHTTP takes a connection that ends early for the end
+            answered = false;
+            why = "the connection was lost";
+        }
         {
             std::lock_guard lock(s.m);
             if (s.stop) {

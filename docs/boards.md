@@ -76,7 +76,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
-| 0x8F000F98 | `combined_board_costume(guest, chr)`: on a guest board with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board, and for Yoshi where a board outfit is worn and he has a colour of the coin bank's on. |
+| 0x8F000F98 | `combined_board_costume(guest, chr)`: on guest board `guest` (0: the MP3 board being played) with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board, and for Yoshi where a board outfit is worn and he has a colour of the coin bank's on. |
 | 0x8F000FA0 | `combined_board_fast()`: 1 when the Board Movement option is Fast, which walks MBMain at the pause menu's Fast whatever it says (an MP1 board's walk, What the patch does with it below). |
 | 0x8F000FA8 | `recomp_model_leapt(slot)`: the engine's own (mario-party-engine's `src/model_ids.cpp`): a model put elsewhere at once, so no frame between the game's draws it on the way (the target of Wario's Battle Canyon's cannons, `wbc_target`). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
@@ -732,6 +732,12 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   for the board view after the files of each character's dir in MP3's image of the ROMs (`combined_mp2_board_costumes`,
   which answers with every costume's file, `CombinedCostumeFiles`), and for MP2's, MP3's and MP1's scenes and minigames
   where their costumes are (`append_mp2`, `append_mp3`, `append_costumes`).
+- **The map view and the far shows** (issue 570). View Map, the Star's map view and the events that show the board from
+  afar swap the four pieces for flat pictures of the characters in their usual clothes (MP3's `func_800FFF44`, tables
+  `D_80101EF0` and, in the Bowser Suit, `D_80101F10`), so costumes were gone for as long as it lasted. The patch of it
+  (mp3-patches/boards.c) stands the players' own piece models there when any of the four wears a costume, all four alike,
+  at scale 1, where they are as large as their pictures (within 5%). With no costume on, and in the Bowser Suit, MP3's
+  pictures stay, Yoshi's in his colour.
 - **Yoshi's colour** (`docs/characters.md`) goes over these. In one of MP2's five he has the costume on over his skin in
   that colour; in a board outfit, which would colour his skin itself, he keeps his usual clothes instead
   (`combined_board_costume`, and `own_yoshi` in src/combined.cpp).

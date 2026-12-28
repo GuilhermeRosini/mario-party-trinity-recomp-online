@@ -64,22 +64,21 @@ typedef struct {
 
 static s8 special;    // the bank in use, until its coins are in
 static s32 room;      // the bank's, before the party's coins
+static s32 party;     // the players' coins, which their panels count down to 0 as they fall in
 
 // The wait while the players' coins fall in, the scene's first call of it, and then the special bank's turn. What comes
 // next reads COINS_IN: the Lucky Box gives a tenth of it, the Casino Box doubles it. The scene calls it again for the
 // Casino Box's coins, with nothing left to do here.
 RECOMP_PATCH void func_800FA5E0_ResultsEternalStar2(s32 coins) {
-    s32 stars, i, all;
+    s32 stars, all;
     Fall* fall;
 
     HuPrcSleep(coins == 1 ? 0x1E : coins == 2 ? 0x3C : FALL);
     if (special < 0) {
         return;
     }
-    all = stars = combined_bank_special_scene(1);
-    for (i = 0; i < PLAYERS; i++) {
-        all += COINS(i);
-    }
+    stars = combined_bank_special_scene(1);
+    all = party + stars;
     if (stars > 0) {
         COINS_IN = stars;
         fall = (Fall*)omAddObj(0x1000, 0, 0, -1, func_800F9C74_ResultsEternalStar2);
@@ -101,7 +100,9 @@ RECOMP_PATCH void func_800FB0A4_ResultsEternalStar2(void) {
     func_800F8CFC_ResultsEternalStar2();
     SetFadeInTypeAndTime(0, 0x10);
     HuPrcSleep(0x1A);
+    party = 0;
     for (i = 0; i < PLAYERS; i++) {
+        party += COINS(i);
         STARS_BEFORE[i] = STARS(i);
         STARS(i) += BONUS_STARS[i];
     }

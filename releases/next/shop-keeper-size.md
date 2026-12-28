@@ -1,0 +1,1 @@
+- **Toad and Baby Bowser fit in the item shop on Mario Party 1's boards.** They were far bigger than the players there, and are now about Mario's height. Thanks to clintosfan for the report.

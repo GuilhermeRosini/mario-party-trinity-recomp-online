@@ -5,7 +5,7 @@
 // same here for those two, sized as the race has it. The game's own six keep the heads their cars come with.
 #include "patches.h"
 
-// src/combined.cpp's: whether MP3's Daisy or Waluigi plays as this character of MP1's.
+// src/combined.cpp's: which of MP3's Waluigi (6) and Daisy (7) plays as this character of MP1's, 0 neither.
 s32 combined_stand_in(s32 character);
 __asm__(".globl combined_stand_in\n combined_stand_in = 0x8F000F10\n");
 

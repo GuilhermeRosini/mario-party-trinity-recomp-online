@@ -1,1 +1,0 @@
-- **Costumes no longer vanish halfway through Bobsled Run.** With Costumes in Minigames on, the characters pushed the sled in costume and sat in it without. In both Mario Party 1's and Mario Party 2's Bobsled Run they now wear their usual clothes all the way. Reported by clintosfan ([#604](https://github.com/n64hub/mario-party-trinity-recomp/issues/604)).

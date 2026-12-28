@@ -1451,8 +1451,8 @@ namespace {
         return out;
     }
 
-    // WALUIGI and DAISY, and Party Extras' names, as name pictures, put in the ROM's free end as files of dir 0 (uncompressed), for
-    // stand_in_rom to point the slots a stand-in plays at.
+    // WALUIGI and DAISY, and Party Extras' names, as name pictures, put in the ROM's free end as files of dir 0
+    // (uncompressed), for stand_in_rom to point the slots a stand-in plays at.
     void add_name_pictures(std::vector<uint8_t>& rom) {
         const uint32_t dir0 = mp2::FS + rom_u32(rom, mp2::FS + 4);
         uint32_t at = mp2::FREE_ROM;

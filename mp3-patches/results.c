@@ -15,6 +15,8 @@
 
 #include "patches.h"
 #include "game/board.h"
+#include "game/window.h"
+#include "game/wipe.h"
 
 void HuSprKill(s16);
 void* DataReadTemp(s32 dirAndFile);
@@ -156,10 +158,8 @@ RECOMP_PATCH void func_80108958_boardresult2(void) {
     func_80105B98_boardresult2(**(s16**)(*(u8**)((u8*)SCREEN[0] + 0x3C) + 0x40), MOTION_IDS[MOTIONS[CHOICE]]);
 }
 
-s32 WipeStatGet(void);
 void func_8010979C_boardresult2(void);
 void func_80109740_boardresult2(void);
-void func_8005F524_main(void);
 
 #define RESULTS_ORDER ((s16*)0x800CC378) // the player in each place (mp3-patches/boards.c's)
 #define SONG_FADE 0x14

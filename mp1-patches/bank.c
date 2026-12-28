@@ -4,27 +4,15 @@
 // (mp1_goto_hook). So its table is left out, and what MP1 counts and saves on its way out, which is MP3's to do.
 #include "patches.h"
 
-void SetFadeInTypeAndTime(s16 type, s16 frames);
-s32 func_80072718(void); // whether the screen still fades
-void HuPrcSleep(s32 frames);
-void HuPrcVSleep(void);
-s16 omOvlReturnEx(s16);
 // The status panels: made, each player's place on its panel, its corner by that place, one brought in.
-void func_800544E4(void);
-void func_80054834(s32 player, s32 place);
 void func_80054744(s32 player, s32 corner);
-void func_80054868(s32 corner);
 void func_8004F754(void* number, s32 x, s32 y);
-void func_80066DC4(s16 group, s16 sprite, s16 x, s16 y);
 void func_800F8CFC_ResultsScene(void); // the table, which the overlay's start made, gone
 void func_800FB8C8_ResultsScene(void); // the bank and its sums made
 void func_800FA61C_ResultsScene(void); // the scene, which ends the overlay's part (0x800F5144) and never returns
 // What the overlay made, freed as its own way out does.
 void func_800FC028_ResultsScene(void);
 void func_800FBDF0_ResultsScene(void);
-void func_8004F5F0(void);
-void func_80054654(void);
-void func_80070ED4(void);
 void func_800532F4(void);
 void MBModelClose(void);
 

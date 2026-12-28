@@ -4,14 +4,6 @@
 // (mp2_goto_hook). So its table is left out, and what MP2 counts and saves on its way out, which is MP3's to do.
 #include "patches.h"
 
-void InitFadeIn(s16 type, s16 frames);
-void InitFadeOut(s16 type, s16 frames);
-s32 func_8008F618_90218(void);        // whether the screen still fades
-void HuPrcSleep(s32 frames);
-void HuPrcVSleep(void);
-s32 PlayMusic(s32 song);
-void func_800794A8_7A0A8(s32 frames); // the song faded out
-s16 omOvlReturnEx(s16);
 // The status panels: made, each player's place on its panel, its corner by that place, one brought in, whether any
 // still comes.
 void func_8005FE10_60A10(void);
@@ -26,7 +18,6 @@ void func_80108034_358644_name_51(void);
 void func_80107EA4_3584B4_name_51(void);
 void func_80059704_5A304(void);
 void func_8005FF9C_60B9C(void);
-void func_8008CE5C_8DA5C(void);
 void func_8005E584_5F184(void);
 void func_8004340C_4400C(void);
 

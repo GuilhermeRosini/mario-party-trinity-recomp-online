@@ -164,9 +164,25 @@ static void guest_thumbnail(void) {
     DataCloseTemp(frame);
 }
 
+// A player's minigame coins below 0 are 0 on this screen. MP1's minigames can take more from a player over a party than
+// they gave (Tug o' War's losers pay 10 each), where MP3's own never do, and MP3's page of counts has pictures of digits
+// only: its minus sign was read from before the file's pictures, so the page drew whatever was there, a stray digit or
+// what closed the game (a division by 0).
+// Nothing after this screen reads the count: the Minigame Star is given before it.
+static void minigame_coins_shown(void) {
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        if (GwPlayer[i].gamePrize < 0) {
+            GwPlayer[i].gamePrize = 0;
+        }
+    }
+}
+
 RECOMP_PATCH void func_80108958_boardresult2(void) {
     s16 window;
 
+    minigame_coins_shown(); // called before the page's numbers are first made (func_801074B4_boardresult2)
     guest_thumbnail();
     song_stays = party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 1;
     if (party_banked > 0 && combined_bank_scene(0, NULL, NULL) == 0) {

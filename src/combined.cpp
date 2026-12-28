@@ -2426,14 +2426,13 @@ namespace {
         // work (docs/boards.md, The costumes in the party's minigames):
         // - Bobsled Run's players push the sled as their own models and ride it as seated models of the minigame's own, so
         //   a costume would come off halfway (issue 604);
-        // - Slot Car Derby's, Bowl Over's and Deep Sea Salvage's players are only a head, their own model's, on a car, a
-        //   pin or a sub, and heads in hats alike are hard to tell apart (issue 610).
+        // - Slot Car Derby's players are only a head, their own model's, on a car, and from its camera heads in hats alike
+        //   are hard to tell apart (issue 610). Bowl Over's pins and Deep Sea Salvage's subs have such a head too, but are
+        //   in each player's own colour, so they keep the costume.
         int of_guest_minigame(uint8_t* rdram, int game, int id) {
             constexpr struct { int game, id; } PLAIN[] = {
                 { 1, 0x1D }, { 2, 0x1B }, // Bobsled Run
                 { 1, 0x25 }, { 2, 0x35 }, // Slot Car Derby
-                { 1, 0x11 }, { 2, 0x0F }, // Bowl Over
-                { 2, 0x48 }, // Deep Sea Salvage
             };
             for (const auto& plain : PLAIN) {
                 if (plain.game == game && plain.id == id) {

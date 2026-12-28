@@ -38,7 +38,11 @@ All three games are needed, each the USA release as a 32 MiB ROM. Other regions 
 
 The launcher has a row for each game. Load ROMs takes them in any order, one or several at a time (a byteswapped `.v64`
 or `.n64` too), and says what is wrong with a file it refuses. Start Game shows once all three are in, and a later start
-asks for nothing.
+asks for nothing. The version you run is in the bottom left corner.
+
+What's New, over it, has the notes of every recent release. When there is a newer one the button says so, and Update and
+Restart on its page downloads it, puts it in the program's place and starts it: your saves, settings and ROMs stay. The
+launcher looks at each start; Check for Updates on the General tab turns that off.
 
 Quiver Launcher and RecompLauncher can find the three among your files and hand them to the
 program, which then starts with all three in: each release has the `recomplauncher.json` they read, made from the three

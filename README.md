@@ -124,7 +124,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
   on the menu's Controls tab.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
-  an event seen before. The General tab sets its speed (2x to 5x) and whether it is held or pressed on and off.
+  an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),
+  whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.
 - Rewind and save states, once Rewind and Save States is on (General tab; off by default, from the next start): hold the
   left stick pressed in, or Backspace, to go back through the last minutes. F5 keeps one moment and F7 returns to it,
   until the program closes. The Controls tab binds them to a gamepad. Not in online play.

@@ -49,6 +49,8 @@ namespace {
             set_padding(12.0f);
             set_border_radius(theme::border::radius_sm);
             enable_focus();
+            // Its own background too, or the focus's would stay on after it.
+            set_background_color(Color{ 0, 0, 0, 0 });
             focus_style.set_background_color(theme::color::Elevated);
             add_style(&focus_style, focus_state);
         }
@@ -67,6 +69,35 @@ namespace {
 
     private:
         Style focus_style;
+    };
+
+    void close_page();
+
+    // The whole page: a pad's B and Escape leave it, as Back does.
+    class Sheet : public Element {
+    public:
+        Sheet(ResourceId rid, Element* parent) : Element(rid, parent, Events(EventType::MenuAction)) {
+            set_display(Display::Flex);
+            set_flex_direction(FlexDirection::Column);
+            set_align_items(AlignItems::Center);
+            set_position(Position::Absolute);
+            set_top(0.0f);
+            set_left(0.0f);
+            set_width(100.0f, Unit::Percent);
+            set_height(100.0f, Unit::Percent);
+            set_background_color(theme::color::Background1);
+        }
+
+    protected:
+        void process_event(const Event& e) override {
+            if (e.type == EventType::MenuAction) {
+                const MenuAction action = std::get<EventMenuAction>(e.variant).action;
+                if (action == MenuAction::Back || action == MenuAction::Toggle) {
+                    close_page();
+                }
+            }
+        }
+        std::string_view get_type_name() override { return "UpdateSheet"; }
     };
 
     struct Page {
@@ -266,8 +297,11 @@ namespace {
 
     void close_page() {
         Page& p = page();
-        if (updater::view().phase == Phase::Downloading) {
+        const Phase phase = updater::view().phase;
+        if (phase == Phase::Downloading) {
             updater::cancel();
+        }
+        if (phase == Phase::Downloading || phase == Phase::Installing || phase == Phase::Installed) {
             return;
         }
         if (is_context_shown(p.ctx)) {
@@ -286,15 +320,7 @@ namespace {
         ContextId prev = try_close_current_context();
         p.ctx = create_context();
         p.ctx.open();
-        Container* root = p.ctx.create_element<Container>(p.ctx.get_root_element(), FlexDirection::Column,
-            JustifyContent::FlexStart);
-        root->set_position(Position::Absolute);
-        root->set_top(0.0f);
-        root->set_left(0.0f);
-        root->set_width(100.0f, Unit::Percent);
-        root->set_height(100.0f, Unit::Percent);
-        root->set_align_items(AlignItems::Center);
-        root->set_background_color(theme::color::Background1);
+        Sheet* root = p.ctx.create_element<Sheet>(p.ctx.get_root_element());
         Container* body = p.ctx.create_element<Container>(root, FlexDirection::Column, JustifyContent::FlexStart);
         body->set_width(100.0f, Unit::Percent);
         body->set_max_width(1100.0f);

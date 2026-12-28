@@ -369,7 +369,8 @@ What is only in a character's colours or shape is the extra's own too, by one re
   would sit too low or too far back.
 - Cars, tanks, shells, submarines, pins, balloons, penguins, magnets, archers, targets, barrels, gloves and Sky Pilots'
   passengers are Luigi's file in the look's colours. A car's or a pin's head is found by name and is the player's own
-  model's. A pin and a shell are made from each slot's own file, where the minigame looks its parts up by the slot's
+  model's; under Torpedo Targets' glass it is about two thirds of its size (`SUB`, `OTHER_SUB`), as it would come out of it.
+  A pin and a shell are made from each slot's own file, where the minigame looks its parts up by the slot's
   names.
 - The colours (`SHADES`): Toad white with red, the other Toad turquoise with orange, the Baby Bowsers their shell's
   green, red or blue with orange, Game Guy yellow with crimson. Sneak 'n' Snore's barrels have a stencil of each body

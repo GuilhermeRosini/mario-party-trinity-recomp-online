@@ -1,1 +1,0 @@
-- **The Bowser Phone calls the board's own Bowser.** On a Mario Party 1 or 2 board, the player it calls now gets that game's Bowser space, where it was always Mario Party 3's Bowser. Thanks to elcanadiano for the report.

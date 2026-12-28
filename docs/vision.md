@@ -32,6 +32,8 @@ see differently, is at the end (To be settled).
   starts on.
 - What shapes a party is chosen at the party's setup or bought in the coin bank (37, 76). The settings' tabs are for the
   picture, the sound and the controls.
+- What is bought is put on and taken off in one place, the castle's computer, so that setting up a party gets no extra
+  step (82, 89).
 - No two options do the same thing, one that needs another is greyed out while that is off, and a plain fix gets none.
 
 ## The picture
@@ -58,7 +60,15 @@ see differently, is at the end (To be settled).
 - A new character has a square of its own on the character select, so that Toad and Mario can be in one party. A variant
   of a character is changed with L and R on its square, and the hint for it shows only where there is one ([Mario Party
   3's #565](https://github.com/n64hub/mario-party-3-recomp/pull/565)). Story Mode keeps its own characters.
-- What the three games already hold comes before anything made up.
+- The characters can always be told apart, in the colours each is known by, the same in all three games. Where a costume
+  hides who is who, the usual clothes are worn (74, 100).
+- What is brought to another game's boards does the same on all of them, and leaves room for what that game has of its
+  own (29).
+- A picture may tell more than the original's did. A blue space where something happens can show a sign for it, and
+  still plays as it did (25, 91).
+- What the three games already hold comes before anything made up. Something new to look at is made of it too, and an
+  outfit or a model with a shape of its own is for players' own packs (88,
+  [#556](https://github.com/n64hub/mario-party-trinity-recomp/issues/556)).
 
 ## Playing alone, and progress
 
@@ -124,7 +134,8 @@ somebody leans another way, and work that depends on a point asks first. A numbe
 7. **What the bank sells next.** clintosfan's proposal for the bank
    ([#512](https://github.com/n64hub/mario-party-trinity-recomp/issues/512)) calls it a foundation for later unlocks,
    and clintosfan has since named characters and their variants ([Mario Party 3's
-   #565](https://github.com/n64hub/mario-party-3-recomp/pull/565#issuecomment-8136705283)). What else belongs there?
+   #565](https://github.com/n64hub/mario-party-3-recomp/pull/565#issuecomment-8136705283)), and perhaps banks with a
+   look of their own ([#583](https://github.com/n64hub/mario-party-trinity-recomp/issues/583)). What else belongs there?
 
 ### Not yet as this page says
 
@@ -157,15 +168,21 @@ What each has said so far, as far as it is written down. If it is put wrongly he
     ([#176](https://github.com/n64hub/mario-party-trinity-recomp/issues/176),
     [#498](https://github.com/n64hub/mario-party-trinity-recomp/issues/498),
     [#500](https://github.com/n64hub/mario-party-trinity-recomp/pull/500)), and has also said when none is needed
-    ([#579](https://github.com/n64hub/mario-party-trinity-recomp/issues/579)). amazingalek would first look for one
-    choice that is good for everybody (93). Where is the line?
+    ([#579](https://github.com/n64hub/mario-party-trinity-recomp/issues/579)). To clintosfan, one that skips a wait is
+    welcome when it can't slow the game down ([#488](https://github.com/n64hub/mario-party-trinity-recomp/issues/488)).
+    amazingalek would first look for one choice that is good for everybody (93). Where is the line?
 16. **New characters, there or earned.** clintosfan wants them behind the Party Extras switch, off, until they are well
     tested, and then hidden until unlocked, through the bank for one, with a square that shows only once it is earned
     ([Mario Party 3's #565](https://github.com/n64hub/mario-party-3-recomp/pull/565#issuecomment-8136705283)). What
     amazingalek thinks of hiding them isn't written down. When are they well tested, and does the switch go then?
 17. **How far the look may go.** clintosfan wants everything authentically Mario, with no real-world themes
-    ([#583](https://github.com/n64hub/mario-party-trinity-recomp/issues/583)). amazingalek wants about half of it to be
-    the game's own (92). The two can go together, once it is said what the game's own half may be.
-18. **drwienerful's view.** drwienerful made [online play for Mario Party
+    ([#583](https://github.com/n64hub/mario-party-trinity-recomp/issues/583)), and new designs made of what the games
+    have, such as Fire Flowers and Stars. amazingalek wants about half of the look to be the game's own (92). The two
+    can go together, once it is said what the game's own half may be.
+18. **The careful way, or the whole one.** For the shrill sound of Fast-Forward, clintosfan wanted the simple and safe
+    part, a volume of its own, and to hold off on music at its normal speed, so as not to risk the timing or bring lag
+    back ([#611](https://github.com/n64hub/mario-party-trinity-recomp/issues/611)). Both were built, and measured (101).
+    When somebody who steers the game would hold off, is it held, or may it go in once it is shown to be safe?
+19. **drwienerful's view.** drwienerful made [online play for Mario Party
     3](https://github.com/n64hub/mario-party-3-recomp/issues/314), where every PC runs the same game in step. What they
     think of extras and each player's own unlocks in a match isn't written down, and would help most there.

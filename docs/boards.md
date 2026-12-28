@@ -100,7 +100,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8 and
 0x8F000FFC the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
-`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
+`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
+sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 
 ## What the patch does with it
 
@@ -266,9 +267,15 @@ minigame left the player, which the board, back, pays where it gives an Item min
   patch fills it in the guest's end's place, by Stars and then coins, a tie to the lower player number. A Daisy or
   Waluigi player is named by their own name in the guest's text (the Bonus Stars' awards, the Superstar), as the
   names the guest's text draws (MP2's pictures, MP1's messages) are made theirs (`docs/characters.md`).
-  The guest's end song plays on under MP3's Results: `merge_music` adds MP2's 0x10 and MP1's 0x40 (`end_songs`,
-  `GuestBoard`'s `endSong`), and the patch starts it as it goes to 0x55, which plays no song of its own (trace 99
-  with 4). MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
+  The guest's end song plays on under MP3's Results from where it was, as in the guest's own (#569): `merge_music` adds
+  the songs the ends leave on (`end_songs`): MP2's 0x10, MP1's Superstar's (3 with the title's sound set, so of its
+  second song file) and 0x40, on which MP1's end without a Star (0x43) leaves. `mp3_music::end_music` (`src/combined.cpp`)
+  starts MP3's copy on parked MP3 as the guest starts its own, unheard, and before each of the guest's audio tasks makes
+  MP3's frames of it up to the guest's place (the sequence's ticks and the time since) and two past it. At the switch
+  those are queued and MP3's own next frame follows on. The patch still asks for the song as it goes to 0x55, which
+  plays none of its own (trace 99 with 4): nothing starts over where it plays already. To load a song on a parked MP3,
+  its sound driver's ROM read (`func_80000FE4_main`) doesn't wait for the PI's message, which only the running game gets
+  (`mp3-patches/end_music.c`). `COMBINED_AUDIO_TRACE` prints both places. MP2's first-clear story ending (0x61) and MP1's (0x63) are not played.
   boardresult closes the saved party on its way out (`func_8010BAD8_boardresult`: the party's flags cleared, the board
   and its winner's character counted as played, the save written), so the patch does the same (`party_over`): without
   it the mode select's cannon still led back into the party that had ended. `COMBINED_MP3_ENDING=1` plays
@@ -430,7 +437,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   `combined_item_mask` gives): the Koopa Kard where it has no bank, the Cellular Shopper where it has no shop of its own, the
   Skeleton Key where it has no gate a key opens, and the Lamps where its Star doesn't move. At each setup the board
   overlay's tables are changed: the Item space's boxes (Toad's, Baby Bowser's), the computer's skipped Item minigame,
-  the hidden Item Block and the shops; an item left out takes the place of the next one the board can use. MP2's Item minigames' prize sets are changed the same way before one plays
+  the hidden Item Block and the shops' Item Bag; an item left out has its place taken by the next one the board can use.
+  A shop's stock loses the item, and its menu, one of MP3's messages with the items and prices written in it, loses
+  that line as it is shown (`combined_shop_menu`), so the row chosen is the row bought (#571). MP2's Item minigames' prize sets are changed the same way before one plays
   (`src/combined.cpp`'s `item_sets`, from `combined_boards_item_mask`), and a prize the board can't use, should one
   come, is a Mushroom. MP3's own boards hand out all of MP3's items; none of MP3's tables has the Bomb, on any board.
 - **Hidden blocks** are the board's own game's (`guest_blocks_set`). An MP2 board has MP3's coin and Star blocks, which
@@ -488,7 +497,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   with Toad's head, a mark MP3 has (9 of `D_801007A0`) but never puts up, as its boards' pictures show their shops. The
   space it is passed at has the white chest of MP2's Item space over its own picture (`guest_shop_marks_draw`), at three
   quarters of its size, so it still shows the blue space it is, and in the map view too. The chest is cut out of its green
-  as the picture is read from MP2's ROM (`shop_mark_cut`), so without that ROM there is none. A player passing gets the whole of
+  as the picture is read from MP2's ROM (`green_mark_cut`), so without that ROM there is none. A player passing gets the whole of
   MP3's shop, not MP2's way of it below (`mp1_shop_visit`): the path has the number of Chilly's shop space for as long
   as `MB1Ev_ShopMasu` plays (`mp1_shop_play`), so it turns the camera, grows the house and keeper of its roll (the
   Koopa's, or Baby Bowser's Joint a third of the time) and shows the map as on MP3's boards. The standing house goes as
@@ -556,7 +565,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
   the guest parks. The stop is only asked for then: the frame already made, the voices' release and the reverb's echo
   still wait in the parked game, and were a blip with an echo as its next rules screen came up, and MP3's song for
   50 ms after a scene that had played its own (Bowser's). So the game switched to is silent for its first six buffers
-  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above).
+  (100 ms) with its reverb emptied (`sound_join::settle`), unless its sound went on without a stop (`mp3_music`, above, and the party's end's song).
   MP3's board starting its song over (above) stays silent until that song sounds, some 170 ms on: the last voices of the
   one it stopped ring on till then.
   `COMBINED_AUDIO_TRACE` prints the level of each of its first buffers.
@@ -1082,7 +1091,11 @@ as on Western Land.
 - **Sushi's ride** (`PlRide`): landing on one of spaces 3, 20 and 29 (MP2's own event there, not a ? space's), Sushi the
   shark surfaces off the shore, takes 5 coins (all the player has under 5, a free ride with none) and carries the
   player across the sea to the next of the three. His splash is MP2's sound; MP2's model there (0x7D) is a plane at
-  the water line that draws nothing but its depth, carried with him.
+  the water line that draws nothing but its depth, carried with him. The three are plain blue in MP2, so nothing there
+  says the ride is coming: here each has the white ? of MP2's ? space over its blue (`guest_dock_marks_draw`), on the
+  board and in the map view, cut out of its green as the shops' chest is (`green_mark_cut`). Only the picture is
+  changed. They stay type 1: they pay a blue space's 3 coins, count as blue for the minigame's teams, and don't count
+  toward the Happening Star.
 - **The cannons** (`pl_cannon`): on a ? space along one of the two shores below the pirates' cannons (9, 12, 15, 60 and
   63, or 25 and 47), that cannon fires at each of its shore's spaces a player stands on, and every player there is
   knocked back to the start: MP2's burst (its sprite 0xA015F) shows over each one as it is hit, and they are dazed

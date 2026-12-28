@@ -94,6 +94,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <cinttypes>
 #include <climits>
@@ -121,6 +122,7 @@
 #include "costumes.h"
 #include "ultramodern/ultra64.h"
 #include "ultramodern/ultramodern.hpp"
+#include "librecomp/addresses.hpp"
 #include "librecomp/game.hpp"
 #include "librecomp/overlays.hpp"
 #include "librecomp/rsp.hpp"
@@ -163,6 +165,9 @@ extern "C" void mp1_recomp_prc_reset(uint8_t* rdram, recomp_context* ctx); // as
 extern "C" void func_80008BAC_main(uint8_t* rdram, recomp_context* ctx);
 extern "C" void func_8006BA3C_main(uint8_t* rdram, recomp_context* ctx);
 extern RspUcodeFunc n_aspMain_run;
+// MP3's song started (HuAudSeqPlay), and its music's part of its audio manager's frame, which end_music runs there too.
+extern "C" void HuAudSeqPlay(uint8_t* rdram, recomp_context* ctx);
+extern "C" void func_800023B4_main(uint8_t* rdram, recomp_context* ctx);
 #endif
 extern "C" void __real_mp_survey_goto(uint8_t* rdram, gpr* overlay, gpr* event, gpr* stat);
 // MP3's main.cpp's reading of the audio queue (osAiGetLength's): the frames queued less a retrace.
@@ -175,6 +180,8 @@ uint32_t combined_boards_item_mask(uint8_t* rdram); // src/boards.cpp: the items
 int combined_boards_mp1_board(uint8_t* rdram); // src/boards.cpp: the party's MP1 board, MP1's number, -1 none
 const int16_t* combined_boards_mp1_battles(uint8_t* rdram); // src/boards.cpp: its four battle spaces, -1 none
 int combined_boards_mp2_board(uint8_t* rdram); // src/boards.cpp: the party's MP2 board, MP2's number, -1 none
+// src/boards.cpp: MP3's copy of the song a guest's party end leaves on (its own number, by game, 1 or 2), -1 none.
+int combined_boards_end_song(int game, int song);
 void combined_online_starts_over(); // src/online.cpp: its count of a match's frames from 0
 int combined_boards_costume(uint8_t* rdram); // src/boards.cpp: the party's board's costume (party_costumes), -1 none
 bool combined_boards_costume_bought(uint8_t* rdram); // and whether it is one bought from the coin bank
@@ -297,6 +304,7 @@ namespace {
         // reloads MP2's sounds by it (func_80079DB4) when it, or the heap's size, differs from the one loaded
         // (func_80079D7C). The boot (func_8001C4B0) sets both to 1 itself after its first trip.
         constexpr gpr SOUND_SET = addr(0x800CD52C);
+        constexpr int SUPERSTAR_SONG = 0x10;             // its party's end's, playing on under its results
         constexpr gpr SOUND_SIZE_LOADED = addr(0x800CD52A); // s16, beside the one the overlay asks for (0x800CD528)
         // GwCommon's minigame records, s16 each (its setter 0x80068088, its getter 0x800680D4, the defaults 0x8001CA48
         // sets): 1 Bobsled Run, 2 Handcar Havoc, 3 Sky Pilots, 4 Mecha-Marathon, 5-7 Slot Car Derby's courses, 8-12
@@ -579,11 +587,13 @@ namespace {
         // s16, the song playing (func_80060128 sets it, func_80060198 and the change's reload -1), -1 none.
         constexpr gpr SONG = addr(0x800C5996);
         // The party's end, as its board's end of the last turn pushes it (func_8005700C, stat 0x92 each): the bonus
-        // Stars (BONUS, songs 0x3F then 0x40, back by omOvlReturnEx(1)), then the board's Superstar (ENDING, the
-        // song playing on as it fades to black and leaves for its results, 0x64, by omOvlGotoEx); or, where nobody
-        // has a Star, NO_STARS (the bonus and on to the results, 0x40). GwPlayer's bonus counts: coins_total,
-        // coins_max and happening_count.
+        // Stars (BONUS, songs 0x3F then 0x40, back by omOvlReturnEx(1)), then the board's Superstar (ENDING, its
+        // SUPERSTAR_SONG from the winner's announcing on, of the title's set, playing on as it fades to black and
+        // leaves for its results, 0x64, by omOvlGotoEx); or, where nobody has a Star, NO_STARS (the bonus, 0x40 playing
+        // on into the results, overlay 0x40). Neither results play a song of their own. GwPlayer's bonus counts:
+        // coins_total, coins_max and happening_count.
         constexpr int32_t BONUS = 0x42, ENDING = 0x41, NO_STARS = 0x43;
+        constexpr int SUPERSTAR_SONG = 3;
         // s16[4], GwCommon's boardWork[0..3]: the players from first to fourth, the first the Superstar that ENDING shows
         // and cheers. BONUS and NO_STARS fill it (func_800F7C18, func_800F7DE0); the board's start clears it.
         constexpr gpr RANKING = addr(0x800ED154);
@@ -1050,9 +1060,11 @@ namespace {
         }
     }
 
+    RspExitReason mp2_audio_task(uint8_t* rdram, uint32_t ucode_addr); // below, after mp3_music
+
     RspUcodeFunc* mp2_get_rsp_microcode(const OSTask* task) {
         if (task->t.type == M_AUDTASK) {
-            return mp2_aspMain_run;
+            return mp2_audio_task;
         }
         fprintf(stderr, "[combined] MP2: unknown task %" PRIu32 "\n", task->t.type);
         return nullptr;
@@ -6490,6 +6502,22 @@ namespace {
         constexpr uint8_t FLAG_HANDS_BYTES[SLOTS * 4] = { 0, 9, 0, 12, 0, 9, 0, 12, 0, 5, 0, 8, 0, 4, 0, 7, 0, 9,
             0, 11, 0, 5, 0, 8 };
 
+        // MP1's Superstar scene (overlay 0x41, its ROM at 0x25FC70, 0x800F65E0) ends a party on Wario's Battle Canyon
+        // with Bowser firing the player in fourth place out of his cannon, and puts them in its mouth (func_8010102C)
+        // by two tables in its data by the player's character, Mario's to DK's: a place (0x8010F254: x, y, z) and a
+        // turn (0x8010F29C, degrees), each made for that character's own model. A stand-in was put where the slot's
+        // character goes: Waluigi in Mario's slot hung over the mouth's corner, and Daisy there was down in the
+        // barrel but for her hat (issue #580). CANNON_GUESTS are the guests' own places: Daisy's is Peach's, and Waluigi's
+        // Luigi's down the barrel by 13 and 20, as he is the taller and stood out of it to the waist; any higher or further
+        // left and his feet kick through its back.
+        constexpr uint32_t CANNON_PLACES = 0x2788E4;
+        constexpr uint32_t CANNON_TURNS = 0x27892C;
+        struct CannonPlace { float x, y, z, turn; };
+        constexpr CannonPlace CANNON_OWN[SLOTS] = { { 165, 200, 1000, 30 }, { 125, 175, 1000, -30 },
+            { 165, 225, 1000, 30 }, { 125, 195, 1000, 30 }, { 165, 155, 1000, 30 }, { 125, 150, 1000, 30 } };
+        struct CannonGuest { int mp3_character; CannonPlace place; };
+        constexpr CannonGuest CANNON_GUESTS[] = { { 6, { 112, 155, 1000, -30 } }, { 7, { 165, 225, 1000, 30 } } };
+
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.
         void put_entry(uint8_t* rdram, uint32_t dir, uint32_t file, uint32_t entry) {
@@ -6577,6 +6605,39 @@ namespace {
                 }
                 fprintf(stderr, "[combined] MP1's character %d holds Shy Guy Says' flags as %s\n", stand_in, g.name);
             }
+        }
+
+        // In the party's end, MP1's character `stand_in` played by MP3's `character`: their own place in Bowser's cannon.
+        void dress_cannon(int stand_in, int character) {
+            const auto guest = std::find_if(std::begin(CANNON_GUESTS), std::end(CANNON_GUESTS),
+                [&](const CannonGuest& g) { return g.mp3_character == character; });
+            if (guest == std::end(CANNON_GUESTS) || stand_in < 0 || stand_in >= SLOTS || mp1_rom == nullptr
+                || CANNON_TURNS + 4 * SLOTS > mp1_rom_size) {
+                return;
+            }
+            const std::span<const uint8_t> rom(mp1_rom, mp1_rom_size);
+            const CannonPlace& own = CANNON_OWN[stand_in];
+            const CannonPlace& place = guest->place;
+            const uint32_t row = CANNON_PLACES + 12 * (uint32_t)stand_in;
+            const struct { uint32_t at; float own, theirs; } words[] = { { row, own.x, place.x },
+                { row + 4, own.y, place.y }, { row + 8, own.z, place.z },
+                { CANNON_TURNS + 4 * (uint32_t)stand_in, own.turn, place.turn } };
+            for (const auto& w : words) {
+                if (be32(rom, w.at) != std::bit_cast<uint32_t>(w.own)) {
+                    fprintf(stderr, "[combined] MP1's Superstar scene is not as expected: character %d's place in"
+                        " Bowser's cannon is left\n", stand_in);
+                    return;
+                }
+            }
+            for (const auto& w : words) {
+                for (uint32_t i = 0; i < 4; i++) {
+                    rom_kept.push_back({ w.at + i, mp1_rom[w.at + i] });
+                }
+                mp1_rom_kept.writes(w.at, 4);
+                put_u32(&mp1_rom[w.at], std::bit_cast<uint32_t>(w.theirs));
+            }
+            fprintf(stderr, "[combined] MP1's character %d has MP3's character %d's place in Bowser's cannon\n",
+                stand_in, character);
         }
 
         // MP1's character `stand_in` played by MP3's `character`, in a minigame with a file a character in `dir_number`
@@ -7186,6 +7247,11 @@ namespace {
         void append_pictures(std::vector<uint8_t>& rom);
     }
 
+    // The guest's party end that plays (Kind::Ending), below at minigame: its game (1 MP1, 2 MP2, 0 none) and, once it
+    // has left, the song it left on.
+    struct PartyEnd { int game, song; };
+    PartyEnd party_end();
+
     // MP3's music under MP1's board scenes (Boo's, Koopa's, the Event Block's), as MP1's board's plays on under them:
     // MP3's own sound goes on from where it was, not stopped or started over, mixed into MP1's, at the level MP1's
     // scene sets its music to: it goes down over the scene's first half second, and MP1's board brings it back up over
@@ -7263,6 +7329,16 @@ namespace {
             return MEM_HU(0, FRAME_SAMPLES);
         }
 
+        // One of MP3's functions called on its parked RDRAM, with the thread's slot MP3's: what it returns.
+        int32_t call(uint8_t* mp3, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0) {
+            recomp_context ctx{};
+            ctx.f_odd = &ctx.f0.u32h;
+            ctx.r29 = addr(STACK);
+            ctx.r4 = (gpr)a0;
+            fn(mp3, &ctx);
+            return (int32_t)ctx.r2;
+        }
+
         // One frame of MP3's sound (samples pairs), made on its parked RDRAM (rdram here): false if its synthesizer
         // made none.
         bool make_frame(uint8_t* rdram, uint32_t ucode_addr, size_t samples, std::vector<int16_t>& out) {
@@ -7270,11 +7346,8 @@ namespace {
             // waits; and the ones left from before its park are old.
             MEM_W(0, NEXT_DMA) = 0;
             MEM_W(QUEUE_VALID_COUNT, DMA_QUEUE) = 0;
+            call(rdram, func_80008BAC_main);
             recomp_context ctx{};
-            ctx.f_odd = &ctx.f0.u32h;
-            ctx.r29 = addr(STACK);
-            func_80008BAC_main(rdram, &ctx);
-            ctx = recomp_context{};
             ctx.f_odd = &ctx.f0.u32h;
             ctx.r29 = addr(STACK);
             ctx.r4 = addr(LIST);
@@ -7308,13 +7381,18 @@ namespace {
 
         // Frames of MP3's sound (count of them, samples pairs each) made on its parked RDRAM, with no RSP task running
         // but the caller's own: that one's task in librecomp's RSP memory and the data ultramodern copied of it kept.
-        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out) {
+        // With its music's own part of a frame before each (songs: a song asked for loaded and started, func_800023B4)
+        // where a song starts there (end_music).
+        void make_frames(uint8_t* mp3, int count, size_t samples, std::vector<int16_t>& out, bool songs = false) {
             static uint8_t was_dmem[0x1000];
             memcpy(was_dmem, dmem, sizeof(was_dmem));
             const ultramodern::rsp::SubmittedData was_data = ultramodern::rsp::submitted_data;
             ultramodern::rsp::submitted_data = {};
             recomp::slots::set_thread_slot(0);
             for (int i = 0; i < count; i++) {
+                if (songs) {
+                    call(mp3, func_800023B4_main);
+                }
                 if (!make_frame(mp3, UCODE, samples, out)) {
                     out.resize(out.size() + samples * 2, 0);
                 }
@@ -7510,6 +7588,185 @@ namespace {
             }
         }
 
+        // The song a guest's party end leaves playing for its results, from there on MP3's to play on under its own
+        // Results (Trinity #569, where MP3 started its copy of it over). MP3's copy (src/boards.cpp's end_songs) is the
+        // same MIDI, so it's started on parked MP3 as the guest starts its own, unheard, and kept beside it: before
+        // each of the guest's audio tasks (feed) MP3's frames are made up to where the guest's song is and a few past
+        // it, and those before that dropped. At the switch to MP3 what is left is queued, and MP3's own next frame
+        // follows on from it.
+        namespace end_music {
+            // Frames kept made past the guest's, which are queued at the switch with the guest's own last one (made by
+            // then, and not queued).
+            constexpr int FRAMES_PAST = 2;
+            // MP3's music manager, as MP2's: its players, PLAYER_SIZE each, HuAudSeqPlay's in HANDLE and its song's
+            // number in SONG_PLAYED. A player's sequence player (libaudio's ALCSPlayer) is at 0, its song loaded and
+            // what it does (STATUS_PLAYING once started) as below.
+            constexpr gpr MANAGER = addr(0x800A97B8), HANDLE = addr(0x800CDBC8), SONG_PLAYED = addr(0x800A1904);
+            constexpr gpr MP2_MANAGER = addr(0x800D58D8), MP2_HANDLE = addr(0x800FA188);
+            constexpr gpr MP1_PLAYER = addr(0x800CDAD4); // MP1's one sequence player
+            constexpr int PLAYER_SIZE = 0x34, PLAYER_LOADED = 0x18, PLAYER_STATUS = 0x20, STATUS_PLAYING = 4;
+            // An ALCSPlayer's: the ALCSeq it plays and its time in µs, and that sequence's ticks so far.
+            constexpr int SEQUENCE = 0x18, TIME = 0x1C, TICKS = 0x0C;
+
+            // Where a song is: at its sequence's last event, in ticks, and since then, in µs. A loop's ticks go on.
+            struct Place {
+                uint32_t ticks = 0, since = 0;
+                bool past(const Place& o) const { return ticks != o.ticks ? ticks > o.ticks : since > o.since; }
+            };
+            struct Follow {
+                Place at;
+                uint32_t event = 0; // the player's time as its last event was first seen past
+                void see(uint32_t ticks, uint32_t time) {
+                    if (ticks != at.ticks) event = time;
+                    at = { ticks, time - event };
+                }
+            };
+            struct Frame {
+                Place at; // as it ends
+                std::vector<int16_t> samples;
+            };
+            int playing = -1;     // MP3's song followed, -1 none
+            bool ready = false;   // and started there
+            Follow guest, copy;
+            std::vector<Frame> frames; // the guest's last one's place first
+
+            bool in_ram(uint32_t at) {
+                return at >= 0x80000000u && at < 0x807FFF00u && (at & 3) == 0;
+            }
+
+            // A music manager's player, 0 none.
+            uint32_t player(uint8_t* rdram, gpr manager, gpr handle) {
+                const uint32_t m = MEM_W(0, manager);
+                const int which = (int16_t)MEM_H(0, handle);
+                if (!in_ram(m) || which < 0 || which >= MEM_B(0x18, addr(m)) || !in_ram(MEM_W(0, addr(m)))) {
+                    return 0;
+                }
+                return MEM_W(0, addr(m)) + which * PLAYER_SIZE;
+            }
+
+            bool see(uint8_t* rdram, uint32_t sequence_player, Follow& follow) {
+                if (!in_ram(sequence_player)) {
+                    return false;
+                }
+                const uint32_t sequence = MEM_W(SEQUENCE, addr(sequence_player));
+                if (!in_ram(sequence)) {
+                    return false;
+                }
+                follow.see(MEM_W(TICKS, addr(sequence)), MEM_W(TIME, addr(sequence_player)));
+                return true;
+            }
+
+            void see_copy(uint8_t* rdram) {
+                const uint32_t p = player(rdram, MANAGER, HANDLE);
+                if (!in_ram(p)) {
+                    return;
+                }
+                if (!ready) {
+                    if ((int16_t)MEM_H(PLAYER_LOADED, addr(p)) != playing || MEM_W(PLAYER_STATUS, addr(p)) != STATUS_PLAYING) {
+                        return;
+                    }
+                    ready = true;
+                    copy = {};
+                    copy.event = MEM_W(TIME, addr(MEM_W(0, addr(p))));
+                }
+                see(rdram, MEM_W(0, addr(p)), copy);
+            }
+
+            // Before each of a guest's audio tasks (rdram the guest's), on the RSP's thread.
+            void feed(uint8_t* rdram, int slot) {
+                if (party_end().game == 0) {
+                    return;
+                }
+                const bool mp1 = slot == mp1::SLOT;
+                const int song = (int16_t)MEM_H(0, mp1 ? mp1::SONG : mp2::SONG);
+                if (song < 0) { // stopped as the end leaves (mp1_silence, mp2_silence), or none yet
+                    return;
+                }
+                std::lock_guard lock{ mutex };
+                // MP1's bonus Stars play NO_STARS' song too, and its Superstar's own follows.
+                const int32_t overlay = mp1 ? (int32_t)MEM_W(0, mp1::OMOVL) : 0;
+                const int end = mp1 && overlay != mp1::ENDING && overlay != mp1::NO_STARS ? -1 :
+                    combined_boards_end_song(mp1 ? 1 : 2, song);
+                uint8_t* mp3 = recomp::slots::parked_rdram(0);
+                if (end < 0 || mp3 == nullptr) {
+                    playing = -1;
+                    frames.clear();
+                    return;
+                }
+                const uint32_t ticks_were = guest.at.ticks;
+                const uint32_t p = mp1 ? 0 : player(rdram, MP2_MANAGER, MP2_HANDLE);
+                if (!see(rdram, mp1 ? MEM_W(0, MP1_PLAYER) : in_ram(p) ? MEM_W(0, addr(p)) : 0, guest)) {
+                    return;
+                }
+                const size_t samples = frame_samples(mp3);
+                if (samples == 0 || samples > MAX_SAMPLES) {
+                    return;
+                }
+                // Its own song starting, or over again: what its sequence said until then was the last song's.
+                if (playing != end || guest.at.ticks < ticks_were) {
+                    playing = end;
+                    ready = false;
+                    copy = {};
+                    frames.clear();
+                    recomp::slots::set_thread_slot(0);
+                    {
+                        uint8_t* rdram = mp3;
+                        MEM_H(0, SONG_PLAYED) = (int16_t)-1;
+                    }
+                    call(mp3, ::HuAudSeqPlay, end);
+                    recomp::slots::set_thread_slot(-1);
+                    if (sound_join::tracing) {
+                        fprintf(stderr, "[combined] sound %.4f s: the party end's song 0x%02X, MP3's %d started beside it\n",
+                            sound_join::queued_seconds, song, end);
+                    }
+                }
+                for (int i = 0; i < FRAMES_AT_ONCE; i++) {
+                    while (frames.size() > 1 && !frames[1].at.past(guest.at)) {
+                        frames.erase(frames.begin());
+                    }
+                    if (frames.size() > FRAMES_PAST) {
+                        break;
+                    }
+                    Frame frame;
+                    make_frames(mp3, 1, samples, frame.samples, true);
+                    see_copy(mp3);
+                    frame.at = copy.at;
+                    frames.push_back(std::move(frame));
+                }
+            }
+
+            // The switch to MP3 (switched): its copy of the song the guest left on goes on where the guest's was. False
+            // where it doesn't play there, for MP3 to start it (combined_guest_ending).
+            bool take_over() {
+                std::vector<int16_t> rest;
+                {
+                    std::lock_guard lock{ mutex };
+                    const PartyEnd end = party_end();
+                    const bool there = end.game != 0 && playing >= 0 && ready && !frames.empty() &&
+                        playing == combined_boards_end_song(end.game, end.song);
+                    if (there) {
+                        if (sound_join::tracing) {
+                            fprintf(stderr, "[combined] sound %.4f s: the party end's song at tick %u + %u us, MP3's on "
+                                "from tick %u + %u us, %zu frames of it queued\n", sound_join::queued_seconds,
+                                guest.at.ticks, guest.at.since, frames.front().at.ticks, frames.front().at.since,
+                                frames.size());
+                        }
+                        for (const Frame& frame : frames) {
+                            rest.insert(rest.end(), frame.samples.begin(), frame.samples.end());
+                        }
+                    }
+                    playing = -1;
+                    frames.clear();
+                }
+                if (rest.empty()) {
+                    return false;
+                }
+                sound_join::apply(rest.data(), rest.size());
+                queue_samples(rest.data(), rest.size());
+                return true;
+            }
+        }
+
         // Each switch, the game switched to not running yet (recomp::slots::set_switch_hook).
         void switched(int from, int to) {
             (void)from;
@@ -7517,6 +7774,11 @@ namespace {
                 enter();
             } else if (to == 0 && on) {
                 leave();
+            } else if (to == 0 && end_music::take_over()) {
+                std::lock_guard lock{ mutex };
+                goes_on = true;
+                song_over = false;
+                level = level_was = 1;
             } else {
                 goes_on = song_over = false;
             }
@@ -7527,6 +7789,7 @@ namespace {
     // MP1's audio microcode, with MP3's sound's frames made first under its board scenes (mp3_music).
     RspExitReason mp1_audio_task(uint8_t* rdram, uint32_t ucode_addr) {
         mp3_music::feed(rdram);
+        mp3_music::end_music::feed(rdram, mp1::SLOT);
         return mp1_aspMain_run(rdram, ucode_addr);
     }
 
@@ -7590,7 +7853,7 @@ namespace {
         int item = -1;     // Item: what the player won, MP3's ID, -1 none
         int winner = -1;   // Duel: -1 a draw
         bool bowser = false; // Chance Time: Bowser's (he hosts it), else the ! space's
-        int outcome = -1;  // Bowser space: its roulette's (mp2::BOWSER_OUTCOME), -1 none
+        int outcome = -1;  // Bowser space: its roulette's (mp2::BOWSER_OUTCOME); Ending: the song it left on; -1 none
         int costume = -1;  // the board's costume the party wears (party_costumes), -1 none
         uint32_t left_out = 0; // Item: what combined_boards_item_mask leaves out, read while MP3's memory is in place
         bool appearing_act = false; // Bowser space: Bowser walks at the turn's end
@@ -7598,6 +7861,9 @@ namespace {
         bool bonus_stars = true; // Ending: the party's Bonus, the bonus Stars given
     };
     Minigame minigame;
+    PartyEnd party_end() {
+        return minigame.kind == Kind::Ending ? PartyEnd{ minigame.game, minigame.outcome } : PartyEnd{ 0, -1 };
+    }
     // The minigame the roulette landed on, until MP3 leaves for it: its game (0 MP3, 2 MP2, 1 MP1, as Minigame's) and
     // that game's ID. The game alone says whether a guest's was landed on: MP1's ID 0 is a minigame, Memory Match.
     int landed_game = 0;
@@ -7628,6 +7894,14 @@ namespace {
     // The top of a stack of combined.cpp's own for its calls of a guest's code, in the guest's RDRAM past the 4 MB the
     // game uses (and past the display lists MP2's patches move there, up to 0x80700000).
     constexpr gpr GUEST_CALL_STACK = addr(0x807FFF00);
+    // MP2's audio microcode, with MP3's copy of its party's end's song kept beside it first (end_music).
+    RspExitReason mp2_audio_task(uint8_t* rdram, uint32_t ucode_addr) {
+#if COMBINED_WITH_MP1
+        mp3_music::end_music::feed(rdram, 1);
+#endif
+        return mp2_aspMain_run(rdram, ucode_addr);
+    }
+
     // One of the running guest's sound calls, from combined.cpp.
     void guest_sound(uint8_t* rdram, void (*fn)(uint8_t*, recomp_context*), int32_t a0 = 0) {
         recomp_context ctx{};
@@ -8703,6 +8977,12 @@ extern "C" void combined_roulette_test(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = i >= 0 && i < (int32_t)entries.size() ? entries[i] : 0;
 }
 
+// combined_rom_read(dst, src, size): size bytes of MP3's ROM at src, read to dst at once (mp3-patches/end_music.c): the
+// thread's slot's, so MP3's too while it is parked (mp3_music::end_music).
+extern "C" void combined_rom_read(uint8_t* rdram, recomp_context* ctx) {
+    recomp::do_rom_read(rdram, ctx->r4, (uint32_t)ctx->r5 | recomp::rom_base, (uint32_t)ctx->r6);
+}
+
 // combined_item_coins(player): the coins an MP1 Item minigame left player to be paid (a loss below 0), and none from
 // then on; 0 when it left none (mp3-patches/items.c pays them, the board back where it gives an Item minigame's item).
 extern "C" void combined_item_coins(uint8_t* rdram, recomp_context* ctx) {
@@ -9024,8 +9304,8 @@ extern "C" void mp2_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
         }
         if (minigame.kind == Kind::Ending) {
-            // The party's end, left for MP2's results as it faded to black: its song, playing on, for the trace (MP3's
-            // results play the same, combined_guest_ending).
+            // The party's end, left for MP2's results as it faded to black: its song, playing on, which MP3's results
+            // play on (end_music, combined_guest_ending).
             minigame.outcome = (int16_t)MEM_H(0, mp2::SONG);
             fprintf(stderr, "[combined] %.3f s: MP2's party end over, its song 0x%02X; Stars %d %d %d %d\n", seconds(),
                 minigame.outcome, minigame.players[0].stars_after, minigame.players[1].stars_after,
@@ -9440,6 +9720,9 @@ extern "C" void mp1_goto_hook(uint8_t* rdram, gpr* overlay, gpr* event, gpr* sta
             }
             if (minigame.kind != Kind::Scene && minigame.id == mp1_guest_dirs::BOWL_OVER) {
                 mp1_guest_dirs::dress_pin(rdram, characters[i], p.character);
+            }
+            if (minigame.kind == Kind::Ending) {
+                mp1_guest_dirs::dress_cannon(characters[i], p.character);
             }
             mp1_names::dress(rdram, characters[i], p.character);
             mp1_voices::dress(characters[i], p.character);
@@ -10346,7 +10629,7 @@ static bool play_guest_scene(uint8_t* rdram, Minigame scene, gpr changes, const 
 
     mark = std::chrono::steady_clock::now();
 #if COMBINED_WITH_MP1
-    mp3_music::wanted = mp1 && scene.id != mp1::BOARD_INTRO;
+    mp3_music::wanted = mp1 && scene.kind == Kind::Scene && scene.id != mp1::BOARD_INTRO;
 #endif
     if (mp1) std::copy_n(combined_boards_mp1_battles(rdram), 4, scene_battles);
     switch_slot(rdram, mp1 ? mp1::SLOT : 1, name);
@@ -10638,7 +10921,8 @@ extern "C" void combined_mp1_scene(uint8_t* rdram, recomp_context* ctx) {
 // leaves for its own results, played in the guest (play_guest_scene, mp2_goto_hook, mp1_goto_hook) with MP3's players,
 // coins, Stars and bonus counts in; turns the party's (current turn << 8 | its turns). 0 if it was not played (no
 // guest, not on a guest board, or MP1's without the Bonus where nobody has a Star, whose own end gives none), else
-// 0x100 with the guest's song as it left in the low byte, and each player's change of coins and Stars in changes.
+// 0x10000 with MP3's copy of the song the guest left on in the low half (s16, -1 none), which MP3's results play on
+// (end_music has it playing already), and each player's change of coins and Stars in changes.
 extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
     const bool bonus = (int32_t)ctx->r5 != 0;
@@ -10672,7 +10956,11 @@ extern "C" void combined_guest_ending(uint8_t* rdram, recomp_context* ctx) {
     if (!play_guest_scene(rdram, scene, changes, game == 1 ? "MP1's party end" : "MP2's party end")) {
         return;
     }
-    ctx->r2 = (gpr)(0x100 | (minigame.outcome & 0xFF));
+    int song = combined_boards_end_song(game, minigame.outcome);
+    if (song < 0) { // left without it: its Superstar's
+        song = combined_boards_end_song(game, game == 1 ? mp1::SUPERSTAR_SONG : mp2::SUPERSTAR_SONG);
+    }
+    ctx->r2 = (gpr)(0x10000 | (song & 0xFFFF));
     // The bonus Stars as the guest showed them given: each to every player with the most of its count, none where
     // that is 0 or all four have it ("all four players are Mini-Game Stars, so no Stars will be awarded", in both
     // games). Neither game has added them to its players' Stars as it leaves (its own results do), so they are
@@ -10714,7 +11002,9 @@ namespace {
         mp1_names::words_kept, mp1_names::rom_kept, mp1_voices::pointed);
     fresh_start::Keep music_keep(mp3_music::wanted, mp3_music::on, mp3_music::in_scene, mp3_music::held,
         mp3_music::goes_on, mp3_music::song_over, mp3_music::song, mp3_music::made, mp3_music::read_at,
-        mp3_music::level, mp3_music::level_was, mp3_music::fade);
+        mp3_music::level, mp3_music::level_was, mp3_music::fade, mp3_music::end_music::playing,
+        mp3_music::end_music::ready, mp3_music::end_music::guest, mp3_music::end_music::copy,
+        mp3_music::end_music::frames);
 #endif
 
     // Whose scene words a crash report reads: the game's put back, which may not be the one that ran.

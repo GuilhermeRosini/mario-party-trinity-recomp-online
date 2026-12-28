@@ -16,7 +16,8 @@ program built from the three games' own recomps (README).
   `tools/build.sh` and the branch beside a `_WIN32` one, and for both `cmake/inject.cmake`. The other build never runs
   those parts, so a break in them otherwise first shows at the next release and holds it up for a fix PR (v0.1.37: a
   `NameError` in `coff_names.py`, merged after a Linux build only).
-- A design call goes in `docs/decisions.md` (its next free number, never renumbered).
+- A design call goes in `docs/decisions.md` (its next free number, never renumbered). Where no decision there answers a
+  question, `docs/vision.md` says how to choose.
 - The repository is public: write for a stranger, nothing about a contributor's machines, accounts or ROMs.
 
 ## Releasing

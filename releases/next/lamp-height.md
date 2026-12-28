@@ -1,1 +1,1 @@
-- **The Magic Lamp and the Lucky Lamp are over the player on Mario Party 1's boards.** The lamp came down into the player's body there. Thanks to Kevan33 for the report.
+- **Items are over the player who uses them on Mario Party 1's boards.** The Magic Lamp, the Lucky Lamp, the Plunder Chest, the Barter Box, the Lucky Charm and the mushrooms came down into the player's body there. Thanks to Kevan33 for the report.

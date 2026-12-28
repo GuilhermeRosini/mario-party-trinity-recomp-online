@@ -16,6 +16,7 @@
 #include "overlays/ovl_80_shared_board/113520.h"
 #include "overlays/ovl_80_shared_board/EAB00.h"
 #include "overlays/ovl_80_shared_board/EC3B0.h"
+#include "overlays/ovl_80_shared_board/ECA50.h"
 #include "overlays/ovl_80_shared_board/F5070.h"
 #include "overlays/ovl_80_shared_board/FA250.h"
 
@@ -176,8 +177,10 @@ RECOMP_PATCH void func_800DAAAC_shared_board_000EE6CC(omObjData* arg0) {
 
 // The hop that hits a block (2, gravity -0.3: as high as the block over a player at 0.1), and MP3's other hops and
 // jumps, its velocity and gravity: as high for the board's players.
+static s32 item_model(Object* model);
+
 RECOMP_PATCH void func_800EE688_shared_board(Object* arg0, f32 arg1, f32 arg2) {
-    f32 k = combined_board_scale();
+    f32 k = item_model(arg0) ? 1.0f : combined_board_scale(); // an item's model is scaled where it is drawn
 
     arg0->velocity.y = arg1 * k;
     arg0->velocity.z = arg2 * k;
@@ -1989,4 +1992,151 @@ RECOMP_PATCH void MB1Ev_ItemStarYoke(void) {
         HuPrcVSleep();
     }
     HuPrcSleep(-1);
+}
+
+// The other items' models over a player: the Barter Box and the Plunder Chest come down from 100 to 30 as the lamps
+// do, the Lucky Charm's coin too, tossed to 110 and caught at 30, and Game Guy, whom it calls, stands at 30 (as on his
+// own space). Each is MP3's height in the model's velocity.x, which func_800D93C0 adds to its place as it draws it, so
+// it is multiplied there, by the model's number: what the items' code compares the height with, and the shadow it fades
+// by, stay MP3's. The Koopa Kard's is left alone: MP1's boards have no bank, and don't give it.
+
+#define MODEL_BARTER_BOX 0x20
+#define MODEL_PLUNDER_CHEST 0x21
+#define MODEL_GAME_GUY 0x3E
+#define MODEL_LUCKY_CHARM 0x43
+
+static s32 item_model(Object* model) {
+    switch (model->unk8) {
+    case MODEL_BARTER_BOX:
+    case MODEL_PLUNDER_CHEST:
+    case MODEL_GAME_GUY:
+    case MODEL_LUCKY_CHARM:
+        return 1;
+    }
+    return 0;
+}
+
+typedef struct {
+    Object* model;
+    f32 scale;
+} BoardModelWork;
+
+extern u8 D_800D6A90_main; // the board's models held still
+f32 mp_play_aspect_ratio(void);
+
+// A board model's process: its place, its size and whether it is on the screen. MP3's hook of it (its us.toml), which
+// stretches that check with a wide window, is not in a patch, so it is done here.
+RECOMP_PATCH void func_800D93C0_shared_board_000ECFE0(omObjData* obj) {
+    BoardModelWork* work = obj->data;
+    Object* model = work->model;
+    f32 height;
+    f32 widening;
+    f32 pos[2];
+
+    if ((D_800D6A90_main == 0 || (model->flags & 0x10)) && model->velocity.z != 0.0f) {
+        model->velocity.y += model->velocity.z;
+        model->velocity.x += model->velocity.y;
+        if (model->velocity.x < 0.0f) {
+            model->velocity.x = 0.0f;
+            model->velocity.y = 0.0f;
+            model->velocity.z = 0.0f;
+        }
+    }
+    if (!(model->flags & 4)) {
+        obj->rot.y = MBVecAngleGet(&model->rot);
+    }
+
+    height = model->velocity.x;
+    if (item_model(model)) {
+        height *= combined_board_scale();
+    }
+    obj->trans.x = model->coords.x;
+    obj->trans.y = model->coords.y + height;
+    obj->trans.z = model->coords.z;
+    obj->scale.x = model->scale.x * work->scale * MBBackMdlScaleGet();
+    obj->scale.y = model->scale.y * work->scale * MBBackMdlScaleGet();
+    obj->scale.z = model->scale.z * work->scale * MBBackMdlScaleGet();
+
+    if (!(D_80105706_shared_board & 1) || !(model->flags & 8)) {
+        MBModelAttrSetDispOff(model);
+        return;
+    }
+    if (model->flags & 2) {
+        MBCamera3Dto2D(&model->coords, pos);
+        widening = mp_play_aspect_ratio() / (4.0f / 3.0f);
+        if (widening > 1.0f) {
+            pos[0] = 160.0f + (pos[0] - 160.0f) / widening;
+        }
+        if (pos[0] > 370.0f || pos[0] < -50.0f || pos[1] > 290.0f || pos[1] < -20.0f) {
+            MBModelAttrSetDispOff(model);
+            return;
+        }
+    }
+    MBModelAttrSetDispOn(model);
+}
+
+typedef struct {
+    Object* burst;
+    Object* coin;
+    s32 motion;
+    s32 stop;
+} CharmBurst;
+
+// The burst the Lucky Charm's coin turns into Game Guy in, 10 under the coin.
+RECOMP_PATCH void func_80114590_ChillyWaters(void) {
+    CharmBurst* work = HuPrcCurrentGet()->user_data;
+    Object* burst = work->burst;
+
+    MBMotionSet(burst, -1, work->motion);
+    HuVecCopy3F(&burst->coords, &work->coin->coords);
+    burst->coords.y += (work->coin->velocity.x - 10.0f) * combined_board_scale();
+    func_800D9A40_shared_board(burst);
+    while (!MBMotionCheck(burst) && work->stop == 0) {
+        HuPrcVSleep();
+    }
+    MBModelKill(burst);
+    omDelPrcObj(NULL);
+}
+
+extern Object* D_8011FB98_ChillyWaters[]; // each player's mushroom
+
+// The mushroom a player has used, circling them until they roll: 20 over their feet and up to 5 out.
+RECOMP_PATCH void func_80116758_ChillyWaters(omObjData* obj) {
+    f32 k = combined_board_scale();
+    Object* player;
+    Object* mushroom;
+
+    if (GwSystem.current_player_index == 4 && obj->work[2] == 0) {
+        if (obj->work[1] == 0) {
+            obj->work[1] = 40;
+            return;
+        }
+        obj->work[1]--;
+        if (obj->work[1] != 0) {
+            return;
+        }
+        obj->work[2] = 1;
+    }
+
+    player = MBPlayerGet(obj->work[0])->player_obj;
+    mushroom = D_8011FB98_ChillyWaters[obj->work[0]];
+    HuVecCopy3F(&mushroom->coords, &player->coords);
+    mushroom->velocity.x = player->velocity.x + 20.0f * k;
+    HuVecCopy3F(&mushroom->rot, &player->rot);
+    mushroom->coords.x += sindf(obj->rot.x) * obj->trans.x * k;
+    mushroom->coords.z += cosdf(obj->rot.x) * obj->trans.x * k;
+
+    obj->rot.x += 5.0f;
+    if (obj->rot.x >= 360.0f) {
+        obj->rot.x -= 360.0f;
+    }
+    if (obj->trans.x <= 5.0f) {
+        obj->trans.x += 0.25f;
+    }
+
+    if (player->flags & 8) {
+        func_800D9A40_shared_board(mushroom);
+    } else {
+        MBModelDispOff(mushroom);
+    }
 }

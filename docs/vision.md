@@ -5,6 +5,9 @@ What Mario Party Trinity: Recompiled should be, and how to choose when a questio
 holds, with its reason. A new thought about where the game is going goes here; what it means for one screen, board or
 minigame goes there.
 
+Neither page is written in stone. The game is alive and grows, and a decision can be made over when there is a better
+one, with care for what players already have (Playing alone, and progress).
+
 ## One game
 
 - It feels like one game, never three in a box: no loading, no change of window, sound or controls that gives a switch
@@ -44,15 +47,37 @@ minigame goes there.
 ## What is in the game
 
 - Rules, timing, events and the characters' own design are the three games' own.
-- Boards are open from the start (38). Minigames are earned, or bought early (63, 76).
+- Boards are open from the start (38), a choice made with the party in mind. Minigames are earned, or bought early (63,
+  76).
 - New characters, costumes and colours are part of the game, not a list of add-ons: picked, earned or bought where the
   game's own are (82, 88, 89). They are made on the player's PC from the three ROMs (73), so a character from another
   game stays out.
 - What the three games already hold comes before anything made up.
 
+## Playing alone, and progress
+
+- The party came first, and the decisions so far were made for it. What there is to do alone, and something to work
+  towards, get more of the attention from here on.
+- The two will pull against each other in places: a board that is open from the start (38) is not one to earn. Such a
+  decision may be walked back. It is taken up by itself, with what it gives and what it costs, not changed in passing.
+- What players have been given is respected. Changing it or taking it away is weighed carefully first.
+- The coin bank (76), which clintosfan has thought a lot about, is the foundation to try first: what a player does earns
+  coins, and coins open things.
+
+## Online
+
+- Online play is to be a complete experience, not a party with parts missing.
+- It is built, but people have not tested it yet. Until they have, it is not called finished, and what they find comes
+  before anything new for it.
+- Each player brings what they have unlocked themselves, kept apart from the others', and what they do in a match counts
+  towards their own progress at home. Half of that is there: a match pays into each player's own bank and opens its
+  minigames for everyone in it (63, 76). What can be used in a match is still the host's (46, 82, 89, 99).
+
 ## What gets built
 
+- Stability and fixes come before new content.
 - What it costs to build and to test is weighed against how many players it is for.
-- Small and finished before large and half done: what is there is polished before more is added.
+- Small and finished before large and half done: what is there is polished before more is added. One complete experience
+  is better than many loose pieces.
 - A crash or a freeze doesn't wait for polish.
 - A wish waits until somebody asks for it in an issue. For a large addition few would use, a pull request is welcome.

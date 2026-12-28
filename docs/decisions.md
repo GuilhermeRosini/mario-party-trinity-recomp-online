@@ -133,5 +133,11 @@ group.
 
 ## Open questions
 
+- What there is to earn as playing alone and progress get more attention, and whether any of it changes what is open
+  today (38, 63, 76). `docs/vision.md`, Playing alone, and progress, says how to weigh it. Until a decision here says
+  otherwise, they hold as they are.
+- How each player brings what they have unlocked into an online match, where the host's counts for all today (46, 63, 76,
+  82, 89, 99), and what happens where two players' differ on something the whole party shares, such as a costume
+  (`docs/vision.md`, Online).
 - What MP2's explanation and results screens should look like in the end (19).
 - Whether other items than the Bowser Bomb (29) get a new effect off their own game's boards.

@@ -125,7 +125,7 @@ group.
 
 86. MP1's Event Block's scenes (Koopa, Boo, Bowser) on MP2's and MP3's boards have the board's own picture behind them, the one its own game draws behind its results there, where all had DK's jungle (#547, clintosfan's: a board's own existing background, no new assets). No picture of theirs is Bowser's for one board; each game's hall of his (MP2's 1, MP3's 2) would be the same on every board and wrong for Koopa and Boo. (`docs/boards.md`, the Event Block's scenes)
 
-94. On MP1's boards where the Star travels (DK's, Wario's, Luigi's, Magma Mountain), a Star's place is a blue space until the Star has been there and a Chance Time space after, as MP1 has it (#572, elcanadiano's; 22, 28, 34). (`docs/boards.md`, What the patch does with it, Spaces)
+96. On MP1's boards where the Star travels (DK's, Wario's, Luigi's, Magma Mountain), a Star's place is a blue space until the Star has been there and a Chance Time space after, as MP1 has it (#572, elcanadiano's; 22, 28, 34). (`docs/boards.md`, What the patch does with it, Spaces)
 
 ## Open questions
 

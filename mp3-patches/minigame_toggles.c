@@ -401,7 +401,7 @@ static void text_set(s16 window, s32 message) {
 #define OFF_X 160 // over the star's top point
 #define OFF_Y 16
 #define OFF_W 116
-#define OFF_SCALE 0.6f
+#define OFF_SCALE 0.7f
 
 static s16 button_group;
 static s16 button_anims[GAMES];

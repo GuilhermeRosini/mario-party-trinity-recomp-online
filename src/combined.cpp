@@ -6497,14 +6497,15 @@ namespace {
         // turn (0x8010F29C, degrees), each made for that character's own model. A stand-in was put where the slot's
         // character goes: Waluigi in Mario's slot hung over the mouth's corner, and Daisy there was down in the
         // barrel but for her hat (issue #580). CANNON_GUESTS are the guests' own places: Daisy's is Peach's, and Waluigi's
-        // Luigi's a little further down the barrel, as he is the taller and stood out of it to the waist.
+        // Luigi's down the barrel by 13 and 20, as he is the taller and stood out of it to the waist; any higher or further
+        // left and his feet kick through its back.
         constexpr uint32_t CANNON_PLACES = 0x2788E4;
         constexpr uint32_t CANNON_TURNS = 0x27892C;
         struct CannonPlace { float x, y, z, turn; };
         constexpr CannonPlace CANNON_OWN[SLOTS] = { { 165, 200, 1000, 30 }, { 125, 175, 1000, -30 },
             { 165, 225, 1000, 30 }, { 125, 195, 1000, 30 }, { 165, 155, 1000, 30 }, { 125, 150, 1000, 30 } };
         struct CannonGuest { int mp3_character; CannonPlace place; };
-        constexpr CannonGuest CANNON_GUESTS[] = { { 6, { 112, 162, 1000, -30 } }, { 7, { 165, 225, 1000, 30 } } };
+        constexpr CannonGuest CANNON_GUESTS[] = { { 6, { 112, 155, 1000, -30 } }, { 7, { 165, 225, 1000, 30 } } };
 
         // A file's entry in the table of the dir at `dir` (from the file system's start), in the ROM and in the kept
         // dir's table if it is that one.

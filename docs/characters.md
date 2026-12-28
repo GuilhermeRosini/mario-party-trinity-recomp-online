@@ -911,7 +911,7 @@ fourth place out of his cannon. `func_8010102C` puts them in its mouth by two ta
 (ROM 0x2788E4, at 0x8010F254, three floats each) and a turn (ROM 0x27892C, at 0x8010F29C, degrees), each made for that
 character's model. By the slot's, Waluigi in Mario's hung over the mouth's corner and Daisy there showed only her hat
 (#580). `dress_cannon` writes the guests' own (`CANNON_GUESTS`: Peach's for Daisy, and for
-Waluigi Luigi's, 13 units further down the barrel as he is taller) in the stand-in's rows as the party's end starts, put
+Waluigi Luigi's moved 13 left and 20 down, as he is taller and his feet kick through the barrel's back any higher) in the stand-in's rows as the party's end starts, put
 back at `undress`. Stderr's "MP1's character 0 has MP3's character 6's place in Bowser's cannon" says it ran. A test:
 `COMBINED_BOARD=mp1-warios-battle-canyon`, the guest as the fourth player, and MP3's overlay sent to its Results (0x4F).
 

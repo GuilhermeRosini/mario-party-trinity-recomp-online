@@ -93,7 +93,8 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 Bowser space played in MP2 (`src/combined.cpp`, beside Chance Time's 0x8F000F0C); 0x8F000F78 is `combined_mp1_options(set)`, the options the party's setup shows, MP1's and the Bowser Bomb, and which rows the board has (`mp3-patches/mp1_options.c`); 0x8F000F64 is `combined_mp1_scene(scene, player, changes, turns)`, one of MP1's own scenes played in MP1 from an MP1 board, or the Event Block's three from any (`src/combined.cpp`, A board's own scenes below); 0x8F000F70 is `combined_mp2_opening(changes)`, an MP2 board's party opening played in MP2 (The party's opening, below); 0x8F000F68 is
 `combined_menu_colour(game, form)` and 0x8F000F6C `combined_logo_tab(kind, dst, look, detail)`, the menus' look
 (`src/logos.cpp`, `docs/menus.md`); 0x8F000F90 is `combined_guest_ending(changes, bonus, turns)`, the party's end
-played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
+played in the guest game (The party's end, below); 0x8F001004 is `combined_bank_scene(banked, changes, order)`, the
+coins going into the coin bank there (The coin bank's scene, below); 0x8F000F9C is `combined_mp2_last5(changes, turns)`, an MP2
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
@@ -789,6 +790,18 @@ minigame left the player, which the board, back, pays where it gives an Item min
   Bowser space went on to Chance Time, and 0x400 with MP1's minigame number where it went to his minigame. Traced:
   27 a ! or Bowser space (the space, the player, its MP1 kind << 12 and what it returned), 46 a Boo place (the space,
   the player, what it returned).
+- **The coin bank's scene.** MP1's and MP2's results (their overlays 0x64 and 0x51) go on from their table to the coins
+  and Stars the players kept going into the coin bank. The program plays that part after MP3's Results, on every board
+  but in Story Mode and a duel: MP1's on MP1's boards, MP2's on the others, before MP3's picture of the board on MP3's
+  (`scene_backdrop`, as the Event Block's scenes have, below, through `mp2-patches/backdrop.c`). MP3's way out of the
+  Results (`func_801096AC_boardresult2`, patched in `mp3-patches/results.c`), once black, calls `combined_bank_scene`
+  (`src/combined.cpp`), a trip of its own (`Kind::Bank`). The hooks give the guest the players, the places from MP3's
+  table of them (0x800CC378), no Bonus Stars, as MP3's Stars have them already, and what the bank held before the party
+  (`combined_bank::before`; 0 in an online match, the same on every PC) in the guest's own bank total, put back after.
+  All four go in as players, since the guests leave computers' coins out and the bank doesn't. `mp1-patches/bank.c` and
+  `mp2-patches/bank.c` leave out the table and what the guest counts and saves on its way out. MP2's plays its own
+  results' song, so MP3's is faded out before it; MP1's starts none, and MP3's plays on under it (`mp3_music`).
+  `COMBINED_NO_BANK_SCENE=1` leaves it out, for the window over the Results in its place.
 - **The picture behind the Event Block's scenes on MP2's and MP3's boards** (`scene_backdrop` in `src/combined.cpp`,
   `mp1-patches/backdrop.c`; #547). MP1 has a picture for each of its own boards only, so those scenes play as on DK's
   Jungle Adventure (where their characters stand is by board too), but each 64x48 tile MP1's `func_8004A394` would
@@ -1474,6 +1487,7 @@ Environment switches for a run, read in `src/boards.cpp`:
 | `COMBINED_EVENT_BLOCK=koopa` | The Event Block found at every landing, where the options have it, with that outcome: `koopa`, `boo` or `bowser`. |
 | `COMBINED_BACKDROPS=<n>,<n>` | The Event Block's scenes on an MP2 or MP3 board with those of that game's backgrounds behind them, one after another. |
 | `COMBINED_MP3_LAST5=1` | MP3's own Last 5 Turns (the Millennium Star's or Bowser's scene) on an MP2 board, not MP2's (Last 5 Turns, above). |
+| `COMBINED_NO_BANK_SCENE=1` | A party's coins told of in a window over the Results, not seen going into the coin bank (The coin bank's scene, above). |
 | `COMBINED_MP3_ENDING=1` | MP3's own party end (its Bonus Stars and "YOU ARE THE WINNER") on every board, not the guest game's (The party's end, above). |
 | `COMBINED_MP1_BLOCK=plus` | Every turn's plain roll that block, where the options have it: `plus`, `minus`, `speed`, `slow` or `warp`. |
 | `COMBINED_BOARD_TRACE=1` | A line with the time for each of MP2's or MP1's sounds a guest board's event plays (`combined_board_sound`), and `combined_board_trace` lines on stderr (14 an MP2 board's Skeleton Key gates: as they're made their model and whether each was, then as one opens or shuts its space, the gate, 1 opened or 0 shut; 27 an MP1 ! or Bowser space, 29 a board's own event's step (on Peach's Birthday Cake, a Piranha Plant robbing in MP1: its space, what MP1's scene returned, the owner), 30 the

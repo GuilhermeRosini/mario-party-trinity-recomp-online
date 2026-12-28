@@ -1,0 +1,1 @@
+- **Waluigi and Daisy sit right in Bowser's cannon.** At the end of a party on Wario's Battle Canyon, Bowser fires whoever came last out of his cannon, and Waluigi hung over its edge while Daisy was down in the barrel. Thanks to Kevan33 for the report.

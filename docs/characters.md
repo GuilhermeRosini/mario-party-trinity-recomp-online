@@ -891,6 +891,16 @@ texture named his own. Stderr's "MP1: Waluigi's Shy Guy Says flag hands at ROM .
 character 0 holds Shy Guy Says' flags as Waluigi" that a minigame used them. A test: `COMBINED_MP1=2,COMBINED_MP2=0,COMBINED_MP1_MINIGAME=0x28` and
 `COMBINED_CHARACTERS=6767`, the 4-player pokes.
 
+### Bowser's cannon
+
+A party on Wario's Battle Canyon ends (the Superstar scene, overlay 0x41, ROM 0x25FC70) with Bowser firing the player in
+fourth place out of his cannon. `func_8010102C` puts them in its mouth by two tables by the player's character: a place
+(ROM 0x2788E4, at 0x8010F254, three floats each) and a turn (ROM 0x27892C, at 0x8010F29C, degrees), each made for that
+character's model. By the slot's, Waluigi in Mario's hung over the mouth's corner and Daisy there showed only her hat
+(#580). `dress_cannon` writes the guests' own (`CANNON_GUESTS`) in the stand-in's rows as the party's end starts, put
+back at `undress`. Stderr's "MP1's character 0 has MP3's character 6's place in Bowser's cannon" says it ran. A test:
+`COMBINED_BOARD=mp1-warios-battle-canyon`, the guest as the fourth player, and MP3's overlay sent to its Results (0x4F).
+
 ### Handcar Havoc's heads, Slot Car Derby's cars and Bowl Over's pins
 
 Three more MP1 minigames read a file a character of their own, by the slot. While one plays, its explanation included,

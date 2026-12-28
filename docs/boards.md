@@ -120,7 +120,11 @@ sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
   Bowser space, as the results screen shows. On DK's, Wario's, Luigi's and Magma Mountain the Star places are MP1's too
   (`mp1_star_places_set`, DK's 0x2418D0): a blue space until the Star has been there, a Chance Time space after, all of
   them once it has been round. They are told from the party's saved order of places each time the board is set up, and
-  the Event Block isn't hidden on one. Every other guest board's Star places are blank while the Star is elsewhere.
+  the Event Block isn't hidden on one. On an MP2 board they are the blue spaces MP2's board files have there
+  (`star_place_clear`, #627), all but the Star's own and Baby Bowser's: they pay coins and take a step to walk past, where
+  a space of no kind takes none, and as in MP2 no hidden block is on one (`guest_blocks_set`, from the table each of
+  MP2's boards has). On Peach's Birthday Cake, Yoshi's Tropical Island, Mario's Rainbow Castle and Eternal Star, where
+  the Star doesn't travel, a Star place without one is blank.
 - **The spaces' look.** A guest board's spaces are drawn as its own game draws them, not by MP3's `MBMasuDraw` (its
   octagons): `guest_masu_draw`, which `MBMasuCreate` registers in its place, draws each space with its own game's
   picture (MP2's or MP1's round ones, read from that game's ROM, directory 0x0A) at its own size, even where the space

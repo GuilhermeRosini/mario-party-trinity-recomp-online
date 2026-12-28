@@ -1037,6 +1037,31 @@ static SpaceData* guest_masu(s16 masu) {
     return MBMasuGet(masu);
 }
 
+// FA250.c's swell of a space as it is stepped on, on the guest's own space wherever its entry is, looked up each frame.
+// MP3 looks it up once, by number, a frame after the step: by then a space passed with a bank or an item shop
+// (host_event, below) had traded its entry for one of Chilly's, and the space that lay there swelled instead (#620).
+RECOMP_PATCH void func_800EB8BC_shared_board_000FF4DC(void) {
+    s16 masu = (s16)(s32)HuPrcCurrentGet()->user_data;
+    f32 rest = guest_masu(masu)->rot.x;
+    f32 size = rest + 0.03f;
+
+    if (D_801012C0_shared_board != NULL) {
+        do {
+            SpaceData* space;
+
+            HuPrcVSleep();
+            size -= 0.005f;
+            if (size <= rest) {
+                size = rest;
+            }
+            space = guest_masu(masu);
+            space->rot.x = size;
+            space->rot.z = size;
+        } while (size > rest && D_801012C0_shared_board != NULL);
+    }
+    omDelPrcObj(NULL);
+}
+
 // ---- An MP1 board's item shops, marked on the spaces they are passed at (#543): the white chest of MP2's Item space, cut
 // out of its green, over the space's own picture, as MP1's own marks are white on a disc. The space stays what it is (a
 // blue one, red while Bowser's Magma Mountain has them so), its colour showing around the chest. Both sets have the 32x32

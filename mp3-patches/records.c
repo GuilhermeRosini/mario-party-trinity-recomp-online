@@ -578,9 +578,11 @@ static s32 bank_page(s16* windows, s16 flash, s16 x, s16 y) {
 // What the bank sells, on the same sheet, in pages of five and a line to a second one: the costumes (src/costumes.h's
 // numbers), MP2's five and the five outfits themed on a board, and Yoshi's ten colours (src/yoshi.cpp's), each with its
 // price until it is bought, then whether it is on. An outfit's board has to be played first. The glove picks one: A asks
-// before it buys one, which puts it on, and puts a bought one on or takes it off. All four players wear a costume, on
-// every board (src/boards.cpp's combined_boards_costume); Yoshi has his colour in every scene of the three games. The
-// four special banks have one page, and what each does is in its question.
+// before it buys one, which puts it on, and puts a bought one on or takes it off. Here all four players put a costume on
+// or take it off, and the character select changes one character's with L and R, and Yoshi's colour with Z
+// (src/bank.cpp's offer_looks). A costume is worn on every board (src/boards.cpp's combined_boards_costume), Yoshi's
+// colour in every scene of the three games. The four special banks have one page, and what each does is in its
+// question.
 #define SHOP_ROWS 5 // a page's, of its own numbers
 #define COSTUME_PRICE 500
 #define SHOP_TOP 36
@@ -672,7 +674,7 @@ static s32 shop_ask(s16 list, s32 page, s32 item, s32 price, s32 coins, s32 lock
         at = text_add(at, costume_names[item]);
         at = text_add(at, item < SHOP_ROWS ? " costume for\x0A" : " outfit for\x0A");
         at = number_add(at, price);
-        at = text_add(at, " coins\xC3 All four players\x0A" "wear it on every board\x85");
+        at = text_add(at, " coins\xC3 Everyone wears it\x85\x0A" "L and R on the character select\x0A" "change it for one character\x85");
     }
     text_add(at, "\x0A" ROW("Yes") "\x0A" ROW("No"));
     func_8005B43C_main(list, (s32)(u32)shop_text, -1, -1);

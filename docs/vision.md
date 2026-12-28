@@ -63,12 +63,10 @@ see differently, is at the end (To be settled).
   game's own are (82, 88, 89). They are made on the player's PC from the three ROMs (73), so a character from another
   game stays out. Nothing is bundled or downloaded for them. A player can still add packs of their own by hand.
 - A new character has a square of its own on the character select, so that Toad and Mario can be in one party. A variant
-  of a character is changed with L and R on its square, and the hint for it shows only where there is one ([Mario Party
+  of a character is changed with Z on its square, and the hint for it shows only where there is one ([Mario Party
   3's #565](https://github.com/n64hub/mario-party-3-recomp/pull/565)). Story Mode keeps its own characters.
 - At one PC each character can wear an outfit of their own, among those already bought, changed with L and R on the
-  character select in the same way. The coin bank still sells them, and putting one on there dresses everybody
-  ([#626](https://github.com/n64hub/mario-party-trinity-recomp/issues/626)). It is built once online play is tested and
-  L and R have been tried with the new characters here. Until then one costume dresses all four (82).
+  character select in the same way. The coin bank still sells them, and putting one on there dresses everybody (103).
 - A new character is off until it is well tested. After that it is earned, through the coin bank.
 - The characters can always be told apart, in the colours each is known by, the same in all three games. Where a costume
   hides who is who, the usual clothes are worn (74, 100).
@@ -104,8 +102,8 @@ see differently, is at the end (To be settled).
 - Each player brings what they have unlocked themselves, kept apart from the others', and what they do in a match counts
   towards their own progress at home. Half of that is there: a match pays into each player's own bank and opens its
   minigames for everyone in it (63, 76). What can be used in a match is still the host's (46, 82, 89, 99).
-- So in a match each player wears the costume they chose from their own, if that can be done cleanly. Until it can, the
-  host's dresses everybody (82).
+- So in a match each player wears the costume they chose from their own, if that can be done cleanly. Until it can, each
+  character wears what the host chose for them (82, 103).
 - The other settings that everybody has to share in a match stay the host's. Costumes in Minigames is the one that should
   be each player's own.
 

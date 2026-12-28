@@ -2144,7 +2144,8 @@ extern "C" void combined_board_costume(uint8_t* rdram, recomp_context* ctx) {
     if (!playable(id) || chr < 0 || chr >= (int)costume_files.size()) return;
     const int bought = bought_costume();
     const int costume = bought >= 0 ? bought : board_costume(boards[id - 1]);
-    if (costume < 0) return;
+    // Yoshi with a colour of the bank's keeps it, and an outfit, which has a colour of its own for him, stays off him.
+    if (costume < 0 || (chr == 3 && costume >= COMBINED_MP2_COSTUMES && combined_bank::yoshi() >= 0)) return;
     ctx->r2 = (gpr)(int32_t)costume_files[chr][2 * costume + (mp_character_models::high() ? 1 : 0)];
 }
 

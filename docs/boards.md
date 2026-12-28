@@ -76,7 +76,7 @@ They are declared in the patch as `__asm__(".globl name\n name = 0x8F000Fxx")` a
 | 0x8F000F44 | `combined_board_info(GuestBoard*, guest)`: a guest board's data. |
 | 0x8F000F48 | `combined_board_trace(what, a, b, c)`: a line on stderr under `COMBINED_BOARD_TRACE=1`. |
 | 0x8F000F94 | `combined_slot_wrong(process, had, slot)`: a line on stderr, always, that a process's slot number was wrong (`mp3-patches/object_slots.c`). |
-| 0x8F000F98 | `combined_board_costume(guest, chr)`: on a guest board with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board. |
+| 0x8F000F98 | `combined_board_costume(guest, chr)`: on a guest board with costumes, the costume model a player wears there (Board costumes, below), as a file of MP2's, high or low by Character Models; 0 on any other board, and for Yoshi where a board outfit is worn and he has a colour of the coin bank's on. |
 | 0x8F000FA0 | `combined_board_fast()`: 1 when the Board Movement option is Fast, which walks MBMain at the pause menu's Fast whatever it says (an MP1 board's walk, What the patch does with it below). |
 | 0x8F000FA8 | `recomp_model_leapt(slot)`: the engine's own (mario-party-engine's `src/model_ids.cpp`): a model put elsewhere at once, so no frame between the game's draws it on the way (the target of Wario's Battle Canyon's cannons, `wbc_target`). |
 | 0x8F000F4C | `combined_board_slot(game, slot, text)`: board select's board of a guest game in a slot, its text and its guest number. |
@@ -97,7 +97,8 @@ played in the guest game (The party's end, below); 0x8F000F9C is `combined_mp2_l
 board's Last 5 Turns played in MP2 (Last 5 Turns, below). 0x8F000FA4 is `combined_item_coins(player)`, the coins an MP1 Item
 minigame left the player, which the board, back, pays where it gives an Item minigame's item (`mp3-patches/items.c`). 0x8F000F80, 0x8F000F84,
 0x8F000F8C, 0x8F000FAC, 0x8F000FB0 and 0x8F000FC4 are the Mini-Game Room's, 0x8F000FB4 and 0x8F000FB8 the guest boards' records' and
-0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC and 0x8F000FF0 the coin bank's, and
+0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8 and
+0x8F000FFC the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
 `recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`).
 
@@ -464,7 +465,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
     and what the block does is done after the roll and before the walk (`MBMasuEventCall`'s activation 9,
     `mp1_block_after`). Speed rolls 8 to 10 and Slow 1 to 3; Plus gives as many coins as the roll and Minus takes as
     many; Warp swaps the player with another at random on another space (MP3's Warp Block's swap), and the player
-    doesn't move after it. With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
+    doesn't move after it: MP3 sets the current space as a player walks, so `MBMasuEventCall` leaves the space the Warp
+    put them on as the current one, and what is there is what plays (#564). With nobody on another space a Warp is a plain roll. The block is chosen as it is made,
     once a turn (`mp1_block_choose`; a party without any draws no random number for it, and the dice a board's event
     rolls, or the turn order's, are never one), so the player sees which it is before the hit: `func_800DC128_shared_board`
     (EE660.c) is patched to make MP1's own block (`mp1_block_model`), MP1's model (data 0xA0000, the Warp's 0xA0001)
@@ -712,6 +714,9 @@ minigame left the player, which the board, back, pays where it gives an Item min
   for the board view after the files of each character's dir in MP3's image of the ROMs (`combined_mp2_board_costumes`,
   which answers with every costume's file, `CombinedCostumeFiles`), and for MP2's, MP3's and MP1's scenes and minigames
   where their costumes are (`append_mp2`, `append_mp3`, `append_costumes`).
+- **Yoshi's colour** (`docs/characters.md`) goes over these. In one of MP2's five he has the costume on over his skin in
+  that colour; in a board outfit, which would colour his skin itself, he keeps his usual clothes instead
+  (`combined_board_costume`, and `own_yoshi` in src/combined.cpp).
 - **Portraits.** A board window shows MP2's speaker's portrait: the event passes the speaker number MP2's code passes
   (`wl_say(WL_STATION_SPEAKER, …)`), and `wl_window` reads that speaker's data number from MP2's portrait table
   (`MP2_PORTRAITS`, 0xCE798 in its ROM, laid out as MP3's `D_800A25D0_main`). It makes MP3's window for MP3's speaker 0,
@@ -738,6 +743,11 @@ minigame left the player, which the board, back, pays where it gives an Item min
   same trip. The coins and Stars a scene moves come back and are given or taken by MP3's rules; the Bowser space's
   outcome comes back with them, and the Appearing Act's Bowser walks at the turn's end as a Bomb's does (boardData's
   byte 15, `guest_appearing_act_take`). Each is traced (40: the scene, the player, what it returned).
+  MP3's Bowser Phone leaves the board for the same Bowser overlay, for the player it called (#566), so on a guest board
+  that player gets the scene of the board's own Bowser space: MP2's as above, MP1's its overlay 0x46, as on an MP1
+  board's Bowser spaces. The phone is an item, used with the board paused and the players' boxes turned to their items, so
+  `guest_phone_scene` first lets the board go on and turns the boxes back. MP3 comes back from its scene to a board made
+  again; here the board never left, so the phone returns (`item_koopa_phone`) and its user rolls the dice.
 - **The wipes around a scene.** A board closes for a scene, and opens after it, with the wipe its own game uses there:
   a shape (`guest_wipe`, the guest's own 64x64 mask drawn by MP3's shape wipe), not MP3's stripes, which tore these
   frames into black bands. `scene_wipe_type` (`mp3-patches/chance_time.c`) has each scene's type, read from both games'
@@ -825,7 +835,7 @@ minigame left the player, which the board, back, pays where it gives an Item min
 - `tools/guest_patches.sh` adds `mp1-patches/*.c` and `mp2-patches/*.c` to MP1's and MP2's patches for the combined
   program only. Their natives, whose addresses are the guest's own and apart from MP3's of the same number: 0x8F000F00
   `combined_panel_file`, 0x8F000F04 `combined_panel_face`, 0x8F000F08 `combined_panel_item`, 0x8F000F0C
-  `combined_item_used` and 0x8F000F10 `combined_stand_in` (both MP1's only).
+  `combined_item_used` (MP1's only), and `combined_stand_in`, 0x8F000F10 in MP1 and 0x8F000F14 in MP2.
 - **Where a party starts.** Every player on the first space of the path the board's own game starts them on
   (`MB1_SaveInit`'s `guest_start_path`): MP1's board setups put them on path 1 on Peach's Birthday Cake, 6 on Yoshi's
   Tropical Island, 2 on Wario's Battle Canyon, 8 on Luigi's Engine Room and 18 on Eternal Star, and on path 0 on the

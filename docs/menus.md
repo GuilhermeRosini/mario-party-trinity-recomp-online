@@ -305,8 +305,8 @@ they are the ones on the list that have the stick turned (Bowser's Tug o' War is
 - **Each choice is its own option's.** A Normal party draws from the games left on. An Easy party draws from the list,
   which starts as the easy set and can have any minigame in it. Left alone, both draw as they did without the buttons.
   With Apply to Normal Play on, a Normal party draws from what is on the list and of a game left on.
-  Where the list then leaves out a minigame of a game that is on, a small "Some Mini-Games Off" over the grey ALL star
-  says why it is grey (#603); a whole game left out shows on its own button instead.
+  Where the list then leaves out a minigame of a game that is on, a small "Some Mini-Games Off", in two lines on the
+  grey ALL star, says why it is grey (#603); a whole game left out shows on its own button instead.
 - **Something stays on.** The last game and the list's last minigame can't be turned off. Where a kind has none left (MP1
   has no Battle or Duel ones, or a list has none of a kind), the roulette of that kind still has to land on something, as
   MP3 has no way to go on without a minigame: it draws from all of the kind in the games the party still draws any from,

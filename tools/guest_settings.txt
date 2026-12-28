@@ -26,3 +26,11 @@ mp1 mp_background_colors_find mp_background_colors_find
 mp2 mp_background_colors_on mp_background_colors_on
 mp2 mp_background_colors_keep mp_background_colors_keep
 mp2 mp_background_colors_find mp_background_colors_find
+# Fast-Forward: whether a guest's sound thread makes a retrace's sound at this one (lib/mario-party-engine's
+# src/fast_forward.cpp). The speed is the program's: a guest's own copy is never told it, and would say yes at each
+# retrace, its sound three times as fast.
+mp1 mp_fast_forward_sound_due mp_fast_forward_sound_due
+mp2 mp_fast_forward_sound_due mp_fast_forward_sound_due
+# And how long a guest's fade of a song is meanwhile, by the same speed.
+mp1 mp_fast_forward_fade_frames mp_fast_forward_fade_frames
+mp2 mp_fast_forward_fade_frames mp_fast_forward_fade_frames

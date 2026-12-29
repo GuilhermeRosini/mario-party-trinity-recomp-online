@@ -6,7 +6,9 @@
 # COMBINED_LAUNCHER (a plain MP3 build of the same checkout keeps its own), and runtime-patches/config.patch into MP3's
 # config.cpp: its Graphics tab gets src/settings.cpp's options too, where inject.cmake defines COMBINED_SETTINGS.
 # runtime-patches/renderer.patch goes into MP3's RecompFrontend: its set_render_to_ram, read once as the renderer starts,
-# is read before each display list, so src/room_books.cpp can have a few frames copied to RDRAM.
+# is read before each display list, so src/room_books.cpp can have a few frames copied to RDRAM. And its set_button_pack
+# puts one more folder of textures over the games' (src/key_icons.cpp), and COMBINED_DUMP_TEXTURES=<folder> has the
+# textures drawn written there.
 # runtime-patches/stick-repeat.patch goes into MP3's RecompFrontend too: recompui's stick repeat remembers the axis
 # that started it, so a stick resting slightly off centre stops repeating when released instead of staying latched.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
@@ -15,9 +17,11 @@
 # its sines and arcs from src/same_math.h, so a Linux and a Windows copy make the same movements.
 # runtime-patches/netplay.patch goes into MP3's engine, the one whose netplay the program has: the game check goes by
 # tools/compat_id.sh's code of what the program was built from, not its file's, so Linux and Windows can play together,
-# and the Online page is for every player (src/launcher.cpp opens it).
+# and the Online page is for every player (src/launcher.cpp opens it), and looks as src/online_theme.cpp has it.
 # runtime-patches/held-picture.patch goes into MP3's rt64: while an online match waits for a player (src/online.cpp), the
 # last picture is presented again, so the box saying so shows over it.
+# runtime-patches/written-buttons.patch goes into MP3's rt64 too: src/key_icons.cpp can change a text's picture as it is
+# drawn, for the buttons MP1 writes into its texts.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -59,6 +63,7 @@ for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-re
         apply $game/lib/mario-party-engine engine.patch src/process_threads.cpp
 done
 apply lib/mario-party-3-recomp/lib/rt64 held-picture.patch
+apply lib/mario-party-3-recomp/lib/rt64 written-buttons.patch
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 apply lib/mario-party-3-recomp same-math.patch src/game/retarget.cpp

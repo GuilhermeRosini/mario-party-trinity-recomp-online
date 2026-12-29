@@ -52,7 +52,8 @@ string(JSON launcher SET "${launcher}" system linux minimum [=[{
     "gpu": "A Vulkan driver"
 }]=])
 # The settings, with See-Through Models and the program's own Mini-Game Room Pictures, Costumes on Boards
-# and Costumes in Minigames (src/settings.cpp, the same words) after Input Lag, as on the tab (launchers show them in this order).
+# and Costumes in Minigames (src/settings.cpp, the same words) after Input Lag, as on the tab (launchers show them in this
+# order), and its Button Icons after the General tab's others.
 function(launcher_setting from id out)
     string(JSON last LENGTH "${from}" settings)
     math(EXPR last "${last} - 1")
@@ -106,7 +107,21 @@ set(minigame_costumes [=[{
     ],
     "defaults": { "minigame_costumes": "\"Off\"" }
 }]=])
+set(button_icons [=[{
+    "id": "button_icons",
+    "label": "Button Icons",
+    "help": "The small pictures of buttons in the games' texts and instructions. Auto: the keys of your keyboard while you play with it, as the Controls tab has them, and the Nintendo 64's buttons while you play with a controller. Keyboard: always the keys. N64: always the buttons.",
+    "in": "general",
+    "group": "General",
+    "choices": [
+        { "label": "Auto", "set": { "button_icons": "\"Auto\"" } },
+        { "label": "Keyboard", "set": { "button_icons": "\"Keyboard\"" } },
+        { "label": "N64", "set": { "button_icons": "\"N64\"" } }
+    ],
+    "defaults": { "button_icons": "\"Auto\"" }
+}]=])
 launcher_setting("${launcher}" input_lag input_lag)
+launcher_setting("${launcher}" mode_rules last_general)
 set(settings "[]")
 string(JSON last LENGTH "${launcher}" settings)
 math(EXPR last "${last} - 1")
@@ -123,6 +138,9 @@ foreach(i RANGE ${last})
         string(JSON settings SET "${settings}" ${at} "${board_costumes}")
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${minigame_costumes}")
+    elseif(setting STREQUAL last_general)
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${button_icons}")
     endif()
 endforeach()
 string(JSON launcher SET "${launcher}" settings "${settings}")
@@ -163,7 +181,8 @@ function(combined_add_guest)
     # src/minigame_toggles.cpp: the minigames a party draws from, as party setup has them set. src/yoshi.cpp: Yoshi's
     # colours from the coin bank, put on him in every file of his the three games unpack. src/updater.cpp: newer
     # releases, and an update to one. src/update_page.cpp: the launcher's button and page for them. src/extra_guests.cpp:
-    # Party Extras' characters' bodies, and the guests' movements made over for them.
+    # Party Extras' characters' bodies, and the guests' movements made over for them. src/key_icons.cpp: the keyboard's
+    # keys in place of the games' button pictures. src/online_theme.cpp: the look of the Multiplayer Online pages.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -173,7 +192,13 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/minigame_toggles.cpp"
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
-        "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp")
+        "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/key_icons.cpp"
+        "${COMBINED_SOURCE_DIR}/src/online_theme.cpp")
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/menu.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
+        "${COMBINED_SOURCE_DIR}/src")
+    # The keys' letters are drawn with RT64's copy of stb.
+    set_property(SOURCE "${COMBINED_SOURCE_DIR}/src/key_icons.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
+        "${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")

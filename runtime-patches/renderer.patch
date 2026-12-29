@@ -1,5 +1,5 @@
 diff --git a/recompui/include/recompui/renderer.h b/recompui/include/recompui/renderer.h
-index 87ea7a5..d281970 100644
+index a7422cd..ad657a2 100644
 --- a/recompui/include/recompui/renderer.h
 +++ b/recompui/include/recompui/renderer.h
 @@ -29,6 +29,7 @@ namespace recompui {
@@ -10,8 +10,18 @@ index 87ea7a5..d281970 100644
  #ifdef __EMSCRIPTEN__
              // RT64 builds what the game's boot draws with before the game starts (RT64::Application::prepareForGame()).
              void prepare_for_game() override;
+@@ -105,6 +106,9 @@ namespace recompui {
+         bool RT64HighPrecisionFBEnabled();
+ 
+         void trigger_texture_pack_update();
++        // A folder of replacement textures (with its rt64.json) that goes over every texture pack, or none when empty: the
++        // program's own pictures of the keys, in place of the games' buttons (src/key_icons.cpp).
++        void set_button_pack(const std::filesystem::path& folder);
+         void enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod);
+         void disable_texture_pack(const recomp::mods::ModHandle& mod);
+         void secondary_enable_texture_pack(const std::string& mod_id);
 diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
-index 9247f26..d793b50 100644
+index 4b1008b..e9db918 100644
 --- a/recompui/src/renderer/rt64_render_context.cpp
 +++ b/recompui/src/renderer/rt64_render_context.cpp
 @@ -22,7 +22,8 @@ using namespace recompui;
@@ -24,7 +34,24 @@ index 9247f26..d793b50 100644
  static bool render_to_ram_late = false;
  static bool render_to_ram_late_depth_only = false;
  // Set by a game's option on the UI's thread, read before each display list on the renderer's.
-@@ -389,6 +390,7 @@ renderer::RT64Context::~RT64Context() = default;
+@@ -56,9 +57,15 @@ struct TexturePackSecondaryDisableAction {
+ struct TexturePackUpdateAction {
+ };
+ 
+-using TexturePackAction = std::variant<TexturePackEnableAction, TexturePackDisableAction, TexturePackSecondaryEnableAction, TexturePackSecondaryDisableAction, TexturePackUpdateAction>;
++struct ButtonPackAction {
++    std::filesystem::path folder;
++};
++
++using TexturePackAction = std::variant<TexturePackEnableAction, TexturePackDisableAction, TexturePackSecondaryEnableAction, TexturePackSecondaryDisableAction, TexturePackUpdateAction, ButtonPackAction>;
+ 
+ static moodycamel::ConcurrentQueue<TexturePackAction> texture_pack_action_queue;
++// Set by its action, on the renderer's thread.
++static std::filesystem::path button_pack;
+ 
+ unsigned int MI_INTR_REG = 0;
+ 
+@@ -392,6 +399,7 @@ renderer::RT64Context::~RT64Context() = default;
  
  void renderer::RT64Context::send_dl(const OSTask* task) {
      check_texture_pack_actions();
@@ -32,7 +59,19 @@ index 9247f26..d793b50 100644
      if (app->enhancementConfig.presentation.newestFrameFirst != newest_frame_first) {
          app->enhancementConfig.presentation.newestFrameFirst = newest_frame_first;
          app->updateEnhancementConfig();
-@@ -437,6 +439,13 @@ void renderer::RT64Context::update_screen() {
+@@ -408,6 +416,11 @@ void renderer::RT64Context::send_dl(const OSTask* task) {
+         app->enhancementConfig.textureFilter.forcePoint = texture_filter_point;
+         app->updateEnhancementConfig();
+     }
++    // For whoever makes a texture pack, or looks for the hashes of src/key_icons.cpp: each texture drawn goes to the folder.
++    static const char* dump = std::getenv("COMBINED_DUMP_TEXTURES");
++    if (dump != nullptr) {
++        app->state->dumpingTexturesDirectory = dump;
++    }
+     app->state->rsp->reset();
+     app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
+ #if defined(__EMSCRIPTEN__)
+@@ -442,6 +455,13 @@ void renderer::RT64Context::update_screen() {
      app->updateScreen();
  }
  
@@ -46,3 +85,36 @@ index 9247f26..d793b50 100644
  #ifdef __EMSCRIPTEN__
  void renderer::RT64Context::prepare_for_game() {
      app->prepareForGame();
+@@ -530,6 +550,10 @@ void renderer::RT64Context::check_texture_pack_actions() {
+             },
+             [&](TexturePackUpdateAction &) {
+                 packs_changed = true;
++            },
++            [&](ButtonPackAction &to_show) {
++                packs_changed |= button_pack != to_show.folder;
++                button_pack = to_show.folder;
+             }
+         }, cur_action);
+     }
+@@ -557,6 +581,10 @@ void renderer::RT64Context::check_texture_pack_actions() {
+         for (const std::string &mod_id : sorted_texture_packs) {
+             replacement_directories.emplace_back(RT64::ReplacementDirectory(recomp::mods::get_mod_filename(mod_id)));
+         }
++        // The last has the first say.
++        if (!button_pack.empty()) {
++            replacement_directories.emplace_back(RT64::ReplacementDirectory(button_pack));
++        }
+ 
+         if (!replacement_directories.empty()) {
+             app->textureCache->loadReplacementDirectories(replacement_directories);
+@@ -633,6 +661,10 @@ void renderer::trigger_texture_pack_update() {
+     texture_pack_action_queue.enqueue(TexturePackUpdateAction{});
+ }
+ 
++void renderer::set_button_pack(const std::filesystem::path& folder) {
++    texture_pack_action_queue.enqueue(ButtonPackAction{folder});
++}
++
+ void renderer::enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod) {
+     texture_pack_action_queue.enqueue(TexturePackEnableAction{mod.manifest.mod_id});
+ 

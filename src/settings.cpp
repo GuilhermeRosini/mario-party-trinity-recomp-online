@@ -24,12 +24,17 @@
 // Check for Updates, on the General tab (combined_general_options, called there as the Graphics tab's are): whether the
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
 // started the program, which updates it itself.
+//
+// Button Icons, there too: whether the games' button pictures are the keyboard's keys (src/key_icons.cpp). Also in
+// cmake/inject.cmake.
 #include <atomic>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
 #include "recompui/config.h"
+
+#include "key_icons.h"
 
 namespace {
     enum class SeeThroughModels : uint32_t {
@@ -99,6 +104,13 @@ namespace {
     const std::string check_for_updates_option = "check_for_updates";
     constexpr CheckForUpdates check_for_updates_default = CheckForUpdates::On;
     std::atomic<bool> check_for_updates{check_for_updates_default == CheckForUpdates::On};
+
+    const std::vector<recomp::config::ConfigOptionEnumOption> button_icons_options = {
+        {key_icons::Show::Auto, "Auto", "Auto"},
+        {key_icons::Show::Keyboard, "Keyboard", "Keyboard"},
+        {key_icons::Show::Buttons, "N64", "N64"},
+    };
+    const std::string button_icons_option = "button_icons";
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -149,6 +161,26 @@ void combined_general_options(recomp::config::Config& general) {
                     std::memory_order_relaxed);
             }
         });
+    general.add_enum_option(
+        button_icons_option,
+        "Button Icons",
+        "The small pictures of buttons in the games' texts and instructions."
+        "<br/>"
+        "<b>Auto:</b> the keys of your keyboard while you play with it, as the Controls tab has them, and the Nintendo "
+        "64's buttons while you play with a controller. "
+        "<b>Keyboard:</b> always the keys. "
+        "<b>N64:</b> always the buttons.",
+        button_icons_options,
+        key_icons::Show::Auto
+    );
+    general.add_option_change_callback(button_icons_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
+           recomp::config::OptionChangeContext change_context) {
+            if (change_context != recomp::config::OptionChangeContext::Temporary) {
+                key_icons::set(static_cast<key_icons::Show>(std::get<uint32_t>(cur_value)));
+            }
+        });
+    key_icons::begin();
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {

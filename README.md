@@ -14,12 +14,28 @@ and Windows in the same match. It is a native game: no emulator and no screen st
    none.
 3. **One person creates the room**: *Multiplayer Online*, then *Create room*. Copy the code and send it to your friends.
 4. **The others join**: *Multiplayer Online*, then *Join room*, type the code and press *Ready*.
-5. **Whoever created the room starts the match**, and each person plays with their own controller or keyboard.
+5. **Whoever created the room starts the match**, and each person plays with their own keyboard or controller.
+
+### Playing with the keyboard
+
+No controller is needed, online or offline. While you play with the keyboard, the games show **your keys** in place of
+the Nintendo 64's buttons, in their texts and in the minigames' instructions:
+
+| Key | Button | | Key | Button |
+|---|---|---|---|---|
+| W A S D | Control Stick | | Arrow keys | C buttons |
+| Space | A | | I J K L | Control Pad |
+| Left Shift | B | | Enter | Start |
+| Q | Z | | E, R | L, R |
+
+Change any of them on the *Controls* tab of the settings: the pictures follow. Pick up a controller and the buttons come
+back; *Button Icons*, on the *General* tab, can keep one or the other. The mouse works in the program's own menus only,
+so nobody gets to aim with it in a minigame.
+
+### Good to know
 
 You don't need four people. The game's own computer players take every place nobody has, and the room shows which ones,
 so you can start with one, two or three.
-
-Good to know:
 
 - The match uses the Mario Party 3 save of whoever created the room, and Mario Party 1 and 2 start on new ones. Nobody's
   own saves are changed.
@@ -37,6 +53,7 @@ Good to know:
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
 | Room with a code, in the menu | Works between copies on one PC, through the real room-code service on the internet |
 | Computer players in the places nobody has | Works with one, two and three people |
+| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. Going back to the buttons with a controller is not tested yet. Newer than the test version above |
 | Three and four players | Works on one PC, two of the four copies on Windows through Wine: turns and minigames on a board |
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |
 | A slow or unreliable connection | Works with one simulated on one PC: up to 0.3 s there and back and 8% of the data lost |
@@ -178,7 +195,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 
 - Widescreen, high resolutions and high frame rates, in all three games' parts.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
-- A gamepad for each player, up to four, or the keyboard for player 1. To choose who plays which, press Assign players
+- A gamepad for each player, up to four, or the keyboard for player 1, with its keys shown in place of the games' button
+  pictures (Button Icons, on the General tab). To choose who plays which, press Assign players
   on the menu's Controls tab.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
   an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),

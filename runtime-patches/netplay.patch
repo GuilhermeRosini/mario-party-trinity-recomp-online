@@ -276,7 +276,7 @@ index 47e2181..a8c405f 100644
      // pass (about every 10 ms); other gets each datagram that is not the room's.
      std::function<void(UdpSocket&)> tick;
 diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
-index 73a4127..8d7661a 100644
+index 73a4127..c634fff 100644
 --- a/src/netplay/menu.cpp
 +++ b/src/netplay/menu.cpp
 @@ -7,10 +7,13 @@
@@ -293,7 +293,15 @@ index 73a4127..8d7661a 100644
  
  #include "recompui/recompui.h"
  #include "base/ui_launcher.h"
-@@ -75,6 +78,60 @@ void store_saved(const Saved& s) {
+@@ -29,6 +32,7 @@
+ 
+ #include "engine_native.h"
+ #include "mailbox.h"
++#include "online_theme.h"  // Trinity's: how these pages look
+ #include "room_code.h"
+ #include "room_open.h"
+ #include "room_pages.h"
+@@ -75,6 +79,60 @@ void store_saved(const Saved& s) {
      f << "name=" << s.name << "\nport=" << s.port << "\naddress=" << s.address << "\n";
  }
  
@@ -354,7 +362,14 @@ index 73a4127..8d7661a 100644
  // ---- the page ----
  
  struct Page {
-@@ -104,10 +161,20 @@ struct Page {
+@@ -98,16 +156,26 @@ struct Page {
+     std::string address_line;  // the host's: where players join
+     std::string room_code;
+     std::string shape;         // what the room page was built from: rebuilt when it changes
+-    std::vector<Label*> player_lines;
++    std::vector<online_theme::Card> player_cards;
+     Label* not_yet = nullptr;
+     Label* differences = nullptr;
      Label* links = nullptr;    // the pairs of guests whose pads will go through the host
      Button* start_button = nullptr;
      Button* ready_button = nullptr;
@@ -371,11 +386,39 @@ index 73a4127..8d7661a 100644
 +    Last back_to;
 +    int64_t back_until = 0;
 +    bool back_ports = false;  // the host has put the match's ports back
-+    std::vector<Label*> back_lines;
++    std::vector<online_theme::Card> back_cards;
  };
  
  Page& page() {
-@@ -205,6 +272,7 @@ netplay::OpenedRoom host_with_code(const RoomCodes& codes, netplay::LobbyOptions
+@@ -129,20 +197,17 @@ Element* row(Element* parent) {
+     return c;
+ }
+ 
+-Button* button(Element* parent, const std::string& s, ButtonStyle style, std::function<void()> pressed) {
+-    Button* b = page().ctx.create_element<Button>(parent, s, style);
+-    b->add_pressed_callback(std::move(pressed));
+-    return b;
++// A line of text in the middle of the page's window.
++Label* line(Element* parent, const std::string& s, theme::Typography t = theme::Typography::Body) {
++    Label* l = text(parent, s, t);
++    l->set_text_align(TextAlign::Center);
++    return l;
+ }
+ 
+ TextInput* field(Element* parent, const std::string& label, const std::string& value, float width) {
+     Element* r = row(parent);
+-    Label* l = text(r, label, theme::Typography::LabelMD);
+-    l->set_width(160.0f);
+-    TextInput* t = page().ctx.create_element<TextInput>(r);
+-    t->set_width(width);
+-    t->set_text(value);
+-    return t;
++    text(r, label, theme::Typography::LabelMD);
++    return online_theme::input(r, value, width);
+ }
+ 
+ void close_page() {
+@@ -205,6 +270,7 @@ netplay::OpenedRoom host_with_code(const RoomCodes& codes, netplay::LobbyOptions
  netplay::OpenedRoom join_with_code(const RoomCodes& codes, const std::string& code, netplay::LobbyOptions o) {
      netplay::OpenedRoom room;
      room.lobby = codes.join(code, std::move(o), room.why);
@@ -383,7 +426,7 @@ index 73a4127..8d7661a 100644
      return room;
  }
  
-@@ -221,53 +289,84 @@ void code_join_pressed() {
+@@ -221,77 +287,126 @@ void code_join_pressed() {
                    [codes = p.codes, code, o = options()] { return join_with_code(codes, code, o); });
  }
  
@@ -397,23 +440,15 @@ index 73a4127..8d7661a 100644
      Page& p = page();
 +    p.home = int(which);
      p.body->clear_children();
-     p.player_lines.clear();
+-    p.player_lines.clear();
++    p.player_cards.clear();
      p.not_yet = p.differences = p.links = nullptr;
 -    p.start_button = p.ready_button = nullptr;
 -    p.code_in = nullptr;
 +    p.start_button = p.ready_button = p.copy_button = nullptr;
 +    p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
      p.shape.clear();
-+    // A press rebuilds the page on the next tick, not under the button.
-+    auto go = [](Home to) {
-+        return [to] {
-+            remember();
-+            page().opener.drop();
-+            page().go_to = int(to);
-+        };
-+    };
-+    Element* first = nullptr;
- 
+-
 -    text(p.body, "Online", theme::Typography::Header1);
 -    text(p.body,
 -         "Play with friends on other computers. Each needs this same game, with the same mods and settings: the room "
@@ -438,79 +473,118 @@ index 73a4127..8d7661a 100644
 -    button(j, "Join", ButtonStyle::Primary, join_pressed);
 -#endif
 -    if (p.codes.join) {
+-        Element* c = row(p.body);
++    // A press rebuilds the page on the next tick, not under the button.
++    auto go = [](Home to) {
++        return [to] {
++            remember();
++            page().opener.drop();
++            page().go_to = int(to);
++        };
++    };
++    Element* first = nullptr;
++
++    using online_theme::Colour;
++    using online_theme::Picture;
++    constexpr float WIDE = 600.0f;
++    auto wide = [](Button* b) {
++        b->set_width(WIDE);
++        return b;
++    };
++    Element* w = nullptr;
++
 +    if (which == Home::Choose) {
-+        text(p.body, "Multiplayer Online", theme::Typography::Header1);
-+        text(p.body, "Play with up to 3 friends, each on their own computer. Everyone needs the same version of the game.",
-+             theme::Typography::Body);
-+        p.name_in = field(p.body, "Your name", p.saved.name, 320.0f);
++        online_theme::title(p.body, "Multiplayer Online");
++        w = online_theme::window(p.body);
++        line(w, "Play with up to 3 friends, each on their own computer. Everyone needs the same version of the game.");
++        p.name_in = field(w, "Your name", p.saved.name, 320.0f);
 +        if (Last l; p.codes.host && load_last(l, BACK_OFFERED_S)) {
-+            first = button(p.body, "Return to your match", ButtonStyle::Success, [] { page().go_to = BACK; });
-+            text(p.body, "Did your game close? The others wait 1 minute for you.", theme::Typography::LabelMD);
++            first = wide(online_theme::button(w, "Return to your match", Colour::Yellow, Picture::OneUp,
++                                              [] { page().go_to = BACK; }));
++            line(w, "Did your game close? The others wait 1 minute for you.");
 +        }
 +        if (p.codes.host) {
-+            Button* b = button(p.body, "Create room", ButtonStyle::Primary, code_host_pressed);
++            Button* b = wide(online_theme::button(w, "Create room", Colour::Red, Picture::QuestionBlock, code_host_pressed));
 +            if (!first) first = b;
 +        }
-+        if (p.codes.join) button(p.body, "Join room", ButtonStyle::Primary, go(Home::Join));
-+        button(p.body, "Direct connection (advanced)", ButtonStyle::Tertiary, go(Home::Direct));
++        if (p.codes.join) {
++            wide(online_theme::button(w, "Join room", Colour::Green, Picture::Pipe, go(Home::Join)));
++        }
++        wide(online_theme::button(w, "Direct connection (advanced)", Colour::Blue, Picture::Brick, go(Home::Direct)));
 +    } else if (which == Home::Join) {
-+        text(p.body, "Join room", theme::Typography::Header1);
-+        text(p.body, "Type the code your friend sent you.", theme::Typography::Body);
-         Element* c = row(p.body);
++        online_theme::title(p.body, "Join room");
++        w = online_theme::window(p.body);
++        online_theme::picture(w, Picture::Pipe, 120.0f);
++        line(w, "Type the code your friend sent you.");
++        Element* c = row(w);
          p.code_in = field(c, "Room code", "", 320.0f);
 -        button(c, "Join", ButtonStyle::Primary, code_join_pressed);
-+        button(c, "Paste", ButtonStyle::Secondary, [] {
++        online_theme::button(c, "Paste", Colour::Blue, Picture::None, [] {
 +            if (char* t = SDL_GetClipboardText()) {
 +                if (page().code_in) page().code_in->set_text(t);
 +                SDL_free(t);
 +            }
 +        });
-+        first = button(p.body, "Join", ButtonStyle::Primary, code_join_pressed);
++        first = wide(online_theme::button(w, "Join", Colour::Green, Picture::Star, code_join_pressed));
 +    } else {
-+        text(p.body, "Direct connection", theme::Typography::Header1);
-+        text(p.body, "Without a room code: whoever hosts needs this UDP port open to the internet, and the others type "
-+                     "the host's address.", theme::Typography::Body);
-+        Element* h = row(p.body);
-+        p.port_in = field(h, "UDP port", p.saved.port, 120.0f);
-+        first = button(h, "Host", ButtonStyle::Primary, host_pressed);
-+        Element* j = row(p.body);
-+        p.address_in = field(j, "Host's address", p.saved.address, 320.0f);
-+        button(j, "Join", ButtonStyle::Primary, join_pressed);
++        online_theme::title(p.body, "Direct connection");
++        w = online_theme::window(p.body);
++        line(w, "Without a room code: whoever hosts needs this UDP port open to the internet, and the others type "
++                "the host's address.");
++        Element* h = row(w);
++        p.port_in = field(h, "UDP port", p.saved.port, 140.0f);
++        first = online_theme::button(h, "Host", Colour::Red, Picture::QuestionBlock, host_pressed);
++        Element* j = row(w);
++        p.address_in = field(j, "Host's address", p.saved.address, 340.0f);
++        online_theme::button(j, "Join", Colour::Green, Picture::Pipe, join_pressed);
      }
  
-     p.status = text(p.body, why, theme::Typography::LabelMD);
+-    p.status = text(p.body, why, theme::Typography::LabelMD);
 -    button(p.body, "Back", ButtonStyle::Tertiary, [] {
 -        remember();
 -        close_page();
 -    });
 -    p.ctx.set_autofocus_element(host);
 -    host->focus();
-+    Button* back = which == Home::Choose ? button(p.body, "Back", ButtonStyle::Tertiary,
-+                                                  [] {
-+                                                      remember();
-+                                                      close_page();
-+                                                  })
-+                                         : button(p.body, "Back", ButtonStyle::Tertiary, go(Home::Choose));
++    p.status = line(w, why, theme::Typography::LabelMD);
++    Button* back = wide(which == Home::Choose ? online_theme::button(w, "Back", Colour::Grey, Picture::None,
++                                                                     [] {
++                                                                         remember();
++                                                                         close_page();
++                                                                     })
++                                              : online_theme::button(w, "Back", Colour::Grey, Picture::None,
++                                                                     go(Home::Choose)));
 +    if (!first) first = back;
 +    p.ctx.set_autofocus_element(first);
 +    first->focus();
  }
  
+-std::string check_text(const netplay::LobbyPlayer& pl) {
+-    switch (pl.check) {
+-        case netplay::Check::Waiting: return "checking the game…";
+-        case netplay::Check::Different: return "a different game";
+-        default: return pl.ready ? "ready" : "not ready";
+-    }
 +// Back where the player was: a room that couldn't be joined leaves them at the code they typed.
 +void show_home(const std::string& why) { show_home(why, Home::Choose); }
 +
- std::string check_text(const netplay::LobbyPlayer& pl) {
-     switch (pl.check) {
-         case netplay::Check::Waiting: return "checking the game…";
-@@ -277,21 +376,24 @@ std::string check_text(const netplay::LobbyPlayer& pl) {
++// Under a player's name: whether they are ready, and how far they are.
++std::string state_text(const netplay::LobbyPlayer& pl) {
++    if (pl.seat == 0) return "";
++    std::string s = pl.check == netplay::Check::Waiting     ? "Checking the game…"
++                    : pl.check == netplay::Check::Different ? "A different game"
++                    : pl.ready                              ? "Ready!"
++                                                            : "Not ready";
++    return s + " (" + std::to_string(pl.ping_ms) + " ms)";
  }
  
- std::string player_line(const netplay::LobbyPlayer& pl, bool host_view) {
+-std::string player_line(const netplay::LobbyPlayer& pl, bool host_view) {
 -    std::string s = pl.name + (pl.you ? " (you)" : "") + (pl.seat == 0 ? ", host" : "");
-+    std::string s = pl.name + (pl.you ? " (you)" : "") + (pl.seat == 0 ? " [HOST]" : "");
-     if (pl.seat != 0) s += ": " + check_text(pl) + ", ping " + std::to_string(pl.ping_ms) + " ms";
-     (void)host_view;
-     return s;
+-    if (pl.seat != 0) s += ": " + check_text(pl) + ", ping " + std::to_string(pl.ping_ms) + " ms";
+-    (void)host_view;
+-    return s;
++std::string tag_text(const netplay::LobbyPlayer& pl) {
++    return pl.seat == 0 ? (pl.you ? "HOST, YOU" : "HOST") : pl.you ? "YOU" : "";
  }
  
 +// A port nobody has: the game itself plays that character.
@@ -530,63 +604,102 @@ index 73a4127..8d7661a 100644
  }
  
  // Before the start: which two guests can't reach each other straight, so their pads go through the host.
-@@ -326,10 +428,20 @@ void build_room(const netplay::LobbyView& v) {
-     p.player_lines.clear();
+@@ -323,42 +438,85 @@ std::string shape_of(const netplay::LobbyView& v) {
+ void build_room(const netplay::LobbyView& v) {
+     Page& p = page();
+     p.body->clear_children();
+-    p.player_lines.clear();
++    p.player_cards.clear();
      p.status = nullptr;
      p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
 -    p.start_button = p.ready_button = nullptr;
-+    p.start_button = p.ready_button = p.copy_button = nullptr;
- 
-     text(p.body, v.host ? "Your room" : "The room", theme::Typography::Header1);
+-
+-    text(p.body, v.host ? "Your room" : "The room", theme::Typography::Header1);
 -    if (v.host && !p.room_code.empty()) text(p.body, "Room code: " + p.room_code, theme::Typography::Header2);
+-    if (v.host && !p.address_line.empty()) text(p.body, p.address_line, theme::Typography::LabelMD);
+-    if (v.stage == netplay::LobbyStage::Connecting) {
+-        text(p.body, "Waiting for the host to answer…", theme::Typography::Body);
++    p.start_button = p.ready_button = p.copy_button = nullptr;
++
++    using online_theme::Colour;
++    using online_theme::Picture;
++    online_theme::title(p.body, v.host ? "Your room" : "The room");
++    Element* w = online_theme::window(p.body);
 +    if (v.host && !p.room_code.empty()) {
-+        Element* c = row(p.body);
-+        text(c, p.room_code, theme::Typography::Header2);
-+        p.copy_button = button(c, "Copy", ButtonStyle::Secondary, [] {
++        Element* c = row(w);
++        online_theme::picture(c, Picture::Coin, 64.0f);
++        text(c, p.room_code, theme::Typography::Header2)->set_color(Color{255, 214, 48, 255});
++        p.copy_button = online_theme::button(c, "Copy", Colour::Blue, Picture::None, [] {
 +            Page& q = page();
 +            bool copied = SDL_SetClipboardText(q.room_code.c_str()) == 0;
 +            if (q.copy_button) q.copy_button->set_text(copied ? "Copied" : "Couldn't copy");
 +        });
-+        text(p.body, "Send this code to your friends. They choose Multiplayer Online, then Join room.",
-+             theme::Typography::Body);
-+    }
-     if (v.host && !p.address_line.empty()) text(p.body, p.address_line, theme::Typography::LabelMD);
-     if (v.stage == netplay::LobbyStage::Connecting) {
-         text(p.body, "Waiting for the host to answer…", theme::Typography::Body);
-@@ -346,8 +458,32 @@ void build_room(const netplay::LobbyView& v) {
++        line(w, "Send this code to your friends. They choose Multiplayer Online, then Join room.");
+     }
++    if (v.host && !p.address_line.empty()) line(w, p.address_line, theme::Typography::LabelMD);
++    if (v.stage == netplay::LobbyStage::Connecting) line(w, "Waiting for the host to answer…");
+ 
+-    text(p.body, "Players", theme::Typography::Header3);
++    Element* cards = online_theme::cards(w);
+     for (auto& pl : v.players) {
+-        Element* r = row(p.body);
+-        p.player_lines.push_back(text(r, player_line(pl, v.host), theme::Typography::Body));
++        online_theme::Card card = online_theme::card(cards, pl.seat, false, pl.name, tag_text(pl), state_text(pl));
++        p.player_cards.push_back(card);
+         if (v.host && pl.seat != 0) {
+             int seat = pl.seat;
+-            button(r, "Remove", ButtonStyle::Tertiary, [seat] {
++            Button* b = p.ctx.create_element<Button>(card.box, "Remove", ButtonStyle::Basic, ButtonSize::Small);
++            b->add_pressed_callback([seat] {
+                 if (page().lobby) page().lobby->remove(seat);
              });
          }
      }
-+    int bots = 0;
-+    for (auto& port : v.ports) bots += port == "-";
-+    if (bots > 0) {
-+        text(p.body, bots == 1 ? "1 bot, played by the game" : std::to_string(bots) + " bots, played by the game",
-+             theme::Typography::Body);
+-    p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
++    for (auto& port : v.ports) {
++        if (port == "-") online_theme::card(cards, 0, true, "Bot", "", "Played by the game");
 +    }
-     p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
  
-+    p.differences = text(p.body, "", theme::Typography::LabelMD);
-+    p.not_yet = text(p.body, "", theme::Typography::LabelMD);
-+    Element* b = row(p.body);
+-    text(p.body, "Controller ports", theme::Typography::Header3);
++    p.links = line(w, links_text(v), theme::Typography::Body);
++    p.differences = line(w, "", theme::Typography::Body);
++    p.not_yet = line(w, "", theme::Typography::Body);
++    Element* b = row(w);
 +    Button* first = nullptr;
 +    if (v.host) {
-+        first = p.start_button = button(b, "Start", ButtonStyle::Success, [] {
++        first = p.start_button = online_theme::button(b, "Start", Colour::Green, Picture::Star, [] {
 +            if (page().lobby) page().lobby->start();
 +        });
 +    } else {
-+        first = p.ready_button = button(b, p.ready ? "Not ready" : "Ready", ButtonStyle::Success, [] {
++        first = p.ready_button = online_theme::button(b, p.ready ? "Not ready" : "Ready", Colour::Green, Picture::Star, [] {
 +            Page& q = page();
 +            q.ready = !q.ready;
 +            if (q.lobby) q.lobby->set_ready(q.ready);
 +            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
 +        });
 +    }
-+    button(b, v.host ? "Close" : "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
++    online_theme::button(b, v.host ? "Close" : "Leave", Colour::Red, Picture::None, [] { page().leaving = true; });
 +
-     text(p.body, "Controller ports", theme::Typography::Header3);
++    // The match's settings: a window of their own, the host's to change.
++    Element* o = online_theme::window(p.body);
++    o->set_align_items(AlignItems::Stretch);
++    auto setting = [&](const std::string& name, Element* parent) {
++        Element* r = row(parent);
++        r->set_flex(1.0f, 1.0f, 0.0f);
++        Label* l = text(r, name, theme::Typography::LabelSM);
++        l->set_width(180.0f);
++        l->set_flex_shrink(0.0f);
++        return r;
++    };
++    Element* two = nullptr;
      for (int port = 0; port < netplay::PORTS; port++) {
-         Element* r = row(p.body);
-@@ -358,7 +494,7 @@ void build_room(const netplay::LobbyView& v) {
+-        Element* r = row(p.body);
+-        Label* l = text(r, "Port " + std::to_string(port + 1), theme::Typography::LabelMD);
+-        l->set_width(160.0f);
++        if (port % 2 == 0) two = row(o);  // two on a line, so that the room fits the screen
++        Element* r = setting("Controller " + std::to_string(port + 1), two);
+         if (!v.host) {
+             text(r, port_name(v, v.ports[port]), theme::Typography::Body);
              continue;
          }
          std::vector<SelectOption> choices;
@@ -595,7 +708,29 @@ index 73a4127..8d7661a 100644
          for (auto& pl : v.players) {
              for (int c = 0; c < netplay::PORTS; c++) {
                  std::string who = std::to_string(pl.seat) + "." + std::to_string(c);
-@@ -404,23 +540,6 @@ void build_room(const netplay::LobbyView& v) {
+@@ -371,9 +529,7 @@ void build_room(const netplay::LobbyView& v) {
+         });
+     }
+ 
+-    Element* d = row(p.body);
+-    Label* dl = text(d, "Input delay", theme::Typography::LabelMD);
+-    dl->set_width(160.0f);
++    Element* d = setting("Input delay", row(o));
+     if (v.host) {
+         std::vector<SelectOption> delays;
+         delays.emplace_back("Auto, the least that doesn't stall", "0");
+@@ -389,9 +545,7 @@ void build_room(const netplay::LobbyView& v) {
+              theme::Typography::Body);
+     }
+ 
+-    Element* sv = row(p.body);
+-    Label* sl = text(sv, "Save", theme::Typography::LabelMD);
+-    sl->set_width(160.0f);
++    Element* sv = setting("Save", row(o));
+     if (v.host) {
+         std::vector<SelectOption> saves;
+         saves.emplace_back("Your save (every player plays on a copy of it)", "host");
+@@ -404,31 +558,14 @@ void build_room(const netplay::LobbyView& v) {
          text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
      }
  
@@ -619,7 +754,17 @@ index 73a4127..8d7661a 100644
      p.ctx.set_autofocus_element(first);
      first->focus();
  }
-@@ -437,14 +556,45 @@ void update_room(const netplay::LobbyView& v) {
+ 
+ void update_room(const netplay::LobbyView& v) {
+     Page& p = page();
+-    for (size_t i = 0; i < v.players.size() && i < p.player_lines.size(); i++) {
+-        p.player_lines[i]->set_text(player_line(v.players[i], v.host));
++    for (size_t i = 0; i < v.players.size() && i < p.player_cards.size(); i++) {
++        online_theme::set_state(p.player_cards[i], state_text(v.players[i]), v.players[i].ready);
+     }
+     if (p.differences) {
+         std::string d;
+@@ -437,14 +574,45 @@ void update_room(const netplay::LobbyView& v) {
          p.differences->set_text(d);
      }
      if (p.links) p.links->set_text(links_text(v));
@@ -666,7 +811,7 @@ index 73a4127..8d7661a 100644
      m.forward = std::move(p.forward);
      p.lobby.reset();
      mp_netplay::play_match(std::move(m));
-@@ -455,8 +605,156 @@ void start_match() {
+@@ -455,8 +623,160 @@ void start_match() {
      });
  }
  
@@ -680,19 +825,23 @@ index 73a4127..8d7661a 100644
 +void build_back() {
 +    Page& p = page();
 +    p.body->clear_children();
-+    p.player_lines.clear();
-+    p.back_lines.clear();
++    p.player_cards.clear();
++    p.back_cards.clear();
 +    p.not_yet = p.differences = p.links = nullptr;
 +    p.start_button = p.ready_button = p.copy_button = nullptr;
 +    p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
 +    p.shape.clear();
-+    text(p.body, "Returning to the match", theme::Typography::Header1);
-+    text(p.body, p.back_to.turn ? "It goes on from the start of the last turn, as soon as everyone is here."
-+                                : "It starts again from the title, as soon as everyone is here.",
-+         theme::Typography::Body);
-+    for (int s = 0; s < p.back_to.seats; s++) p.back_lines.push_back(text(p.body, back_name(s), theme::Typography::Body));
-+    p.status = text(p.body, "", theme::Typography::LabelMD);
-+    Button* b = button(p.body, "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
++    online_theme::title(p.body, "Returning to the match");
++    Element* w = online_theme::window(p.body);
++    line(w, p.back_to.turn ? "It goes on from the start of the last turn, as soon as everyone is here."
++                           : "It starts again from the title, as soon as everyone is here.");
++    Element* cards = online_theme::cards(w);
++    for (int s = 0; s < p.back_to.seats; s++) {
++        p.back_cards.push_back(online_theme::card(cards, s, false, back_name(s), s == p.back_to.seat ? "YOU" : "", ""));
++    }
++    p.status = line(w, "", theme::Typography::LabelMD);
++    Button* b = online_theme::button(w, "Leave", online_theme::Colour::Red, online_theme::Picture::None,
++                                     [] { page().leaving = true; });
 +    p.ctx.set_autofocus_element(b);
 +    b->focus();
 +}
@@ -781,8 +930,8 @@ index 73a4127..8d7661a 100644
 +    std::string missing;
 +    for (int s = 0; s < p.back_to.seats; s++) {
 +        if (!here[s]) missing += (missing.empty() ? "" : ", ") + back_name(s);
-+        if (size_t(s) < p.back_lines.size()) {
-+            p.back_lines[s]->set_text(back_name(s) + (s == p.back_to.seat ? " (you)" : here[s] ? ": here" : ": waiting…"));
++        if (size_t(s) < p.back_cards.size()) {
++            online_theme::set_state(p.back_cards[s], here[s] ? "Here!" : "Waiting…", here[s]);
 +        }
 +    }
 +    if (left <= 0) {
@@ -823,7 +972,7 @@ index 73a4127..8d7661a 100644
      if (p.opener.working()) {
          netplay::OpenedRoom room;
          if (!p.opener.take(room)) return;
-@@ -471,6 +769,19 @@ void tick() {
+@@ -471,6 +791,19 @@ void tick() {
          p.ready = false;
          p.shape.clear();
      }
@@ -843,7 +992,26 @@ index 73a4127..8d7661a 100644
      if (p.leaving) {
          p.leaving = false;
          p.lobby.reset();  // says goodbye
-@@ -546,6 +857,7 @@ struct Overlay {
+@@ -512,11 +845,15 @@ void build_page() {
+     p.root->set_height(100.0f, Unit::Percent);
+     p.root->set_align_items(AlignItems::Center);
+     p.root->set_background_color(theme::color::Background1);
++    online_theme::dress(p.root);
+     p.body = p.ctx.create_element<Container>(p.root, FlexDirection::Column, JustifyContent::FlexStart);
++    p.body->set_position(Position::Relative);  // over the picture behind the page
+     p.body->set_width(100.0f, Unit::Percent);
+-    p.body->set_max_width(1100.0f);
+-    p.body->set_padding(32.0f);
+-    p.body->set_gap(12.0f);
++    p.body->set_max_width(1180.0f);
++    p.body->set_max_height(100.0f, Unit::Percent);
++    p.body->set_padding(28.0f);
++    p.body->set_gap(16.0f);
++    p.body->set_align_items(AlignItems::Center);
+     p.body->set_overflow_y(Overflow::Auto);
+     Ticker* t = p.ctx.create_element<Ticker>(p.root);
+     t->tick = tick;
+@@ -546,6 +883,7 @@ struct Overlay {
      ContextId ctx = ContextId::null();
      Label* label = nullptr;
      bool waiting = false;
@@ -851,7 +1019,7 @@ index 73a4127..8d7661a 100644
      std::string note;
      int64_t note_until = 0;
      bool hiding = false;
-@@ -557,7 +869,7 @@ Overlay& overlay() {
+@@ -557,7 +895,7 @@ Overlay& overlay() {
  }
  
  std::string overlay_line(Overlay& o) {
@@ -860,7 +1028,22 @@ index 73a4127..8d7661a 100644
      if (netplay::now_ms() < o.note_until) return o.note;
      return "";
  }
-@@ -623,7 +935,13 @@ void overlay_show() {
+@@ -604,9 +942,11 @@ void overlay_show() {
+         box->set_top(24.0f);
+         box->set_left(50.0f, Unit::Percent);
+         box->set_translate_2D(-50.0f, 0.0f, Unit::Percent);
+-        box->set_padding(12.0f);
+-        box->set_border_radius(8.0f);
+-        box->set_background_color(Color{0, 0, 0, 200});
++        box->set_padding(14.0f);
++        box->set_border_width(4.0f);
++        box->set_border_radius(18.0f);
++        box->set_border_color(Color{255, 214, 48, 255});
++        box->set_background_color(Color{18, 30, 100, 236});
+         Label* label = ctx.create_element<Label>(box, "", theme::Typography::LabelMD);
+         Ticker* t = ctx.create_element<Ticker>(box);
+         t->tick = overlay_tick;
+@@ -623,7 +963,13 @@ void overlay_show() {
  }  // namespace
  
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id) {
@@ -875,7 +1058,7 @@ index 73a4127..8d7661a 100644
      Page& p = page();
      p.game_id = std::move(game_id);
      p.mod_game_id = std::move(mod_game_id);
-@@ -636,9 +954,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
+@@ -636,9 +982,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
          };
      }
  #ifdef __EMSCRIPTEN__
@@ -887,7 +1070,7 @@ index 73a4127..8d7661a 100644
  }
  
  void set_room_codes(RoomCodes codes) { page().codes = std::move(codes); }
-@@ -647,6 +965,11 @@ bool game_pages_on() {
+@@ -647,6 +993,11 @@ bool game_pages_on() {
  #ifdef __EMSCRIPTEN__
      return false;  // a page can't start the game again into the match (relaunch.h)
  #else
@@ -899,7 +1082,7 @@ index 73a4127..8d7661a 100644
      return mp_netplay::registered() && netplay::online_menu_on() && page().codes.host && page().codes.join;
  #endif
  }
-@@ -689,6 +1012,51 @@ netplay::RoomPages& game_pages() {
+@@ -689,6 +1040,51 @@ netplay::RoomPages& game_pages() {
      return pages;
  }
  

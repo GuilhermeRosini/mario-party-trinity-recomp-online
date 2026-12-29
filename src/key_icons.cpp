@@ -1,0 +1,941 @@
+// The keyboard's keys in place of the games' button pictures. All three games draw a button in a text, a minigame's
+// instructions or a few minigames as a small picture of its own ("press (A)!"), which tells someone at a keyboard
+// nothing. While the keyboard is played with, the renderer draws a picture of the key bound to that button instead,
+// made here from the bindings on the Controls tab, so a key bound to something else shows as that.
+//
+// It is done in the renderer alone, as a texture pack is: a folder of pictures and an rt64.json that says which of the
+// games' textures each replaces, by RT64's hash of it (recompui's set_button_pack, runtime-patches/renderer.patch).
+// Nothing in the games' memory changes, so an online match's copies stay alike whatever each player plays with.
+//
+// Mario Party's own texts are one picture, letters and buttons together, so there the renderer hands each piece of such a
+// picture over as it is drawn (rt64_set_picture_editor, runtime-patches/written-buttons.patch), and the buttons in it are
+// found by the pixels of the game's own font and changed in the renderer's copy.
+//
+// The hashes are of the pictures as the games draw them, taken with COMBINED_DUMP_TEXTURES=<folder>, which has the
+// renderer write each texture it draws there. The pictures themselves are drawn here, from shapes and the program's own
+// font: none is the games'.
+#include "key_icons.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "SDL.h"
+
+#include "recompinput/recompinput.h"
+#include "recompinput/players.h"
+#include "recompinput/profiles.h"
+#include "recompui/renderer.h"
+#include "util/file.h"
+
+#include "mainfs.h"
+#include "roms.h"
+
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb/stb_truetype.h"
+
+// runtime-patches/written-buttons.patch's
+extern "C" void rt64_set_picture_editor(uint64_t (*editor)(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address,
+    uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint8_t* edited));
+
+namespace {
+    using recompinput::GameInput;
+
+    // What a picture shows besides its key.
+    enum class On {
+        Nothing, // the key alone
+        Stick,   // the four keys of the stick
+        Pill,    // the button of MP3's instructions that turns between its name and the button
+        Practice, Quit, Next, // MP2's, with the name beside the key
+        Press,   // MP2's big Start button, over its key's name
+        Arrow,   // MP1's sign with the Start button
+        Paper, Lit, // MP2's flags of paper, plain and lit up
+    };
+
+    struct Art {
+        uint64_t hash;
+        uint8_t w, h; // of the games' picture
+        GameInput input;
+        On on = On::Nothing;
+    };
+
+    constexpr GameInput A = GameInput::A, B = GameInput::B, Z = GameInput::Z, R = GameInput::R, START = GameInput::START,
+        UP = GameInput::C_UP, DOWN = GameInput::C_DOWN, LEFT = GameInput::C_LEFT, RIGHT = GameInput::C_RIGHT;
+
+    const Art arts[] = {
+        // The texts' buttons: Mario Party's, whose A and B the other two have too.
+        { 0x25651685b10f27a0ULL, 10, 12, A },
+        { 0xb27bc7aeb27cb4ccULL, 10, 12, B },
+        { 0x722f198a68dedda7ULL, 10, 12, UP },
+        { 0x2e78f0f707cd3cd9ULL, 10, 12, RIGHT },
+        { 0x26fcc5c8132c09feULL, 10, 12, LEFT },
+        { 0xca63591a6626f4e3ULL, 10, 12, DOWN },
+        { 0x4fb4022eff61695eULL, 10, 12, Z },
+        { 0xe4b6b3b9b58c61bbULL, 10, 12, Z, On::Stick },
+        { 0x1e4f9904e6603136ULL, 10, 12, START },
+        { 0x4dcf1c31f4897c99ULL, 10, 12, R },
+        // Mario Party's instructions.
+        { 0x1f13f6c74894705fULL, 64, 32, START, On::Arrow },
+        { 0x840631bef369e674ULL, 12, 12, LEFT },
+        { 0xc71296551bb3bc4fULL, 12, 12, RIGHT },
+        // Mario Party 2's and 3's.
+        { 0x1576c6274b7d7965ULL, 10, 12, UP },
+        { 0xaa82d0813721fb6bULL, 10, 12, RIGHT },
+        { 0x3b532d37fb5ec739ULL, 10, 12, LEFT },
+        { 0xa71b60a596c2f702ULL, 10, 12, DOWN },
+        { 0x8121325bcf04302aULL, 10, 12, Z },
+        { 0x9c46608aba211797ULL, 10, 12, Z, On::Stick },
+        { 0x9e843d05cae0d5c7ULL, 10, 12, START },
+        { 0x3ddc88248bb71959ULL, 10, 12, R },
+        // Mario Party 2's instructions and minigames.
+        { 0xb627ff5dfa8836c9ULL, 20, 20, A },
+        { 0x8ec11a70741f8fb0ULL, 20, 20, B },
+        { 0xf15e6a5d7bb45c4eULL, 36, 32, START, On::Press },
+        { 0x6258ff1854cee10dULL, 12, 12, RIGHT },
+        { 0x0d9d03049725a647ULL, 12, 12, UP },
+        { 0x287fa89088a051feULL, 12, 12, DOWN },
+        { 0x5bd463928f3df2eaULL, 52, 20, RIGHT, On::Next },
+        { 0xc4c91e92da5a687aULL, 64, 20, R, On::Practice },
+        { 0x4c919dd17cdd2f79ULL, 64, 20, R, On::Quit },
+        { 0xbe3fc78d781310ddULL, 32, 32, A, On::Paper },
+        { 0x68baa0f5614a59e2ULL, 32, 32, A, On::Paper },
+        { 0x29c77912c3d4bd57ULL, 32, 32, B, On::Paper },
+        { 0x7445c119604ce6f3ULL, 32, 32, B, On::Paper },
+        { 0x83f4f236008f4ec7ULL, 32, 32, A, On::Paper },
+        { 0x06f8515b547d7c65ULL, 32, 32, A, On::Paper },
+        { 0xb48bd367afdb4f10ULL, 32, 32, B, On::Paper },
+        { 0x5e6b4950e15d0ef5ULL, 32, 32, B, On::Paper },
+        { 0x6952a0580f6d9afdULL, 32, 32, A, On::Lit },
+        { 0x4686eccef4403fa2ULL, 32, 32, A, On::Lit },
+        { 0xd57dac8c50e69851ULL, 32, 32, B, On::Lit },
+        { 0x970b27a72d54332eULL, 32, 32, B, On::Lit },
+        { 0x5b9bdecb4bb497d6ULL, 32, 32, A, On::Lit },
+        { 0x3a328b82a31fbd81ULL, 32, 32, A, On::Lit },
+        { 0x0e4612159ee1f051ULL, 32, 32, B, On::Lit },
+        { 0x5dd07f526a84bf5dULL, 32, 32, B, On::Lit },
+        // Mario Party 3's.
+        { 0xa8991b7088286070ULL, 50, 22, START, On::Pill },
+        { 0x95bc8a6a84aec5deULL, 56, 18, R, On::Pill },
+        { 0x83a3541d4c8def3fULL, 56, 18, R, On::Pill },
+        { 0x71bd469a3cc22191ULL, 20, 22, A },
+        { 0xc520cbc82467b2d5ULL, 18, 18, A },
+        { 0x74587dab71a1ac98ULL, 18, 18, B },
+        { 0x65f9c3424b00b649ULL, 18, 18, Z },
+        { 0x8388152b5f471b41ULL, 36, 36, A },
+        { 0xfdb877035c1026e5ULL, 36, 36, B },
+        { 0x2034e1182284cb10ULL, 36, 36, Z },
+    };
+
+    std::atomic<key_icons::Show> wanted{ key_icons::Show::Auto };
+    std::atomic<bool> pad_last{ false }; // whether a controller, not the keyboard, was used last
+
+    // ---- drawing ----
+
+    struct Colour {
+        float r, g, b;
+    };
+    constexpr Colour white{ 1, 1, 1 }, ink{ .07f, .07f, .16f };
+
+    Colour mix(Colour a, Colour b, float t) {
+        return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t };
+    }
+
+    // Pixels a game's pixel gets on each side: enough for a 4K screen, with smaller copies for the others.
+    constexpr int SCALE = 12;
+
+    struct Point {
+        float x, y;
+    };
+
+    // A picture, drawn in the games' pixels.
+    struct Picture {
+        int w, h;
+        std::vector<float> rgba;
+
+        Picture(int gw, int gh) : w(gw * SCALE), h(gh * SCALE), rgba(size_t(w) * h * 4, 0.0f) {
+            // What is clear has the outline's colour too, or a filtered edge would have a fringe.
+            for (size_t i = 0; i < rgba.size(); i += 4) {
+                rgba[i] = ink.r, rgba[i + 1] = ink.g, rgba[i + 2] = ink.b;
+            }
+        }
+
+        void dot(int x, int y, Colour c, float cover) {
+            if (x < 0 || y < 0 || x >= w || y >= h || cover <= 0) {
+                return;
+            }
+            float* p = &rgba[(size_t(y) * w + x) * 4];
+            const float a = cover + p[3] * (1 - cover);
+            const float t = cover / a;
+            p[0] += (c.r - p[0]) * t, p[1] += (c.g - p[1]) * t, p[2] += (c.b - p[2]) * t, p[3] = a;
+        }
+
+        // Every pixel by its distance to a shape's edge, below 0 inside.
+        template <typename Distance, typename Paint>
+        void shape(Distance distance, Paint paint) {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    const Point p{ (x + .5f) / SCALE, (y + .5f) / SCALE };
+                    const float cover = std::clamp(.5f - distance(p) * SCALE, 0.0f, 1.0f);
+                    if (cover > 0) {
+                        dot(x, y, paint(p), cover);
+                    }
+                }
+            }
+        }
+
+        void box(float x0, float y0, float x1, float y1, float round, Colour top, Colour bottom) {
+            shape([&](Point p) {
+                const float dx = std::fabs(p.x - (x0 + x1) / 2) - (x1 - x0) / 2 + round;
+                const float dy = std::fabs(p.y - (y0 + y1) / 2) - (y1 - y0) / 2 + round;
+                return std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - round;
+            }, [&](Point p) { return mix(top, bottom, std::clamp((p.y - y0) / (y1 - y0), 0.0f, 1.0f)); });
+        }
+
+        // A polygon, grown by `grow` with round corners.
+        void polygon(const std::vector<Point>& at, float grow, Colour c) {
+            shape([&](Point p) {
+                float nearest = 1e9f;
+                bool inside = false;
+                for (size_t i = 0, j = at.size() - 1; i < at.size(); j = i++) {
+                    const Point a = at[j], b = at[i];
+                    const float ex = b.x - a.x, ey = b.y - a.y, px = p.x - a.x, py = p.y - a.y;
+                    const float t = std::clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0.0f, 1.0f);
+                    nearest = std::min(nearest, std::hypot(px - ex * t, py - ey * t));
+                    if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+                        inside = !inside;
+                    }
+                }
+                return (inside ? -nearest : nearest) - grow;
+            }, [&](Point) { return c; });
+        }
+
+        void line(const std::vector<Point>& at, float thick, Colour c) {
+            shape([&](Point p) {
+                float nearest = 1e9f;
+                for (size_t i = 1; i < at.size(); i++) {
+                    const Point a = at[i - 1], b = at[i];
+                    const float ex = b.x - a.x, ey = b.y - a.y, px = p.x - a.x, py = p.y - a.y;
+                    const float t = std::clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0.0f, 1.0f);
+                    nearest = std::min(nearest, std::hypot(px - ex * t, py - ey * t));
+                }
+                return nearest - thick / 2;
+            }, [&](Point) { return c; });
+        }
+    };
+
+    // ---- text ----
+
+    struct Font {
+        std::vector<uint8_t> bytes;
+        stbtt_fontinfo info{};
+        bool good = false;
+
+        Font() {
+            std::ifstream file(recompui::file::get_asset_path("ChiaroBold.otf"), std::ios::binary);
+            bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+            good = !bytes.empty() && stbtt_InitFont(&info, bytes.data(), stbtt_GetFontOffsetForIndex(bytes.data(), 0)) != 0;
+        }
+    };
+
+    std::vector<int> letters(const std::string& text) { // of UTF-8
+        std::vector<int> out;
+        for (size_t i = 0; i < text.size();) {
+            const uint8_t c = uint8_t(text[i++]);
+            const int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+            int code = more == 0 ? c : c & (0x3F >> more);
+            for (int k = 0; k < more && i < text.size(); k++) {
+                code = code << 6 | (uint8_t(text[i++]) & 0x3F);
+            }
+            out.push_back(code);
+        }
+        return out;
+    }
+
+    // Text in the middle of a box, as large as goes in; a long word gets taller letters than wide ones, up to a point.
+    void write(Picture& to, const Font& font, const std::string& text, float x0, float y0, float x1, float y1, Colour c) {
+        const std::vector<int> codes = letters(text);
+        if (!font.good || codes.empty()) {
+            return;
+        }
+        float width = 0, high = 0, low = 0;
+        for (size_t i = 0; i < codes.size(); i++) {
+            int advance, side, l, b, r, t;
+            stbtt_GetCodepointHMetrics(&font.info, codes[i], &advance, &side);
+            width += float(advance);
+            if (stbtt_GetCodepointBox(&font.info, codes[i], &l, &b, &r, &t)) {
+                high = std::max(high, float(t)), low = std::min(low, float(b));
+            }
+        }
+        if (width <= 0 || high <= low) {
+            return;
+        }
+        float sy = (y1 - y0) / (high - low), sx = std::min(sy, (x1 - x0) / width);
+        sy = std::min(sy, sx * 1.6f);
+        float x = ((x0 + x1) / 2 - width * sx / 2) * SCALE;
+        const float line = ((y0 + y1) / 2 + (high + low) * sy / 2) * SCALE;
+        for (const int code : codes) {
+            int advance, side, w, h, dx, dy;
+            stbtt_GetCodepointHMetrics(&font.info, code, &advance, &side);
+            const float ix = std::floor(x), iy = std::floor(line);
+            if (uint8_t* bits = stbtt_GetCodepointBitmapSubpixel(&font.info, sx * SCALE, sy * SCALE, x - ix, line - iy, code,
+                                                                 &w, &h, &dx, &dy)) {
+                for (int row = 0; row < h; row++) {
+                    for (int col = 0; col < w; col++) {
+                        to.dot(int(ix) + dx + col, int(iy) + dy + row, c, bits[row * w + col] / 255.0f);
+                    }
+                }
+                stbtt_FreeBitmap(bits, nullptr);
+            }
+            x += float(advance) * sx * SCALE;
+        }
+    }
+
+    // ---- keys ----
+
+    enum class Sign { None, Up, Down, Left, Right, Shift, Enter, Space };
+
+    struct Label {
+        Sign sign = Sign::None;
+        std::string first, second; // a line each
+    };
+
+    Label label_of(int32_t scancode) {
+        switch (scancode) {
+        case SDL_SCANCODE_UNKNOWN: return { Sign::None, "-", "" };
+        case SDL_SCANCODE_UP: return { Sign::Up, "", "" };
+        case SDL_SCANCODE_DOWN: return { Sign::Down, "", "" };
+        case SDL_SCANCODE_LEFT: return { Sign::Left, "", "" };
+        case SDL_SCANCODE_RIGHT: return { Sign::Right, "", "" };
+        case SDL_SCANCODE_SPACE: return { Sign::Space, "SPACE", "" };
+        case SDL_SCANCODE_LSHIFT: return { Sign::Shift, "SHIFT", "" };
+        case SDL_SCANCODE_RSHIFT: return { Sign::None, "RIGHT", "SHIFT" };
+        case SDL_SCANCODE_RETURN: return { Sign::Enter, "ENTER", "" };
+        case SDL_SCANCODE_KP_ENTER: return { Sign::None, "NUM", "ENTER" };
+        case SDL_SCANCODE_LCTRL: return { Sign::None, "CTRL", "" };
+        case SDL_SCANCODE_RCTRL: return { Sign::None, "RIGHT", "CTRL" };
+        case SDL_SCANCODE_LALT: return { Sign::None, "ALT", "" };
+        case SDL_SCANCODE_RALT: return { Sign::None, "RIGHT", "ALT" };
+        case SDL_SCANCODE_ESCAPE: return { Sign::None, "ESC", "" };
+        case SDL_SCANCODE_TAB: return { Sign::None, "TAB", "" };
+        case SDL_SCANCODE_BACKSPACE: return { Sign::None, "BACK", "SPACE" };
+        case SDL_SCANCODE_CAPSLOCK: return { Sign::None, "CAPS", "LOCK" };
+        case SDL_SCANCODE_PAGEUP: return { Sign::None, "PAGE", "UP" };
+        case SDL_SCANCODE_PAGEDOWN: return { Sign::None, "PAGE", "DOWN" };
+        case SDL_SCANCODE_INSERT: return { Sign::None, "INS", "" };
+        case SDL_SCANCODE_DELETE: return { Sign::None, "DEL", "" };
+        default: break;
+        }
+        // As the keyboard's layout has it, not where the key is on an American one.
+        std::string name = SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(scancode)));
+        if (name.empty()) {
+            name = SDL_GetScancodeName(SDL_Scancode(scancode));
+        }
+        if (name.rfind("Keypad ", 0) == 0) {
+            return { Sign::None, "NUM", name.substr(7) };
+        }
+        std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'a' && c <= 'z' ? char(c - 32) : c; });
+        const size_t space = name.find(' ');
+        if (space != std::string::npos && space > 0 && space + 1 < name.size()) {
+            return { Sign::None, name.substr(0, space), name.substr(space + 1) };
+        }
+        return { Sign::None, name.empty() ? "?" : name, "" };
+    }
+
+    void draw_sign(Picture& to, Sign sign, float x0, float y0, float x1, float y1, Colour c) {
+        const float mx = (x0 + x1) / 2, my = (y0 + y1) / 2, r = std::min(x1 - x0, y1 - y0) / 2, stem = r * .34f;
+        const auto arrow = [&](float dx, float dy) { // from the middle towards dx, dy
+            const auto at = [&](float along, float aside) {
+                return Point{ mx + dx * along - dy * aside, my + dy * along + dx * aside };
+            };
+            to.polygon({ at(r * .95f, 0), at(0, r * .85f), at(0, stem), at(-r * .9f, stem), at(-r * .9f, -stem), at(0, -stem),
+                         at(0, -r * .85f) }, r * .06f, c);
+        };
+        switch (sign) {
+        case Sign::Up: arrow(0, -1); break;
+        case Sign::Down: arrow(0, 1); break;
+        case Sign::Left: arrow(-1, 0); break;
+        case Sign::Right: arrow(1, 0); break;
+        case Sign::Shift: arrow(0, -1); break;
+        case Sign::Enter: {
+            const float w = std::min((x1 - x0) / 2, r * 1.5f), t = r * .42f, y = my + r * .3f;
+            to.line({ { mx + w * .85f, my - r * .75f }, { mx + w * .85f, y }, { mx - w * .4f, y } }, t, c);
+            to.polygon({ { mx - w * .95f, y }, { mx - w * .3f, y - r * .6f }, { mx - w * .3f, y + r * .6f } }, r * .06f, c);
+            break;
+        }
+        case Sign::Space: {
+            const float w = (x1 - x0) / 2 * .85f, t = std::min(r * .5f, .8f);
+            to.line({ { mx - w, my - r * .6f }, { mx - w, my + r * .5f }, { mx + w, my + r * .5f }, { mx + w, my - r * .6f } }, t, c);
+            break;
+        }
+        case Sign::None: break;
+        }
+    }
+
+    struct Cap {
+        Colour face, text;
+    };
+
+    // A button's key has the button's own colour, as the texts say "the blue button" of none but a player may think so.
+    Cap cap_of(GameInput input) {
+        switch (input) {
+        case GameInput::A: return { { .16f, .36f, .93f }, white };
+        case GameInput::B: return { { .06f, .55f, .20f }, white };
+        case GameInput::START: return { { .82f, .16f, .18f }, white };
+        case GameInput::C_UP:
+        case GameInput::C_DOWN:
+        case GameInput::C_LEFT:
+        case GameInput::C_RIGHT: return { { 1.0f, .78f, .18f }, ink };
+        default: return { { .38f, .40f, .50f }, white };
+        }
+    }
+
+    // A key: its side below, its face above, lit from the top.
+    void draw_key(Picture& to, const Font& font, const Label& label, Cap cap, float x0, float y0, float x1, float y1) {
+        const float w = x1 - x0, h = y1 - y0, unit = std::min(w, h) / 10, edge = unit * .75f;
+        to.box(x0, y0, x1, y1, unit * 2.2f, ink, ink);
+        to.box(x0 + edge, y0 + edge, x1 - edge, y1 - edge, unit * 1.6f, mix(cap.face, ink, .45f), mix(cap.face, ink, .55f));
+        const float bottom = y1 - edge - unit * 1.5f;
+        to.box(x0 + edge, y0 + edge, x1 - edge, bottom, unit * 1.6f, mix(cap.face, white, .28f), cap.face);
+        const float l = x0 + edge + unit * .55f, r = x1 - edge - unit * .55f, t = y0 + edge + unit * .7f, b = bottom - unit * .7f;
+        const float height = b - t;
+        if (label.first.empty()) {
+            draw_sign(to, label.sign, l, t, r, b, cap.text);
+        } else if (label.sign == Sign::Space) {
+            write(to, font, label.first, l, t, r, t + height * .62f, cap.text);
+            draw_sign(to, label.sign, l, t + height * .68f, r, b, cap.text);
+        } else if (label.sign != Sign::None && w < h * 1.5f) {
+            draw_sign(to, label.sign, l, t - height * .02f, r, t + height * .5f, cap.text);
+            write(to, font, label.first, l, t + height * .54f, r, b, cap.text);
+        } else if (!label.second.empty()) {
+            write(to, font, label.first, l, t, r, t + height * .47f, cap.text);
+            write(to, font, label.second, l, t + height * .53f, r, b, cap.text);
+        } else {
+            const float in = height * (letters(label.first).size() <= 1 ? .08f : .0f);
+            write(to, font, label.first, l, t + in, r, b - in, cap.text);
+        }
+    }
+
+    using Keys = std::array<int32_t, size_t(GameInput::COUNT)>;
+
+    // The four keys of the stick, as they lie on a keyboard.
+    void draw_stick(Picture& to, const Font& font, const Keys& keys, float x0, float y0, float x1, float y1) {
+        const float w = (x1 - x0) / 3, top = (y0 + y1) / 2 - w * 1.12f, gap = w * .02f;
+        const Cap cap{ { .93f, .94f, .98f }, ink };
+        const auto key = [&](GameInput input, float x, float y) {
+            Label label = label_of(keys[size_t(input)]);
+            const float edge = w * .09f, unit = w / 10;
+            to.box(x + gap, y + gap, x + w - gap, y + w * 1.12f - gap, unit * 2.2f, ink, ink);
+            to.box(x + edge, y + edge, x + w - edge, y + w * 1.12f - edge, unit * 1.6f, white, cap.face);
+            if (label.sign >= Sign::Up && label.sign <= Sign::Right) {
+                draw_sign(to, label.sign, x + edge * 1.8f, y + edge * 1.8f, x + w - edge * 1.8f, y + w * 1.12f - edge * 1.8f, ink);
+            } else {
+                write(to, font, label.first, x + edge * 1.7f, y + edge * 2.2f, x + w - edge * 1.7f, y + w * 1.12f - edge * 2.2f, ink);
+            }
+        };
+        key(GameInput::Y_AXIS_POS, x0 + w, top);
+        key(GameInput::X_AXIS_NEG, x0, top + w * 1.12f);
+        key(GameInput::Y_AXIS_NEG, x0 + w, top + w * 1.12f);
+        key(GameInput::X_AXIS_POS, x0 + 2 * w, top + w * 1.12f);
+    }
+
+    Picture draw(const Art& art, const Font& font, const Keys& keys) {
+        Picture to(art.w, art.h);
+        const float w = art.w, h = art.h;
+        const Label label = label_of(keys[size_t(art.input)]);
+        const Cap cap = cap_of(art.input);
+        const auto named = [&](const char* name, Colour edge, Colour text) {
+            const float wide = 17;
+            to.box(0, 0, w, h, h / 2.6f, edge, mix(edge, ink, .12f));
+            to.box(2, 2.5f, w - 2, h - 2.5f, h / 3.4f, { .99f, .98f, .90f }, { .95f, .93f, .82f });
+            write(to, font, name, 5, 6, w - wide - 3.5f, h - 6, text);
+            draw_key(to, font, label, cap, w - wide - 2.5f, 3.2f, w - 3.2f, h - 3.2f);
+        };
+        switch (art.on) {
+        case On::Nothing: draw_key(to, font, label, cap, 0, 0, w, h); break;
+        case On::Stick: draw_stick(to, font, keys, 0, 0, w, h); break;
+        case On::Pill: {
+            const Colour around = art.input == START ? Colour{ .03f, .44f, .50f } : Colour{ .58f, .39f, .12f };
+            const Colour rim = art.input == START ? Colour{ .35f, .75f, .22f } : Colour{ .30f, .66f, .80f };
+            to.box(0, 0, w, h, h / 2.4f, ink, ink);
+            to.box(.8f, .8f, w - .8f, h - .8f, h / 2.6f, rim, rim);
+            to.box(2, 2, w - 2, h - 2, h / 3, around, mix(around, ink, .2f));
+            draw_key(to, font, label, cap, w / 2 - 13, 1.2f, w / 2 + 13, h - 1.2f);
+            break;
+        }
+        case On::Practice: named("PRACTICE", { .92f, .38f, .50f }, { .05f, .40f, .16f }); break;
+        case On::Quit: named("QUIT", { .92f, .38f, .50f }, { .05f, .40f, .16f }); break;
+        case On::Next: named("NEXT", { .50f, .38f, .96f }, { .72f, .06f, .24f }); break;
+        case On::Press:
+            to.box(0, 0, w, h, 5, { .13f, .18f, .44f }, { .10f, .13f, .34f });
+            draw_key(to, font, label, cap, 2, 2, w - 2, h - 2);
+            break;
+        case On::Arrow:
+            to.polygon({ { 9, 1.5f }, { 40, 1.5f }, { 46, 9 }, { 46, 13 }, { 51, 13 }, { 51, 6 }, { 62.5f, 16 }, { 51, 26 },
+                         { 51, 19 }, { 46, 19 }, { 46, 23 }, { 40, 30.5f }, { 9, 30.5f }, { 1.5f, 16 } }, .8f, { .96f, .05f, .05f });
+            to.polygon({ { 10.5f, 4 }, { 38.5f, 4 }, { 44, 10.5f }, { 44, 21.5f }, { 38.5f, 28 }, { 10.5f, 28 }, { 4.5f, 16 } }, .5f,
+                       { .98f, .96f, .86f });
+            draw_key(to, font, label, cap, 9.5f, 5.5f, 40, 26.5f);
+            break;
+        case On::Paper:
+        case On::Lit: {
+            const Colour paper = art.on == On::Lit ? Colour{ .96f, .45f, .12f } : Colour{ .95f, .93f, .82f };
+            to.box(.5f, .5f, w - .5f, h - .5f, 6, mix(paper, ink, .35f), mix(paper, ink, .5f));
+            to.box(1.5f, 1.5f, w - 1.5f, h - 2.5f, 5.2f, mix(paper, white, .3f), paper);
+            draw_key(to, font, label, cap, 6, 4.5f, w - 6, h - 5.5f);
+            break;
+        }
+        }
+        return to;
+    }
+
+    // ---- Mario Party's written buttons ----
+
+    constexpr int WRITTEN_W = 10, WRITTEN_H = 12;
+
+    // The buttons among the letters of Mario Party's font (its file 0/122: the palette's and the letters' offsets, then
+    // 256 colours at most and 10x12 letters from the space on, a byte a pixel): the first twelve after the space, but
+    // for the coin and the star.
+    struct Font8 {
+        struct Button {
+            GameInput input;
+            On on;
+            std::array<uint8_t, WRITTEN_W * WRITTEN_H> pixels;
+        };
+        std::vector<uint8_t> palette; // big-endian RGBA5551
+        std::vector<Button> buttons;
+    };
+
+    Font8 read_font() {
+        constexpr uint32_t MP1_FS = 0x31C7E0;
+        constexpr std::pair<GameInput, On> order[] = { { A, On::Nothing }, { B, On::Nothing }, { UP, On::Nothing },
+            { RIGHT, On::Nothing }, { LEFT, On::Nothing }, { DOWN, On::Nothing }, { Z, On::Nothing }, { Z, On::Stick },
+            { GameInput::COUNT, On::Nothing }, { GameInput::COUNT, On::Nothing }, { START, On::Nothing }, { R, On::Nothing } };
+        Font8 out;
+        std::vector<uint8_t> rom = combined_roms::read_guest(combined_roms::MP1);
+        if (rom.empty()) {
+            return out;
+        }
+        const std::vector<uint8_t> file = mainfs::file(mainfs::held(std::move(rom)), MP1_FS, 0, 122);
+        const size_t palette = mainfs::be32(file, 0), letters = mainfs::be32(file, 4), one = WRITTEN_W * WRITTEN_H;
+        if (palette >= letters || letters - palette > 512 || letters + 13 * one > file.size()) {
+            return out;
+        }
+        out.palette.assign(file.begin() + palette, file.begin() + letters);
+        for (size_t i = 0; i < std::size(order); i++) {
+            if (order[i].first != GameInput::COUNT) {
+                Font8::Button button{ order[i].first, order[i].second, {} };
+                std::copy_n(file.begin() + letters + (i + 1) * one, one, button.pixels.begin());
+                out.buttons.push_back(button);
+            }
+        }
+        return out;
+    }
+
+    // What the renderer's calls go by: each button's pixels and its key's, RGBA5551, 0 where it is clear.
+    struct Written {
+        struct Button {
+            std::array<uint8_t, WRITTEN_W * WRITTEN_H> pixels;
+            std::array<uint16_t, WRITTEN_W * WRITTEN_H> key;
+        };
+        std::vector<uint8_t> palette;
+        std::vector<Button> buttons;
+        uint64_t code = 0; // of the keys: another after a change of them
+    };
+    std::mutex written_mutex;
+    std::shared_ptr<const Written> written;
+
+    // As small as a letter, a key says it with a sign or three letters at most.
+    Label small(Label label) {
+        if (label.sign != Sign::None) {
+            return { label.sign, "", "" };
+        }
+        return { Sign::None, label.first.size() > 3 && label.first.size() == letters(label.first).size()
+            ? label.first.substr(0, 3) : label.first, "" };
+    }
+
+    std::shared_ptr<const Written> write_keys(const Font8& from, const Keys& keys, uint64_t code) {
+        auto out = std::make_shared<Written>();
+        out->palette = from.palette;
+        out->code = code;
+        const Font font;
+        for (const Font8::Button& button : from.buttons) {
+            Picture big(WRITTEN_W, WRITTEN_H);
+            if (button.on == On::Stick) {
+                // Four keys as they lie, too small for names.
+                for (const auto& [x, y] : { Point{ 3.5f, 2 }, { .25f, 6 }, { 3.5f, 6 }, { 6.75f, 6 } }) {
+                    big.box(x, y, x + 3, y + 4, .7f, ink, ink);
+                    big.box(x + .45f, y + .45f, x + 2.55f, y + 3.0f, .5f, white, { .80f, .84f, .95f });
+                }
+            } else {
+                const Cap cap = cap_of(button.input);
+                big.box(0, 0, 10, 12, 2, ink, ink);
+                big.box(.8f, .8f, 9.2f, 11.2f, 1.4f, mix(cap.face, ink, .5f), mix(cap.face, ink, .5f));
+                big.box(.8f, .8f, 9.2f, 10, 1.4f, mix(cap.face, white, .2f), cap.face);
+                const Label label = small(label_of(keys[size_t(button.input)]));
+                if (label.sign != Sign::None) {
+                    draw_sign(big, label.sign, 1.6f, 1.8f, 8.4f, 9.2f, cap.text);
+                } else {
+                    write(big, font, label.first, 1.6f, 2, 8.4f, 8.8f, cap.text);
+                }
+            }
+            Written::Button made{ button.pixels, {} };
+            for (int y = 0; y < WRITTEN_H; y++) {
+                for (int x = 0; x < WRITTEN_W; x++) {
+                    float sum[4] = {};
+                    for (int sy = 0; sy < SCALE; sy++) {
+                        for (int sx = 0; sx < SCALE; sx++) {
+                            const float* p = &big.rgba[(size_t(y * SCALE + sy) * big.w + x * SCALE + sx) * 4];
+                            for (int c = 0; c < 3; c++) {
+                                sum[c] += p[c] * p[3];
+                            }
+                            sum[3] += p[3];
+                        }
+                    }
+                    if (sum[3] >= SCALE * SCALE * .5f) {
+                        const auto five = [&](int c) { return uint16_t(std::lround(std::clamp(sum[c] / sum[3], 0.0f, 1.0f) * 31)); };
+                        made.key[y * WRITTEN_W + x] = uint16_t(five(0) << 11 | five(1) << 6 | five(2) << 1 | 1);
+                    }
+                }
+            }
+            out->buttons.push_back(made);
+        }
+        return out;
+    }
+
+    // The renderer's call: `width` x `height` colour indices at `tmem` in rows of `line` (both in 8 bytes), loaded from
+    // `address` on. A text goes in as strips of a few rows, so a button cut by a strip's edge is looked for in RDRAM, on
+    // both sides of the strip.
+    uint64_t edit_picture(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address, uint32_t tmem, uint32_t line,
+                          uint32_t width, uint32_t height, uint8_t* edited) {
+        constexpr int TMEM_BYTES = 4096, HALF = 2048;
+        std::shared_ptr<const Written> now;
+        {
+            std::lock_guard lock(written_mutex);
+            now = written;
+        }
+        const int stride = int(line) * 8, first = int(tmem) * 8;
+        if (!now || width < WRITTEN_W || int(width) > stride || height == 0 || first + stride * int(height) > HALF) {
+            return 0;
+        }
+        const int colours = int(now->palette.size() / 2);
+        for (int i = 0; i < colours; i++) { // the palette, each colour in its own 8 bytes
+            if (std::memcmp(&TMEM[HALF + i * 8], &now->palette[size_t(i) * 2], 2) != 0) {
+                return 0;
+            }
+        }
+        // The program's memory: words turned around, so a byte is at its address ^ 3.
+        const auto at = [&](int x, int y) -> int {
+            const int64_t from = int64_t(address) + int64_t(y) * stride + x;
+            return from < 0 ? -1 : RDRAM[from ^ 3];
+        };
+        const auto inside = [&](int x, int y) { return first + y * stride + (x ^ (y & 1 ? 4 : 0)); };
+        uint64_t found = 0;
+        int next = colours;
+        std::array<uint16_t, 256> made{};
+        for (int y = 1 - WRITTEN_H; y < int(height); y++) {
+            for (int x = 0; x + WRITTEN_W <= int(width); x++) {
+                const int middle = at(x + 5, y + 6);
+                for (const Written::Button& button : now->buttons) {
+                    if (button.pixels[6 * WRITTEN_W + 5] != middle || middle <= 0) {
+                        continue;
+                    }
+                    bool same = true;
+                    for (int i = 0; same && i < WRITTEN_W * WRITTEN_H; i++) {
+                        same = button.pixels[i] == 0 || at(x + i % WRITTEN_W, y + i / WRITTEN_W) == button.pixels[i];
+                    }
+                    if (!same) {
+                        continue;
+                    }
+                    if (found == 0) {
+                        std::memcpy(edited, TMEM, TMEM_BYTES);
+                    }
+                    // Which button and where: a strip can have a row that looks the same for two of them.
+                    found = (found ^ uint64_t((&button - now->buttons.data()) << 16 | (y + WRITTEN_H) << 8 | x)) * 0x100000001B3ULL | 1;
+                    for (int i = 0; i < WRITTEN_W * WRITTEN_H; i++) {
+                        const int px = x + i % WRITTEN_W, py = y + i / WRITTEN_W;
+                        if (py < 0 || py >= int(height)) {
+                            continue;
+                        }
+                        const uint16_t colour = button.key[i];
+                        int index = 0;
+                        if (colour != 0) {
+                            for (index = colours; index < next && made[index] != colour; index++) {}
+                            if (index == next && next < 256) {
+                                made[next] = colour;
+                                for (int k = 0; k < 4; k++) { // as a palette is loaded: each colour four times
+                                    edited[HALF + next * 8 + k * 2] = uint8_t(colour >> 8);
+                                    edited[HALF + next * 8 + k * 2 + 1] = uint8_t(colour);
+                                }
+                                next++;
+                            } else if (index == next) {
+                                index = colours;
+                            }
+                        } else if (button.pixels[i] == 0) {
+                            continue; // what is behind the text there
+                        }
+                        edited[inside(px, py)] = uint8_t(index);
+                    }
+                    break;
+                }
+            }
+        }
+        return found ? (now->code ^ found) | 1 : 0;
+    }
+
+    // ---- the pack ----
+
+    // An uncompressed DDS with each half-size copy down to a pixel, so that a small one on screen is still smooth.
+    bool save(const Picture& picture, const std::filesystem::path& path) {
+        std::vector<uint8_t> out;
+        const auto put = [&](uint32_t v) {
+            for (int i = 0; i < 4; i++) {
+                out.push_back(uint8_t(v >> (8 * i)));
+            }
+        };
+        int levels = 1;
+        for (int side = std::max(picture.w, picture.h); side > 1; side /= 2) {
+            levels++;
+        }
+        put(0x20534444); // "DDS "
+        put(124), put(0x2100F), put(picture.h), put(picture.w), put(picture.w * 4), put(1), put(levels);
+        for (int i = 0; i < 11; i++) {
+            put(0);
+        }
+        put(32), put(4), put(0x30315844), put(0), put(0), put(0), put(0), put(0); // "DX10"
+        put(0x401008), put(0), put(0), put(0), put(0);
+        put(28), put(3), put(0), put(1), put(0); // R8G8B8A8_UNORM, a 2D texture
+        std::vector<float> now = picture.rgba;
+        int w = picture.w, h = picture.h;
+        for (int level = 0; level < levels; level++) {
+            for (const float v : now) {
+                out.push_back(uint8_t(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)));
+            }
+            const int nw = std::max(w / 2, 1), nh = std::max(h / 2, 1);
+            std::vector<float> next(size_t(nw) * nh * 4, 0.0f);
+            for (int y = 0; y < nh; y++) {
+                for (int x = 0; x < nw; x++) {
+                    float* to = &next[(size_t(y) * nw + x) * 4];
+                    float a = 0, plain[3] = {}, over[3] = {};
+                    for (int k = 0; k < 4; k++) {
+                        const float* from = &now[(size_t(std::min(y * 2 + k / 2, h - 1)) * w + std::min(x * 2 + k % 2, w - 1)) * 4];
+                        a += from[3];
+                        for (int c = 0; c < 3; c++) {
+                            plain[c] += from[c] / 4, over[c] += from[c] * from[3];
+                        }
+                    }
+                    for (int c = 0; c < 3; c++) {
+                        to[c] = a > 0 ? over[c] / a : plain[c];
+                    }
+                    to[3] = a / 4;
+                }
+            }
+            now = std::move(next);
+            w = nw, h = nh;
+        }
+        std::ofstream file(path, std::ios::binary);
+        file.write(reinterpret_cast<const char*>(out.data()), std::streamsize(out.size()));
+        return file.good();
+    }
+
+    // Keys, as the keyboard's layout names them.
+    uint64_t code_of(const Keys& keys) {
+        uint64_t code = 0xCBF29CE484222325ULL;
+        const auto add = [&](const std::string& text) {
+            for (const char c : text + "\n") {
+                code = (code ^ uint8_t(c)) * 0x100000001B3ULL;
+            }
+        };
+        add("1"); // of the drawing: another when it changes
+        for (const int32_t key : keys) {
+            const Label label = label_of(key);
+            add(std::to_string(int(label.sign)) + label.first + " " + label.second);
+        }
+        return code;
+    }
+
+    // The folder of the pictures for these keys, made if it isn't there yet; empty when it can't be.
+    std::filesystem::path pack_for(const Keys& keys) {
+        char name[17];
+        std::snprintf(name, sizeof name, "%016llx", (unsigned long long)code_of(keys));
+        const std::filesystem::path all = recompui::file::get_app_folder_path() / "key_icons", folder = all / name;
+        std::error_code error;
+        static bool tidied = false;
+        if (!tidied) { // those of keys bound before, while the renderer has none of them
+            tidied = true;
+            for (std::filesystem::directory_iterator at(all, error), end; !error && at != end; at.increment(error)) {
+                if (at->path().filename() != name) {
+                    std::error_code ignored;
+                    std::filesystem::remove_all(at->path(), ignored);
+                }
+            }
+        }
+        if (std::filesystem::exists(folder / "rt64.json", error)) {
+            return folder;
+        }
+        std::filesystem::create_directories(folder, error);
+        const Font font;
+        std::string list;
+        for (const Art& art : arts) {
+            char hash[17];
+            std::snprintf(hash, sizeof hash, "%016llx", (unsigned long long)art.hash);
+            if (!save(draw(art, font, keys), folder / (std::string(hash) + ".dds"))) {
+                return {};
+            }
+            list += std::string(list.empty() ? "" : ",\n") + "    { \"path\": \"" + hash + "\", \"hashes\": { \"rt64\": \"" + hash + "\" } }";
+        }
+        // Last: a folder has it only once it is whole.
+        std::ofstream file(folder / "rt64.json");
+        file << "{\n  \"configuration\": { \"configurationVersion\": 3, \"autoPath\": \"rt64\", \"defaultOperation\": \"preload\", "
+                "\"defaultShift\": \"none\", \"hashVersion\": 5 },\n  \"textures\": [\n" << list << "\n  ]\n}\n";
+        return file.good() ? folder : std::filesystem::path{};
+    }
+
+    // ---- following the player ----
+
+    int SDLCALL watch(void*, SDL_Event* event) {
+        switch (event->type) {
+        case SDL_KEYDOWN: pad_last.store(false, std::memory_order_relaxed); break;
+        case SDL_CONTROLLERBUTTONDOWN: pad_last.store(true, std::memory_order_relaxed); break;
+        case SDL_CONTROLLERAXISMOTION:
+            if (event->caxis.value > 16000 || event->caxis.value < -16000) {
+                pad_last.store(true, std::memory_order_relaxed);
+            }
+            break;
+        default: break;
+        }
+        return 1;
+    }
+
+    bool keys_shown() {
+        switch (wanted.load(std::memory_order_relaxed)) {
+        case key_icons::Show::Keyboard: return true;
+        case key_icons::Show::Buttons: return false;
+        default: break;
+        }
+        // With players assigned, player 1's: two people at one PC, one at the keyboard, would turn them at each press.
+        const recompinput::InputDevice device = recompinput::players::is_single_player_mode()
+            ? recompinput::InputDevice::COUNT : recompinput::players::get_player_input_device(0);
+        return device == recompinput::InputDevice::COUNT ? !pad_last.load(std::memory_order_relaxed)
+                                                         : device == recompinput::InputDevice::Keyboard;
+    }
+
+    Keys bound_keys() {
+        namespace profiles = recompinput::profiles;
+        int profile = profiles::get_sp_keyboard_profile_index();
+        if (!recompinput::players::is_single_player_mode() &&
+            recompinput::players::get_player_input_device(0) == recompinput::InputDevice::Keyboard) {
+            const int own = profiles::get_input_profile_for_player(0, recompinput::InputDevice::Keyboard);
+            profile = own >= 0 ? own : profile;
+        }
+        Keys keys{};
+        for (size_t input = 0; profile >= 0 && input <= size_t(GameInput::DPAD_RIGHT); input++) {
+            for (size_t i = 0; i < recompinput::num_bindings_per_input && keys[input] == 0; i++) {
+                const recompinput::InputField field = profiles::get_input_binding(profile, GameInput(input), i);
+                if (field.input_type == recompinput::InputType::Keyboard) {
+                    keys[input] = field.input_id;
+                }
+            }
+        }
+        return keys;
+    }
+
+    void put_written(const Font8& font8, const Keys& keys) {
+        if (font8.palette.empty()) {
+            return;
+        }
+        auto made = write_keys(font8, keys, code_of(keys));
+        std::lock_guard lock(written_mutex);
+        written = std::move(made);
+    }
+
+    struct Follower {
+        std::mutex mutex;
+        std::condition_variable changed;
+        bool over = false;
+        std::thread thread;
+
+        void run() {
+            bool watching = false, shown = false, asked = false;
+            Keys keys{};
+            Font8 font8;
+            std::unique_lock lock(mutex);
+            while (!changed.wait_for(lock, std::chrono::milliseconds(250), [this] { return over; })) {
+                if (!watching) {
+                    if (SDL_WasInit(SDL_INIT_VIDEO) == 0) {
+                        continue;
+                    }
+                    SDL_AddEventWatch(watch, nullptr);
+                    watching = true;
+                    continue;
+                }
+                // Twice the same before it is done: a press of the other device in passing changes nothing.
+                const bool show = keys_shown();
+                const Keys now = show ? bound_keys() : keys;
+                // Mario Party's ROM may be given to the program only later.
+                std::error_code error;
+                if (show && shown && font8.buttons.empty() &&
+                    std::filesystem::exists(combined_roms::stored_path(combined_roms::MP1), error)) {
+                    font8 = read_font();
+                    put_written(font8, keys);
+                    if (font8.buttons.empty()) {
+                        font8.buttons.emplace_back(); // not the game's: not again
+                    }
+                }
+                if (show == shown && now == keys) {
+                    asked = false;
+                    continue;
+                }
+                if (!asked) {
+                    asked = true;
+                    continue;
+                }
+                asked = false, shown = show, keys = now;
+                recompui::renderer::set_button_pack(show ? pack_for(keys) : std::filesystem::path{});
+                if (show) {
+                    put_written(font8, keys);
+                } else {
+                    std::lock_guard letters(written_mutex);
+                    written = nullptr;
+                }
+            }
+        }
+
+        ~Follower() {
+            {
+                std::lock_guard lock(mutex);
+                over = true;
+            }
+            changed.notify_all();
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+    };
+}
+
+void key_icons::set(Show show) {
+    wanted.store(show, std::memory_order_relaxed);
+}
+
+void key_icons::begin() {
+    rt64_set_picture_editor(edit_picture);
+    static Follower follower;
+    if (!follower.thread.joinable()) {
+        follower.thread = std::thread([] { follower.run(); });
+    }
+}

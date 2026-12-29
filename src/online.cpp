@@ -69,6 +69,8 @@ std::vector<uint8_t> combined_own_files();
 void combined_use_own_files(const std::vector<uint8_t>& bytes);
 // src/combined.cpp: MP2's and MP1's boots, once, at MP3's first pad flush.
 void combined_boot_guests(uint8_t* rdram);
+// src/combined.cpp: the sound set a guest's boot left, put back for its first trip.
+void combined_boot_sound_sets(uint8_t* rdram, int slot);
 
 namespace {
     constexpr int GAMES = 3; // the runtime's slots: MP3, MP2, MP1
@@ -179,6 +181,7 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     const gpr io = ctx->r4;
     const int slot = ultramodern::slots::active();
     start_watch::running(); // before the match's wait for the other players
+    combined_boot_sound_sets(rdram, slot); // before the frame is checked against the other players'
     __real_mp_netplay_flush(rdram, ctx);
     hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
     if (slot == 0) {

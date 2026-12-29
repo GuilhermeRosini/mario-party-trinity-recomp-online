@@ -10244,12 +10244,6 @@ namespace {
         const int slot = ultramodern::slots::active();
         frames[slot]++;
         if (slot == 1) {
-            if (mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
-                // Nowhere MP2 goes for MP3 has the title's set.
-                mp2_boot_sound_set = false;
-                MEM_H(0, mp2::SOUND_SET) = 0;
-                fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
-            }
             guest_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp2::OMOVL);
             if (mp2_state == Guest::Playing) {
@@ -10262,13 +10256,6 @@ namespace {
         }
 #if COMBINED_WITH_MP1
         if (slot == mp1::SLOT) {
-            if (mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
-                // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
-                // scene, the title's set's, clears mp1_boot_sound_set).
-                mp1_boot_sound_set = false;
-                MEM_H(0, mp1::SOUND_SET) = 0;
-                fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
-            }
             mp1_voices::apply(rdram);
             const int32_t overlay = (int32_t)MEM_W(0, mp1::OMOVL);
             if (mp1_state == Guest::Playing) {
@@ -11900,6 +11887,29 @@ extern "C" void combined_room_unlocked(uint8_t* rdram, recomp_context* ctx) {
 // MP2's own ID of a minigame the room has by its own (src/room_books.cpp): Driver's Ed's courses.
 int combined_room_mp2_minigame(int id) {
     return mp2::drivers_ed_course(id) < 0 ? id : mp2::DRIVERS_ED;
+}
+
+// The sound set a guest's boot left over its first trip's, put back (mp1_boot_sound_set, mp2_boot_sound_set), at the
+// pad flush of the guest playing (src/online.cpp's __wrap_mp_netplay_flush, on its main thread, before the match's check
+// of the frame). It was done at the guest's next picture (frame_hook), which its scheduler's thread shows when the
+// graphics are done with it, in real time: the set is the game's state, and one copy put it back a match frame later
+// than the others, which counted as out of step.
+void combined_boot_sound_sets(uint8_t* rdram, int slot) {
+    if (slot == 1 && mp2_boot_sound_set && mp2_state == Guest::Playing && MEM_H(0, mp2::SOUND_SET) == 1) {
+        // Nowhere MP2 goes for MP3 has the title's set.
+        mp2_boot_sound_set = false;
+        MEM_H(0, mp2::SOUND_SET) = 0;
+        fprintf(stderr, "[combined] %.3f s: MP2's sounds the main set's, not the title's its boot set\n", seconds());
+    }
+#if COMBINED_WITH_MP1
+    if (slot == mp1::SLOT && mp1_boot_sound_set && mp1_state == Guest::Playing && MEM_H(0, mp1::SOUND_SET) == 1) {
+        // Where MP1 went from its boot's trip is the main set's: a scene or an explanation (the Superstar's
+        // scene, the title's set's, clears mp1_boot_sound_set).
+        mp1_boot_sound_set = false;
+        MEM_H(0, mp1::SOUND_SET) = 0;
+        fprintf(stderr, "[combined] %.3f s: MP1's sounds the main set's, not the title's its boot set\n", seconds());
+    }
+#endif
 }
 
 // MP2 and then MP1 boot, each parked before the next goes on, at MP3's first pad flush (src/online.cpp's

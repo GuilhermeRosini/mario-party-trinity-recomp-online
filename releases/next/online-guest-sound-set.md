@@ -1,0 +1,1 @@
+- **The first Mario Party 1 or 2 minigame of an online match no longer counts as out of step.** One player's game could pick that minigame's sounds a frame later than the others', and the match stopped a moment to check itself.

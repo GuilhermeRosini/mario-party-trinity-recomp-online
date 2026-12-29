@@ -1,5 +1,5 @@
 diff --git a/src/netplay/engine_native.cpp b/src/netplay/engine_native.cpp
-index cd00f03..2611731 100644
+index cd00f03..299901f 100644
 --- a/src/netplay/engine_native.cpp
 +++ b/src/netplay/engine_native.cpp
 @@ -46,6 +46,9 @@
@@ -35,6 +35,20 @@ index cd00f03..2611731 100644
      netplay::Sha256 exe;
      if (add_own_program(exe)) {
          program.code = first16(exe.finish());
+@@ -463,7 +473,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
+ void register_game() {
+     is_registered = true;
+ #ifdef LIBRECOMP_RESTART_GAME
++#ifdef COMBINED_COMPAT
++    // Trinity's rooms start a match from the launcher, before the game: nothing starts a running one over, so an
++    // offline game keeps no copy of its boot. MP3's own Online, a tester's, starts the program again instead.
++    if (restart_test().left) {
++#else
+     if (netplay::online_menu_on() || restart_test().left) {
++#endif
+         recomp::allow_restarts();  // before the game starts: the runtime keeps its boot
+         restarts_kept = true;
+     }
 diff --git a/src/netplay/lobby.cpp b/src/netplay/lobby.cpp
 index 17750ac..b7ad2d0 100644
 --- a/src/netplay/lobby.cpp

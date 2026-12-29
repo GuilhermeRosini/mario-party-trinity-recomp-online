@@ -24,6 +24,7 @@ group.
 92. ⚠ The look is Mario Party 3's because that was the practical way to start, not because it should stay so. Over time it looks no more like Mario Party 3 than like 1 or 2: about half a mix of the three, half its own (45 is the first of it). It changes a screen at a time, as a screen is worked on for itself, and never so that the game looks like two at once (4). The three games are respected, and tweaked where that makes sense, the reason written here.
 93. A good choice made for the players comes before an option. Options are still added where players really want different things, each weighed by what it is worth against what it costs: how many would use it, and which other options it meets, since every pair that can meet has to be played.
 95. The launcher asks GitHub for the list of releases at every start, with Check for Updates on the General tab to turn it off, and sends nothing but that request. It never downloads by itself: its What's New button turns into Update to <version>, whose page has the notes and an Update and Restart that replaces the program and starts the new one (`docs/updates.md`). Started from Quiver Launcher or RecompLauncher it does neither, since those keep it up to date themselves; What's New is there all the same.
+107. Online, everyone in the room plays and the game's own computer players take the places nobody has, so a room can start with one person; the party setup's "How many will play this time?" answers itself with the room's count (`mp3-patches/online_players.c`).
 
 ## Minigames
 

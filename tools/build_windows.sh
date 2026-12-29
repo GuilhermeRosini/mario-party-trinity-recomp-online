@@ -36,6 +36,8 @@ for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-pa
     [ -f $dir/$rom ] || [ ! -f roms/$rom ] || { mkdir -p $dir && ln -sf ../../../roms/$rom $dir/$rom; }
 done
 step() { echo "== $* ($(date +%T))"; }
+# The games' patches by the Linux build's clang (Dockerfile.windows says why), over xwin-build's own choice of it.
+patches_by=(-DPATCHES_C_COMPILER=clang-18 -DPATCHES_LD=ld.lld-18)
 
 # A guest game: its recomp in lib/<dir>, built by its own CMakeLists.txt (target <target>), then its objects but its
 # main.cpp's renamed <p>_* into build/<p>-windows/objs, listed in its link order in build/<p>-windows/objs.txt. MP2 is
@@ -43,7 +45,7 @@ step() { echo "== $* ($(date +%T))"; }
 guest() {
     local dir=lib/$1 target=$2 p=$3 name=$4 include=${5:-}
     step "$name: recompile and build"
-    (cd $dir && xwin-build "$jobs" $target ${include:+"-DCMAKE_PROJECT_${target}_INCLUDE=$include"})
+    (cd $dir && xwin-build "$jobs" $target "${patches_by[@]}" ${include:+"-DCMAKE_PROJECT_${target}_INCLUDE=$include"})
     # Its objects are found by name in the build folder below, so what an earlier build made from a source since
     # deleted would be linked in: ninja deletes what it once built and its build no longer makes.
     ninja -C $dir/build/xwin-windows -t cleandead > /dev/null
@@ -80,7 +82,7 @@ guest mario-party-recomp MarioPartyRecompiled mp1 MP1 "$root/cmake/guest_natives
 step "MP3 with MP2 and MP1"
 mp3=lib/mario-party-3-recomp
 bash tools/mp3_patches.sh in
-(cd $mp3 && xwin-build "$jobs" MarioParty3Recompiled -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
+(cd $mp3 && xwin-build "$jobs" MarioParty3Recompiled "${patches_by[@]}" -DCMAKE_PROJECT_MarioParty3Recompiled_INCLUDE="$root/cmake/inject.cmake" \
     -DCOMBINED_MP2_OBJECTS="$root/build/mp2-windows/objs.txt" -DCOMBINED_MP1_OBJECTS="$root/build/mp1-windows/objs.txt" \
     -DCOMBINED_HOOKS="$(sort -u "$root"/build/combined_hooks.txt | paste -sd';')")
 
@@ -91,4 +93,5 @@ b=$mp3/build/xwin-windows
 cp $b/$(cat $b/program_id.txt).exe $b/*.dll $b/recomplauncher.json $mp3/recompcontrollerdb.txt build/windows/
 cp -r $mp3/assets build/windows/
 ls -l build/windows
+bash tools/patches_id.sh | tee build/patches-windows.txt
 step done

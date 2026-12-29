@@ -11,6 +11,8 @@
 # that started it, so a stick resting slightly off centre stops repeating when released instead of staying latched.
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
+# runtime-patches/same-math.patch goes into MP3's retarget.cpp: where cmake/inject.cmake defines COMBINED_SAME_MATH, it takes
+# its sines and arcs from src/same_math.h, so a Linux and a Windows copy make the same movements.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -46,3 +48,4 @@ for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-re
 done
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
+apply lib/mario-party-3-recomp same-math.patch src/game/retarget.cpp

@@ -1,0 +1,1 @@
+- **Linux and Windows make the same game data.** The two programs now work out the extra characters' movements, sounds and pictures with the same maths, and build the games' patches with the same compiler. An online match between the two needs both; it is not ready yet.

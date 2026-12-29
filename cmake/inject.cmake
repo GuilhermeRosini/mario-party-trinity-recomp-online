@@ -179,6 +179,9 @@ function(combined_add_guest)
     set_property(SOURCE "${COMBINED_SOURCE_DIR}/src/updater.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"" "COMBINED_REPO=\"${COMBINED_REPO}\"")
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/config.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_SETTINGS=1)
+    # Movements made alike by the Linux and the Windows program (runtime-patches/same-math.patch, src/same_math.h).
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/retarget.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_SAME_MATH=1)
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/retarget.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${COMBINED_SOURCE_DIR}/src")
     set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead. And every

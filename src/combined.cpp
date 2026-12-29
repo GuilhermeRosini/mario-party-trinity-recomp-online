@@ -133,6 +133,7 @@
 #include "board_records.h"
 #include "minigame_toggles.h"
 #include "room_books.h"
+#include "same_math.h"
 #include "rewind_state.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/crash_report.h"
 #include "../lib/mario-party-3-recomp/src/game/character_mods.h"
@@ -3564,10 +3565,10 @@ namespace {
         void merge(std::vector<Colour>& colours, size_t fit) {
             while (colours.size() > fit && colours.size() > 1) {
                 size_t a = 0, b = 1;
-                long best = -1;
+                int64_t best = -1; // a long is 32 bits on Windows: too few for a big picture's, and the two would merge others
                 for (size_t i = 0; i < colours.size(); i++) {
                     for (size_t j = i + 1; j < colours.size(); j++) {
-                        const long d = (long)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
+                        const int64_t d = (int64_t)apart(colours[i], colours[j]) * std::min(colours[i].n, colours[j].n);
                         if (best < 0 || d < best) {
                             best = d;
                             a = i;
@@ -4657,7 +4658,7 @@ namespace {
             }
             // The vertices, turned and moved, in the model's scale; their normals turned.
             const float scale = corner_float(*vtx, 4), their_scale = corner_float(*their_vtx, 4);
-            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = std::cos(up), sin = std::sin(up);
+            const float up = head.pitch * std::numbers::pi_v<float> / 180, cos = same_math::cos(up), sin = same_math::sin(up);
             if (!(scale > 0)) {
                 return {};
             }
@@ -4923,8 +4924,8 @@ namespace {
                     t[i] = corner_float(*their_obj, at + 4 * i);
                 }
                 const float d = std::numbers::pi_v<float> / 180;
-                const float cx = std::cos(t[3] * d), sx = std::sin(t[3] * d), cy = std::cos(t[4] * d);
-                const float sy = std::sin(t[4] * d), cz = std::cos(t[5] * d), sz = std::sin(t[5] * d);
+                const float cx = same_math::cos(t[3] * d), sx = same_math::sin(t[3] * d), cy = same_math::cos(t[4] * d);
+                const float sy = same_math::sin(t[4] * d), cz = same_math::cos(t[5] * d), sz = same_math::sin(t[5] * d);
                 return Place{ { { cz * cy * t[6], (cz * sy * sx - sz * cx) * t[7], (cz * sy * cx + sz * sx) * t[8] },
                                   { sz * cy * t[6], (sz * sy * sx + cz * cx) * t[7], (sz * sy * cx - cz * sx) * t[8] },
                                   { -sy * t[6], cy * sx * t[7], cy * cx * t[8] } },
@@ -5002,7 +5003,8 @@ namespace {
                 return o.kind == 0x3D && o.name < their_names.size() && their_names[o.name] == driver.group;
             });
             const float up = driver.pitch * std::numbers::pi_v<float> / 180, k = driver.size;
-            const Place place{ { { k, 0, 0 }, { 0, k * std::cos(up), k * std::sin(up) }, { 0, -k * std::sin(up), k * std::cos(up) } },
+            const float cos = same_math::cos(up), sin = same_math::sin(up);
+            const Place place{ { { k, 0, 0 }, { 0, k * cos, k * sin }, { 0, -k * sin, k * cos } },
                 { driver.x, driver.y, driver.z } };
             if (head == parts.end() || !add(add, *head, place, 0) || came == 0 || vertices.size() / 9 > 0xFFFF
                 || attribute.size() < driver.attributes.size()) {
@@ -8354,7 +8356,7 @@ namespace {
             for (size_t k = 0; k < its.size(); k++) {
                 const guest_voices::Wave& w = *its[k].wave;
                 const uint32_t rate = (uint32_t)std::lround(
-                    (w.rate != 0 ? w.rate : 32000) * std::exp2((w.pitch + its[k].voice.pitch) / 1200.0));
+                    (w.rate != 0 ? w.rate : 32000) * same_math::exp2((w.pitch + its[k].voice.pitch) / 1200.0));
                 // As MP1's own: full volume from 100 us in to the wave's end (ADPCM, 16 samples in 9 bytes).
                 align(table, 16);
                 const uint32_t envelope = (uint32_t)table.size();

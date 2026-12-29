@@ -17,6 +17,7 @@
 #include "recomp.h"
 
 #include "bank.h"
+#include "same_math.h"
 #include "yoshi.h"
 #include "yoshi_files.h"
 
@@ -66,7 +67,7 @@ namespace {
         }
         const uint8_t* new_colour = shoe > skin ? to.shoes : to.skin;
         // His flat skin is (0, 155, 0), in some models (0, 180, 0), his shoes (251, 0, 0).
-        const float strength = shoe > skin ? chroma / 251 : std::pow(chroma / 160, to.lift);
+        const float strength = shoe > skin ? chroma / 251 : same_math::pow(chroma / 160, to.lift);
         Rgb out;
         for (int i = 0; i < 3; i++) {
             const float c = std::min(255.0f, lo + new_colour[i] * strength);

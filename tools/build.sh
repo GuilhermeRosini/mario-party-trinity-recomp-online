@@ -40,7 +40,7 @@ for g in mario-party-recomp:marioparty mario-party-2-recomp:marioparty2 mario-pa
 done
 # No precompiled headers (RmlUi's): ccache can't cache a file that includes one.
 cc_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
-    -DPATCHES_C_COMPILER=clang -DPATCHES_LD=ld.lld -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    -DPATCHES_C_COMPILER=clang-18 -DPATCHES_LD=ld.lld-18 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
     -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$root/cmake/shader_cache.cmake")
 # A game's recompilers, built by its tools/recompile.sh, which hands these to their configure.
 recompiler_args=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
@@ -185,4 +185,5 @@ cp build/combined/$id build/combined/recomplauncher.json $mp3/recompcontrollerdb
 cp -L /usr/local/lib/libSDL2-2.0.so.0 /usr/lib/x86_64-linux-gnu/libatomic.so.1 build/stage/
 patchelf --set-rpath '$ORIGIN' build/stage/$id
 cp -r $mp3/assets build/stage/
+bash tools/patches_id.sh | tee build/patches-linux.txt
 step done

@@ -2,8 +2,10 @@
 # on Windows (LLVM 22's clang-cl, lld-link and llvm-rc) and Microsoft's C runtime and Windows SDK in /xwin, which xwin
 # (github.com/Jake-Shadle/xwin) downloads from Microsoft's own packages at MSVC 14.44 and SDK 10.0.26100. Building the
 # image accepts Microsoft's license for those, and they stay in it: build your own, and don't push it anywhere. Plain
-# clang builds the tools a build runs (N64Recomp, file_to_c) and the patches library for MIPS. CMake 3.31, as the
-# submodules' cmake_minimum_required rejects CMake 4.
+# clang builds the tools a build runs (N64Recomp, file_to_c). LLVM 18's builds the games' patches for MIPS, as the Linux
+# image's does (its clang, from the same apt.llvm.org): the patches are part of the games' memory, their code and their
+# variables' addresses, so an online match of a Linux and a Windows copy needs them the same byte for byte. CMake 3.31,
+# as the submodules' cmake_minimum_required rejects CMake 4.
 # The shaders are built by rt64's own Windows dxc.exe, the one a Windows build runs, under Wine (dxc-wine, below), so
 # they come out byte for byte as a Windows build's. rt64's Linux dxc is another version (1.8, where dxc.exe is a 1.7
 # build of October 2023): the same instructions, but other bytes, which only a Windows that runs D3D12 could check.
@@ -18,7 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     curl -sSf https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg && \
     echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" \
         > /etc/apt/sources.list.d/llvm.list && \
-    apt-get update && apt-get install -y --no-install-recommends clang-22 lld-22 llvm-22 && \
+    echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-18 main" \
+        >> /etc/apt/sources.list.d/llvm.list && \
+    apt-get update && apt-get install -y --no-install-recommends clang-22 lld-22 llvm-22 clang-18 lld-18 && \
     for t in clang clang++ clang-cl lld-link ld.lld llvm-rc llvm-mt llvm-lib; do ln -s /usr/bin/$t-22 /usr/local/bin/$t; done && \
     rm -rf /var/lib/apt/lists/*
 RUN curl -sSfL https://github.com/Kitware/CMake/releases/download/v3.31.9/cmake-3.31.9-linux-x86_64.tar.gz | \

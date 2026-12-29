@@ -3,12 +3,13 @@
 Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 people**, each on their own PC, with Linux
 and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
-> **In development.** There is no online version to download yet. The steps below show how it will work, and are updated
-> as each part is tested.
+> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.0)
+> for Linux and Windows. It has not been tried on a real Windows PC or between two homes yet, so expect problems.
 
 ## How to play online
 
-1. **Download the game** for Linux or Windows. Everyone needs the same version.
+1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.0)** for
+   Linux or Windows. Everyone needs the same version.
 2. **Add your own ROMs**, the USA releases of Mario Party 1, 2 and 3. Each player uses their own; this project provides
    none.
 3. **One person creates the room**: *Multiplayer Online*, then *Create room*. Copy the code and send it to your friends.
@@ -34,7 +35,7 @@ Good to know:
 | Part | Status |
 |---|---|
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
-| Room with a code, in the menu | Works between copies on one PC, with a test server in place of the real one |
+| Room with a code, in the menu | Works between copies on one PC, through the real room-code service on the internet |
 | Computer players in the places nobody has | Works with one, two and three people |
 | Three and four players | Works on one PC, two of the four copies on Windows through Wine: turns and minigames on a board |
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |

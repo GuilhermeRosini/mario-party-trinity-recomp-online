@@ -26,7 +26,13 @@ for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-re
     (cd "$game" && cmake -P lib/N64Recomp-browser/patches/apply.cmake lib)
 done
 apply() { # <checkout> <patch> [<files the patch alone changes>...]
-    local patch="$PWD/runtime-patches/$2"
+    local patch="$PWD/runtime-patches/$2" kept
+    # The patch as it went in is kept in the checkout's git dir: one changed since (a newer Trinity) is taken out first.
+    kept="$(git -C "$1" rev-parse --absolute-git-dir)/trinity-$2"
+    if [ -f "$kept" ] && ! cmp -s "$kept" "$patch" && git -C "$1" apply --reverse --check "$kept" 2> /dev/null; then
+        git -C "$1" apply --reverse --whitespace=nowarn "$kept"
+        echo "$2: changed since it went in, so the old one is out"
+    fi
     if git -C "$1" apply --reverse --check "$patch" 2> /dev/null; then
         echo "$2: in already"
     else
@@ -39,6 +45,7 @@ apply() { # <checkout> <patch> [<files the patch alone changes>...]
         git -C "$1" apply --whitespace=nowarn "$patch"
         echo "$2: applied"
     fi
+    cp "$patch" "$kept"
 }
 apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch

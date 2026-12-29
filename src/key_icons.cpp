@@ -76,7 +76,7 @@ namespace {
         On on = On::Nothing;
     };
 
-    constexpr GameInput A = GameInput::A, B = GameInput::B, Z = GameInput::Z, R = GameInput::R, START = GameInput::START,
+    constexpr GameInput A = GameInput::A, B = GameInput::B, Z = GameInput::Z, L = GameInput::L, R = GameInput::R, START = GameInput::START,
         UP = GameInput::C_UP, DOWN = GameInput::C_DOWN, LEFT = GameInput::C_LEFT, RIGHT = GameInput::C_RIGHT;
 
     const Art arts[] = {
@@ -141,6 +141,9 @@ namespace {
         { 0x8388152b5f471b41ULL, 36, 36, A },
         { 0xfdb877035c1026e5ULL, 36, 36, B },
         { 0x2034e1182284cb10ULL, 36, 36, Z },
+        // The L and R at the ends of the pages' tabs, which are this program's own (src/logos.cpp, page_tab).
+        { 0xe43edc4595ffb010ULL, 32, 30, L },
+        { 0xe4e3bc70f089ebf6ULL, 32, 30, R },
     };
 
     std::atomic<key_icons::Show> wanted{ key_icons::Show::Auto };
@@ -921,6 +924,9 @@ namespace {
             }
         };
         add("1"); // of the drawing: another when it changes
+        for (const Art& art : arts) { // and of what is drawn, so an update that draws more doesn't go by the old folder
+            add(std::to_string(art.hash));
+        }
         for (const int32_t key : keys) {
             if (on_pad(key)) {
                 add("pad" + std::to_string(key));

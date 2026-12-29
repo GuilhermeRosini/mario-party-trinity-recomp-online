@@ -18,7 +18,8 @@
 # its sines and arcs from src/same_math.h, so a Linux and a Windows copy make the same movements.
 # runtime-patches/netplay.patch goes into MP3's engine, the one whose netplay the program has: the game check goes by
 # tools/compat_id.sh's code of what the program was built from, not its file's, so Linux and Windows can play together,
-# and the Online page is for every player (src/launcher.cpp opens it), and looks as src/online_theme.cpp has it.
+# and the Online page is for every player (src/launcher.cpp opens it), and looks as src/online_theme.cpp has it. A room by
+# code keeps its port on the host's router while it waits, and asks either player's router to open one (UPnP).
 # runtime-patches/held-picture.patch goes into MP3's rt64: while an online match waits for a player (src/online.cpp), the
 # last picture is presented again, so the box saying so shows over it.
 # runtime-patches/written-buttons.patch goes into MP3's rt64 too: src/key_icons.cpp can change a text's picture as it is
@@ -70,5 +71,5 @@ apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 apply lib/mario-party-3-recomp same-math.patch src/game/retarget.cpp
 apply lib/mario-party-3-recomp/lib/mario-party-engine netplay.patch src/netplay/engine_native.cpp \
     src/netplay/engine_native.h src/netplay/lobby.cpp src/netplay/lobby.h src/netplay/menu.cpp src/netplay/menu.h \
-    src/netplay/netplay.h src/netplay/relaunch.cpp src/netplay/relaunch.h src/netplay/room_code.cpp \
-    src/netplay/room_code.h src/netplay/session.cpp
+    src/netplay/netplay.h src/netplay/punch.cpp src/netplay/punch.h src/netplay/relaunch.cpp src/netplay/relaunch.h src/netplay/room_code.cpp \
+    src/netplay/room_code.h src/netplay/room_pages.cpp src/netplay/session.cpp

@@ -47,7 +47,7 @@ Nintendo 64's.
 |---|---|---|---|---|---|---|
 | Control Stick | Left stick | Left stick | | Z | L2 | LT |
 | A | ✕ | A | | L | L1 | LB |
-| B | □ or ○ | X or B | | R | R2 | RT |
+| B | □ or ○ | X or B | | R | R1 or R2 | RB or RT |
 | C buttons | Right stick | Right stick | | Start | Options | Menu |
 
 If Steam or another program makes your DualShock 4 look like an Xbox controller, choose *PlayStation* in *Button Icons*,
@@ -64,8 +64,10 @@ so you can start with one, two or three.
   press *Return to your match*: no code to type, everyone keeps their place, and the party goes on from the start of the
   latest turn (in the first turn, it starts again). This also works for whoever created the room. If they don't come
   back, the match ends for everyone.
-- The PCs connect directly to each other, so players in a room may see each other's IP address. Some networks block this
-  kind of connection.
+- The PCs connect directly to each other, so players in a room may see each other's IP address. The game asks each
+  router to let the match in (UPnP). Some networks block this kind of connection all the same: if joining fails, let
+  another player create the room, turn UPnP on in a router you can change, and let UDP port 7100 in through your PC's
+  firewall.
 
 ## Status
 

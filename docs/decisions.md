@@ -101,6 +101,8 @@ group.
 114. Someone who plays with a PlayStation controller sees its buttons ("press ✕!"), as someone at the keyboard sees keys (111), from the bindings on the Controls tab. Any other controller has the games' own pictures: an Xbox one has an A and a B of its own, so letters of another place on it would mislead no less. Button Icons has PlayStation as a choice too, for a DualShock 4 that Steam or another program shows the game as an Xbox controller (`src/key_icons.cpp`).
 115. The controller's left face button (Square, or an Xbox one's X) is the games' B, beside the right one the engine has it on: left of A is where B sits on the Nintendo 64's controller, and where emulators put it by default. The right one stays for whoever looks for a button marked B. It was a second C Right, which the right stick has (`src/settings.cpp`).
 116. The mouse points and clicks in the games' own menus too, online and off: the left button is A, the right one B, the wheel up and down. It plays the pad and writes nothing in a game's memory (`src/menu_mouse.cpp`), so a match sends its presses as any others. A minigame takes nothing from it, and a board only its messages, choices and pause (112).
+117. R is the right shoulder button as well as the right trigger (R1 and R2, RB and RT), its picture R1, so that L and R are the two shoulder buttons side by side where the pages' tabs show them.
+118. A room by code asks each player's router to open its port (UPnP), as a room by address does its host's, for the room and its match alone: one router that does is enough, whatever the other is. Nothing goes through a server of anyone's; two routers that both refuse still can't be joined.
 
 ## Characters
 

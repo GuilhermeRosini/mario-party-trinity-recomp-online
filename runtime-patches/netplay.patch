@@ -204,7 +204,7 @@ index 4c7ca92..a5edef5 100644
  // mod_game_id, the settings and the options. Not the ROM, which isn't loaded yet (its hash is the program's, and the
  // match checks it again at connect).
 diff --git a/src/netplay/lobby.cpp b/src/netplay/lobby.cpp
-index 17750ac..f1d88ee 100644
+index 17750ac..135d937 100644
 --- a/src/netplay/lobby.cpp
 +++ b/src/netplay/lobby.cpp
 @@ -236,7 +236,9 @@ struct Lobby::State {
@@ -260,11 +260,19 @@ index 17750ac..f1d88ee 100644
          send(host_addr, w);
          // each other guest's LINK: 26 bytes to each of at most 3, every 100 ms
          if (my_seat > 0) {
+@@ -856,6 +865,7 @@ Lobby::Match Lobby::take_match() {
+     m.config = s_->match.config;
+     m.new_save = s_->match.new_save;
+     m.socket = std::move(s_->sock);
++    m.forward = std::move(s_->opt.forward);
+     auto s = s_;
+     m.drop = [s](UdpSocket& sock, const uint8_t* p, size_t n) { return s->drop(sock, p, n); };
+     return m;
 diff --git a/src/netplay/lobby.h b/src/netplay/lobby.h
-index 47e2181..a8c405f 100644
+index 47e2181..6b14e69 100644
 --- a/src/netplay/lobby.h
 +++ b/src/netplay/lobby.h
-@@ -91,6 +91,10 @@ struct LobbyOptions {
+@@ -91,10 +91,17 @@ struct LobbyOptions {
      uint64_t key = 0;        // the room's key; the match's too
      int max_players = MAX_SEATS;
      uint32_t give_up_ms = 10000;  // nothing heard for this long: the other side is gone
@@ -275,8 +283,24 @@ index 47e2181..a8c405f 100644
      // A room code's (room_code.h): the host's punches to its guests, on the room's socket and thread. tick on every
      // pass (about every 10 ms); other gets each datagram that is not the room's.
      std::function<void(UdpSocket&)> tick;
+     std::function<void(UdpSocket&, const uint8_t*, size_t, Addr from)> other;
++    // The router's forward of this side's port (upnp.h), when a room code's room had one opened: the room holds it, and
++    // then its match (Match::forward).
++    std::shared_ptr<PortForward> forward;
+ };
+ 
+ class Lobby {
+@@ -132,7 +139,7 @@ public:
+         std::function<bool(UdpSocket&, const uint8_t*, size_t)> drop;
+         bool new_save = false;
+         // The router's forward of the room's port (upnp.h), when UPnP opened it: kept until the match ends. The menu
+-        // puts it here; the room itself knows nothing of it.
++        // puts it here, or the room its own (LobbyOptions::forward).
+         std::shared_ptr<PortForward> forward;
+     };
+     Match take_match();
 diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
-index 73a4127..c634fff 100644
+index 73a4127..8b3b2c5 100644
 --- a/src/netplay/menu.cpp
 +++ b/src/netplay/menu.cpp
 @@ -7,10 +7,13 @@
@@ -764,7 +788,7 @@ index 73a4127..c634fff 100644
      }
      if (p.differences) {
          std::string d;
-@@ -437,14 +574,45 @@ void update_room(const netplay::LobbyView& v) {
+@@ -437,15 +574,46 @@ void update_room(const netplay::LobbyView& v) {
          p.differences->set_text(d);
      }
      if (p.links) p.links->set_text(links_text(v));
@@ -806,11 +830,13 @@ index 73a4127..c634fff 100644
  void start_match() {
      Page& p = page();
      netplay::Lobby::Match m = p.lobby->take_match();
+-    m.forward = std::move(p.forward);
 +    keep_match(m);
 +    p.back = false;
-     m.forward = std::move(p.forward);
++    if (p.forward) m.forward = std::move(p.forward);
      p.lobby.reset();
      mp_netplay::play_match(std::move(m));
+     later([game_id = p.game_id, mod_game_id = p.mod_game_id] {
 @@ -455,8 +623,160 @@ void start_match() {
      });
  }
@@ -1209,6 +1235,81 @@ index 60115d2..cf464d2 100644
      int seat() const;
      int seats() const;
      // This copy's input delay now: the report frame() took at frame t is for t + delay(), read right after it. It
+diff --git a/src/netplay/punch.cpp b/src/netplay/punch.cpp
+index fc44ce6..7c7c94f 100644
+--- a/src/netplay/punch.cpp
++++ b/src/netplay/punch.cpp
+@@ -67,8 +67,8 @@ std::string why_failed(const Candidates& mine, const Candidates& theirs) {
+     if (mine.nat == NatKind::NoStun || theirs.nat == NatKind::NoStun)
+         return std::string(mine.nat == NatKind::NoStun ? "This PC" : "The other player's PC") +
+                " could not reach a STUN server, so its public address is unknown. Join by address and port instead.";
+-    return "No reply got through the routers in time. Join by address and port instead, with the host's port "
+-           "forwarded (or opened by UPnP).";
++    return "No reply got through the routers in time. Try again; if it stays so, have another player create the room, "
++           "or join by address and port.";
+ }
+ 
+ } // namespace
+@@ -114,21 +114,28 @@ bool decode(std::string_view line, Candidates& out) {
+     return true;
+ }
+ 
++std::vector<Addr> stun_servers(const GatherOptions& opt) {
++    if (!opt.stun_servers.empty()) return opt.stun_servers;
++    std::vector<Addr> servers;
++    for (const char* const* s = kDefaultStunServers; *s; s++) {
++        std::string host;
++        uint16_t port;
++        Addr a;
++        if (!split_host_port(*s, host, port) || !resolve(host.c_str(), port, a)) continue;
++        bool there = false;
++        for (Addr b : servers) there |= b.ip == a.ip;
++        if (!there) servers.push_back(a);
++    }
++    return servers;
++}
++
+ Candidates gather(UdpSocket& sock, const GatherOptions& opt) {
+     Candidates c;
+     uint8_t nb[8];
+     random_bytes(nb, sizeof nb);
+     c.nonce = get64(nb);
+ 
+-    std::vector<Addr> servers = opt.stun_servers;
+-    if (servers.empty()) {
+-        for (const char* const* s = kDefaultStunServers; *s; s++) {
+-            std::string host;
+-            uint16_t port;
+-            Addr a;
+-            if (split_host_port(*s, host, port) && resolve(host.c_str(), port, a)) servers.push_back(a);
+-        }
+-    }
++    const std::vector<Addr> servers = stun_servers(opt);
+ 
+     std::vector<Addr> seen;
+     for (Addr server : servers) {
+diff --git a/src/netplay/punch.h b/src/netplay/punch.h
+index 946447a..09f6229 100644
+--- a/src/netplay/punch.h
++++ b/src/netplay/punch.h
+@@ -60,12 +60,16 @@ struct GatherOptions {
+     int per_server_ms = 1500;
+ };
+ 
++// The servers gather() asks: opt's, or kDefaultStunServers looked up, one of each address (two names of one server
++// can't tell how a router maps a second destination).
++std::vector<Addr> stun_servers(const GatherOptions& opt = {});
++
+ // Asks the STUN servers from `sock` (open, carrying nothing else yet) until two have answered, and makes this side's
+ // Candidates with a fresh nonce.
+ Candidates gather(UdpSocket& sock, const GatherOptions& opt = {});
+ 
+ struct PunchOptions {
+-    int timeout_ms = 10000; // give up after this long without both ways working
++    int timeout_ms = 15000; // give up after this long without both ways working
+     int interval_ms = 50;   // between rounds of probes (RFC 8445's Ta)
+     bool probe = true;      // false: only answer what comes in (the router test's check that nothing gets in unasked)
+ };
 diff --git a/src/netplay/relaunch.cpp b/src/netplay/relaunch.cpp
 index ea5660d..1ac2f9f 100644
 --- a/src/netplay/relaunch.cpp
@@ -1244,10 +1345,10 @@ index 1585837..10d2f36 100644
  int wait_child(int64_t child);
  
 diff --git a/src/netplay/room_code.cpp b/src/netplay/room_code.cpp
-index d466b41..562a382 100644
+index d466b41..a8586a2 100644
 --- a/src/netplay/room_code.cpp
 +++ b/src/netplay/room_code.cpp
-@@ -1,6 +1,8 @@
+@@ -1,9 +1,12 @@
  // room_code.h says what this is.
  #include "room_code.h"
  
@@ -1256,7 +1357,89 @@ index d466b41..562a382 100644
  #include "mailbox.h"
  #include "sha256.h"
  #include "stun.h"  // random_bytes
-@@ -97,6 +99,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
++#include "upnp.h"
+ #include "webrtc.h"
+ 
+ #include <cstdlib>
+@@ -42,13 +45,76 @@ std::string mailbox_why(const std::string& server, const std::string& detail) {
+ }
+ 
+ // The room code's side of the host's room: the mailbox, read on the room's thread, and the punches to each guest.
++//
++// The host's router forgets the port it gave the room's socket once nothing has gone out of it for a while (many within
++// a minute or two), and a friend may take longer than that to type the code. So while the room is open a STUN server is
++// asked again every KEEP_MS, which keeps the port; when the answer is another port all the same, the host's line is
++// posted again with it, and a guest goes by the last one.
+ struct HostSide {
++    static constexpr int64_t KEEP_MS = 15000;
+     Mailbox mailbox;
+     PunchHost punches;
++    Candidates line;  // as last posted; the room's thread alone
++    std::vector<Addr> servers;
++    size_t server = 0;
++    uint8_t txn[12] = {};
++    int64_t next = 0;
++    bool asked = false;  // no answer yet to the last one
+     HostSide(const RoomSecret& s, const std::string& server, Candidates mine, PunchOptions opt)
+-        : mailbox(s.data(), s.size(), server), punches(std::move(mine), opt) {}
++        : mailbox(s.data(), s.size(), server), punches(mine, opt), line(std::move(mine)) {}
++
++    void keep(UdpSocket& sock) {
++        const int64_t now = now_ms();
++        if (servers.empty() || now < next) return;
++        next = now + KEEP_MS;
++        if (asked) server = (server + 1) % servers.size();
++        asked = true;
++        random_bytes(txn, sizeof txn);
++        uint8_t req[kStunHeaderSize];
++        stun_binding_request(req, txn);
++        sock.send_to(servers[server], req, sizeof req);
++    }
++    // True when the port the server saw isn't in the host's line: it is now, first.
++    bool kept(const uint8_t* p, size_t n, Addr from) {
++        Addr seen;
++        if (!asked || servers.empty() || !(from == servers[server]) || !stun_parse_binding_response(p, n, txn, seen))
++            return false;
++        asked = false;
++        auto& a = line.addrs;
++        if (std::find(a.begin(), a.end(), seen) != a.end()) return false;
++        a.insert(a.begin(), seen);
++        if (a.size() > kMaxCandidates) a.resize(kMaxCandidates);
++        return true;
++    }
+ };
+ 
++#ifndef __EMSCRIPTEN__
++// The same port as a room by address has, when it is free, so a player can let that one through a firewall: an answer
++// that comes from another port than the one asked, as behind some routers, is stopped there otherwise.
++constexpr uint16_t ROOM_PORT = 7100;
++bool open_room_port(UdpSocket& sock) { return sock.open(ROOM_PORT) || sock.open(0); }
++
++// This side's addresses: what STUN says, and the port its router opens when asked (UPnP), meanwhile. The forward alone
++// lets the other side in, whatever that one's router does, so either player's is enough.
++Candidates reach(UdpSocket& sock, const GatherOptions& opt, std::shared_ptr<PortForward>& forward) {
++    std::thread upnp;
++    if (upnp_enabled()) {
++        upnp = std::thread([&, port = sock.local_addr().port] {
++            std::string why;
++            forward = PortForward::open(port, why);
++        });
++    }
++    Candidates c = gather(sock, opt);
++    if (upnp.joinable()) upnp.join();
++    if (forward && !forward->behind_another_router() && forward->external_ip()) {
++        const Addr a{forward->external_ip(), forward->external_port()};
++        if (std::find(c.addrs.begin(), c.addrs.end(), a) == c.addrs.end() && c.addrs.size() < kMaxCandidates)
++            c.addrs.insert(c.addrs.begin(), a);
++    }
++    return c;
++}
++#endif
++
+ }  // namespace
+ 
+ RoomSecret new_room_secret() {
+@@ -97,6 +163,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
      return "\"" + std::string(text) + "\" isn't a room code: one is 12 letters and digits, like K7PM-4XQ2-HT9C.";
  }
  
@@ -1291,7 +1474,7 @@ index d466b41..562a382 100644
  uint64_t room_code_key(const RoomSecret& secret) {
      auto h = derive(secret, "mpnet-key");
      uint64_t k = 0;
-@@ -238,10 +268,22 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -238,28 +332,40 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
      return Lobby::join(std::move(sock), rtc::peer_addr(peer), std::move(options));
  }
  
@@ -1314,12 +1497,19 @@ index d466b41..562a382 100644
      if (opt.mailbox.empty()) {
          why = "Room codes are off (MPNET_MAILBOX=off). Host by address and port instead.";
          return nullptr;
-@@ -252,14 +294,12 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
+     }
+     UdpSocket sock;
+-    if (!sock.open(0)) {
++    if (!open_room_port(sock)) {
+         why = "No network socket could be opened.";
          return nullptr;
      }
-     Candidates mine = gather(sock, opt.gather);
+-    Candidates mine = gather(sock, opt.gather);
 -    RoomSecret secret = new_room_secret();
++    Candidates mine = reach(sock, opt.gather, options.forward);
      auto side = std::make_shared<HostSide>(secret, opt.mailbox, mine, opt.punch);
++    side->servers = stun_servers(opt.gather);
++    side->next = now_ms() + HostSide::KEEP_MS;
      std::string detail;
      if (!side->mailbox.post(note('h', mine), detail)) {
          why = mailbox_why(opt.mailbox, detail);
@@ -1329,15 +1519,48 @@ index d466b41..562a382 100644
      options.key = room_code_key(secret);
      options.tick = [side](UdpSocket& s) {
          std::string text;
-@@ -302,6 +342,13 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -267,8 +373,16 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
+         while (side->mailbox.take(text, 0))
+             if (read_note(text, 'g', guest)) side->punches.add(guest);
+         side->punches.tick(s);
++        side->keep(s);
++    };
++    options.other = [side](UdpSocket& s, const uint8_t* p, size_t n, Addr from) {
++        if (side->punches.take(s, p, n, from) || !side->kept(p, n, from)) return;
++        // on a thread: a post blocks for as long as the mailbox takes
++        std::thread([side, text = note('h', side->line)] {
++            std::string why;
++            side->mailbox.post(text, why);
++        }).detach();
+     };
+-    options.other = [side](UdpSocket& s, const uint8_t* p, size_t n, Addr from) { side->punches.take(s, p, n, from); };
+     return Lobby::host(std::move(sock), std::move(options));
+ }
+ 
+@@ -285,11 +399,11 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+         return nullptr;
+     }
+     UdpSocket sock;
+-    if (!sock.open(0)) {
++    if (!open_room_port(sock)) {
+         why = "No network socket could be opened.";
+         return nullptr;
+     }
+-    Candidates mine = gather(sock, opt.gather), host;
++    Candidates mine = reach(sock, opt.gather, options.forward), host;
+     Mailbox mailbox(secret.data(), secret.size(), opt.mailbox);
+     std::string detail;
+     if (!mailbox.post(note('g', mine), detail)) {
+@@ -302,6 +416,14 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
          std::string text;
          if (mailbox.take(text, 250)) found = read_note(text, 'h', host);
      }
-+    // A room where a match's players meet again may have been opened before: its last host's line is the one there.
-+    while (found && options.back_seats) {
++    // The last line there is the one: the host's port may have changed since the first (HostSide), and a room where a
++    // match's players meet again may have been opened before.
++    while (found) {
 +        std::string text;
 +        Candidates later;
-+        if (!mailbox.take(text, 500)) break;
++        if (!mailbox.take(text, options.back_seats ? 500 : 300)) break;
 +        if (read_note(text, 'h', later)) host = later;
 +    }
      if (!found) {
@@ -1372,6 +1595,19 @@ index 6e2800d..f50b570 100644
 +std::function<bool()> back_watch(const RoomSecret& next, const RoomCodeOptions& opt = room_code_options());
  
  }  // namespace netplay
+diff --git a/src/netplay/room_pages.cpp b/src/netplay/room_pages.cpp
+index 643ebfe..d117994 100644
+--- a/src/netplay/room_pages.cpp
++++ b/src/netplay/room_pages.cpp
+@@ -180,7 +180,7 @@ RoomPages::State RoomPages::update() {
+ 
+ Lobby::Match RoomPages::take_match() {
+     Lobby::Match m = lobby->take_match();
+-    m.forward = std::move(forward);
++    if (forward) m.forward = std::move(forward);
+     lobby.reset();
+     state = State::Closed;
+     return m;
 diff --git a/src/netplay/session.cpp b/src/netplay/session.cpp
 index 82f61aa..7e1db76 100644
 --- a/src/netplay/session.cpp

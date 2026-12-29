@@ -197,6 +197,11 @@ void combined_general_options(recomp::config::Config& general) {
         { InputField::controller_digital(SDL_CONTROLLER_BUTTON_X), InputField::controller_digital(SDL_CONTROLLER_BUTTON_B) });
     recompinput::set_default_mapping_for_controller(GameInput::C_RIGHT,
         { InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTX, true) });
+    // R is the right shoulder button (R1), as L is the left one (L1): the pages' tabs are gone through with the two. The
+    // right trigger, the engine's own R, still is one.
+    recompinput::set_default_mapping_for_controller(GameInput::R,
+        { InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+          InputField::controller_analog(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true) });
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {

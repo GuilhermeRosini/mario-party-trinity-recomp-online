@@ -1,41 +1,42 @@
 # Mario Party Trinity Online
 
-Mario Party 1, 2 e 3 em um só jogo, para jogar **pela internet com até 4 pessoas**, cada uma no seu PC, com Linux e
-Windows na mesma partida. É um jogo nativo: não usa emulador nem transmissão de tela.
+Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 people**, each on their own PC, with Linux
+and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
-> **Em desenvolvimento.** Ainda não há versão online para baixar. As instruções abaixo mostram como vai funcionar e
-> serão atualizadas conforme cada parte for testada.
+> **In development.** There is no online version to download yet. The steps below show how it will work, and are updated
+> as each part is tested.
 
-## Como jogar online
+## How to play online
 
-1. **Baixe o jogo** para Linux ou Windows. Todos precisam ter a mesma versão.
-2. **Adicione suas ROMs** americanas de Mario Party 1, 2 e 3. Cada jogador usa as próprias; este projeto não fornece ROMs.
-3. **Uma pessoa cria a sala** no menu Multiplayer Online e envia o código aos amigos.
-4. **Os outros entram** com esse código e marcam que estão prontos.
-5. **Quem criou a sala inicia a partida**, e cada um joga com o próprio controle ou teclado.
+1. **Download the game** for Linux or Windows. Everyone needs the same version.
+2. **Add your own ROMs**, the USA releases of Mario Party 1, 2 and 3. Each player uses their own; this project provides
+   none.
+3. **One person creates the room** in the Multiplayer Online menu and sends the code to their friends.
+4. **The others join** with that code and mark themselves ready.
+5. **Whoever created the room starts the match**, and each person plays with their own controller or keyboard.
 
-Bom saber:
+Good to know:
 
-- A partida usa o save de quem criou a sala. O save dos outros jogadores não é alterado.
-- Se a internet de alguém cair, a partida espera até 1 minuto. Se quem criou a sala sair, a partida acaba.
-- Os PCs se conectam diretamente, então os jogadores da sala podem ver o endereço IP uns dos outros. Algumas redes
-  bloqueiam esse tipo de conexão.
+- The match uses the save of whoever created the room. The other players' saves are not changed.
+- If someone's internet drops, the match waits up to 1 minute. If whoever created the room leaves, the match ends.
+- The PCs connect directly to each other, so players in a room may see each other's IP address. Some networks block this
+  kind of connection.
 
-## Situação
+## Status
 
-| Parte | Situação |
+| Part | Status |
 |---|---|
-| Partida online entre dois jogos no Linux | Funciona no mesmo PC, testada só na abertura e nos menus |
-| Linux e Windows na mesma partida | Em correção: hoje os dois jogos perdem a sincronia |
-| Sala com código no menu | Existe no código, mas ainda está escondida |
-| Voltar à partida depois de fechar o jogo | Planejado |
-| Partida completa pela internet, com 2 a 4 pessoas | Ainda não testada |
+| Online match between two copies on Linux | Works on one PC, tested only in the opening and the menus |
+| Linux and Windows in the same match | Being fixed: today the two fall out of sync |
+| Room with a code, in the menu | In the code, but still hidden |
+| Coming back to a match after closing the game | Planned |
+| A full match over the internet, with 2 to 4 people | Not tested yet |
 
-O jogo é o [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), do n64hub. O modo
-online parte do trabalho de [drwienerful](https://github.com/drwienerful/mario-party-3-online). Licença GPL-3.0.
+The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its
+online play builds on the work of [drwienerful](https://github.com/drwienerful/mario-party-3-online). GPL-3.0 license.
 
-O restante desta página é a documentação original, em inglês. Os downloads citados nela são do projeto original, sem as
-mudanças deste.
+The rest of this page is the original project's documentation. The downloads it links to are the original project's,
+without this one's changes.
 
 ---
 

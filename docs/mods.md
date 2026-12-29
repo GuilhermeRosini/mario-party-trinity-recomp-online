@@ -8,7 +8,7 @@ the program's output says why ("Mod is for a different game"). Its maker can por
 
 ## Installing a mod
 
-In the launcher, before Start Game, open Mods and press Install Mods, or drop the `.nrm` onto the window. Or put the
+In the launcher, before Single Player, open Mods and press Install Mods, or drop the `.nrm` onto the window. Or put the
 file in the `mods` folder (Open Mods Folder there opens it), in the folder Trinity keeps its settings and saves in:
 
 | Windows                                            | Linux                                          |

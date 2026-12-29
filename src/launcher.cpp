@@ -1,7 +1,7 @@
 // The launcher's first screen, in place of MP3's own options (runtime-patches/launcher.patch calls
 // combined_launcher_options from MP3's on_launcher_init). The program runs three games, so it asks for three ROMs:
 // a row for each with whether it is in, one "Load ROMs" that takes any of them, one or several at a time and in any
-// order, and "Start Game" only once all three are in. Each ROM is told by its hash (a byteswapped .v64/.n64 is turned
+// order, and "Single Player" only once all three are in. Each ROM is told by its hash (a byteswapped .v64/.n64 is turned
 // big-endian first, as MP3's own check does) and kept in the config folder as <game id>.z64, where MP3 keeps its
 // own; a later start asks for nothing. What is refused, and why, is said in the launcher itself: no message box,
 // which on Windows opens behind the game's window and stops its drawing until it is found.
@@ -228,7 +228,7 @@ namespace combined_roms {
                     rows[g]->set_text(std::string(infos[g].display_name) + (in[g] ? ": found" : ": missing"));
                     rows[g]->set_color(in[g] ? recompui::theme::color::Success : recompui::theme::color::Danger);
                 }
-                primary->set_title(all_in() ? "Start Game" : "Load ROMs");
+                primary->set_title(all_in() ? "Single Player" : "Load ROMs");
             }
 
             void say(const std::string& text) {
@@ -283,6 +283,16 @@ namespace combined_roms {
                 } else {
                     recomp::start_game(game_id, {});
                     recompui::hide_all_contexts();
+                }
+            }
+
+            void online() {
+                check();
+                show();
+                if (all_in()) {
+                    mp_netplay_menu::open();
+                } else {
+                    say("Load the three ROMs first: online play uses all of them.");
                 }
             }
 
@@ -346,10 +356,12 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.primary = menu->add_option("Load ROMs", [] { launcher.pressed(); });
     l.primary->set_as_primary_focus(true);
     context.set_autofocus_element(l.primary);
-    // Online, as in MP3's own launcher (lib/mario-party-engine's docs/netplay.md, The Online menu): shown only with
-    // MPNET_ONLINE=1 for now, as in each game. src/online.cpp first gives the engine every game's hooks.
+    // Online play's page (runtime-patches/netplay.patch, the engine's menu.cpp), for a player with all three ROMs: a room
+    // compares them. src/online.cpp first gives the engine every game's hooks. MPNET_ONLINE=0 hides it.
     combined_online_init();
-    mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id);
+    if (mp_netplay_menu::prepare(game.game_id, game.mod_game_id)) {
+        menu->add_option("Multiplayer Online", [] { launcher.online(); });
+    }
     menu->add_setup_controls_option();
     menu->add_settings_option();
     menu->add_mods_option();

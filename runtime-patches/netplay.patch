@@ -35,3 +35,300 @@ index cd00f03..2611731 100644
      netplay::Sha256 exe;
      if (add_own_program(exe)) {
          program.code = first16(exe.finish());
+diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
+index 73a4127..e98b849 100644
+--- a/src/netplay/menu.cpp
++++ b/src/netplay/menu.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <atomic>
+ #include <cstdio>
++#include <cstdlib>
+ #include <filesystem>
+ #include <fstream>
+ #include <mutex>
+@@ -104,6 +105,9 @@ struct Page {
+     Label* links = nullptr;    // the pairs of guests whose pads will go through the host
+     Button* start_button = nullptr;
+     Button* ready_button = nullptr;
++    Button* copy_button = nullptr;
++    int home = 0;      // which home page shows (Home)
++    int go_to = -1;    // the one a button asked for, built on the next tick
+     bool ready = false;
+     bool leaving = false;  // Leave was pressed: the page is rebuilt on the next tick, not under the button
+ 
+@@ -221,53 +225,75 @@ void code_join_pressed() {
+                   [codes = p.codes, code, o = options()] { return join_with_code(codes, code, o); });
+ }
+ 
+-void show_home(const std::string& why) {
++// The page is a few small ones: what to do, joining by code, and a direct connection for whoever has a port open.
++enum class Home { Choose, Join, Direct };
++
++void show_home(const std::string& why, Home which) {
+     Page& p = page();
++    p.home = int(which);
+     p.body->clear_children();
+     p.player_lines.clear();
+     p.not_yet = p.differences = p.links = nullptr;
+-    p.start_button = p.ready_button = nullptr;
+-    p.code_in = nullptr;
++    p.start_button = p.ready_button = p.copy_button = nullptr;
++    p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
+     p.shape.clear();
++    // A press rebuilds the page on the next tick, not under the button.
++    auto go = [](Home to) {
++        return [to] {
++            remember();
++            page().opener.drop();
++            page().go_to = int(to);
++        };
++    };
++    Element* first = nullptr;
+ 
+-    text(p.body, "Online", theme::Typography::Header1);
+-    text(p.body,
+-         "Play with friends on other computers. Each needs this same game, with the same mods and settings: the room "
+-         "checks that before the match starts.",
+-         theme::Typography::Body);
+-    p.name_in = field(p.body, "Your name", p.saved.name, 320.0f);
+-
+-    text(p.body, "Host a room", theme::Typography::Header3);
+-    Element* h = row(p.body);
+-#ifdef __EMSCRIPTEN__  // a page can't listen on a port (webrtc.h): room codes only (add_option sees there are)
+-    Button* host = button(h, "Host with a room code", ButtonStyle::Primary, code_host_pressed);
+-#else
+-    p.port_in = field(h, "UDP port", p.saved.port, 120.0f);
+-    Button* host = button(h, "Host", ButtonStyle::Primary, host_pressed);
+-    if (p.codes.host) button(h, "Host with a room code", ButtonStyle::Secondary, code_host_pressed);
+-#endif
+-
+-    text(p.body, "Join a room", theme::Typography::Header3);
+-#ifndef __EMSCRIPTEN__
+-    Element* j = row(p.body);
+-    p.address_in = field(j, "Host's address", p.saved.address, 320.0f);
+-    button(j, "Join", ButtonStyle::Primary, join_pressed);
+-#endif
+-    if (p.codes.join) {
++    if (which == Home::Choose) {
++        text(p.body, "Multiplayer Online", theme::Typography::Header1);
++        text(p.body, "Play with up to 3 friends, each on their own computer. Everyone needs the same version of the game.",
++             theme::Typography::Body);
++        p.name_in = field(p.body, "Your name", p.saved.name, 320.0f);
++        if (p.codes.host) first = button(p.body, "Create room", ButtonStyle::Primary, code_host_pressed);
++        if (p.codes.join) button(p.body, "Join room", ButtonStyle::Primary, go(Home::Join));
++        button(p.body, "Direct connection (advanced)", ButtonStyle::Tertiary, go(Home::Direct));
++    } else if (which == Home::Join) {
++        text(p.body, "Join room", theme::Typography::Header1);
++        text(p.body, "Type the code your friend sent you.", theme::Typography::Body);
+         Element* c = row(p.body);
+         p.code_in = field(c, "Room code", "", 320.0f);
+-        button(c, "Join", ButtonStyle::Primary, code_join_pressed);
++        button(c, "Paste", ButtonStyle::Secondary, [] {
++            if (char* t = SDL_GetClipboardText()) {
++                if (page().code_in) page().code_in->set_text(t);
++                SDL_free(t);
++            }
++        });
++        first = button(p.body, "Join", ButtonStyle::Primary, code_join_pressed);
++    } else {
++        text(p.body, "Direct connection", theme::Typography::Header1);
++        text(p.body, "Without a room code: whoever hosts needs this UDP port open to the internet, and the others type "
++                     "the host's address.", theme::Typography::Body);
++        Element* h = row(p.body);
++        p.port_in = field(h, "UDP port", p.saved.port, 120.0f);
++        first = button(h, "Host", ButtonStyle::Primary, host_pressed);
++        Element* j = row(p.body);
++        p.address_in = field(j, "Host's address", p.saved.address, 320.0f);
++        button(j, "Join", ButtonStyle::Primary, join_pressed);
+     }
+ 
+     p.status = text(p.body, why, theme::Typography::LabelMD);
+-    button(p.body, "Back", ButtonStyle::Tertiary, [] {
+-        remember();
+-        close_page();
+-    });
+-    p.ctx.set_autofocus_element(host);
+-    host->focus();
++    Button* back = which == Home::Choose ? button(p.body, "Back", ButtonStyle::Tertiary,
++                                                  [] {
++                                                      remember();
++                                                      close_page();
++                                                  })
++                                         : button(p.body, "Back", ButtonStyle::Tertiary, go(Home::Choose));
++    if (!first) first = back;
++    p.ctx.set_autofocus_element(first);
++    first->focus();
+ }
+ 
++// Back where the player was: a room that couldn't be joined leaves them at the code they typed.
++void show_home(const std::string& why) { show_home(why, Home::Choose); }
++
+ std::string check_text(const netplay::LobbyPlayer& pl) {
+     switch (pl.check) {
+         case netplay::Check::Waiting: return "checking the game…";
+@@ -277,7 +303,7 @@ std::string check_text(const netplay::LobbyPlayer& pl) {
+ }
+ 
+ std::string player_line(const netplay::LobbyPlayer& pl, bool host_view) {
+-    std::string s = pl.name + (pl.you ? " (you)" : "") + (pl.seat == 0 ? ", host" : "");
++    std::string s = pl.name + (pl.you ? " (you)" : "") + (pl.seat == 0 ? " [HOST]" : "");
+     if (pl.seat != 0) s += ": " + check_text(pl) + ", ping " + std::to_string(pl.ping_ms) + " ms";
+     (void)host_view;
+     return s;
+@@ -326,10 +352,20 @@ void build_room(const netplay::LobbyView& v) {
+     p.player_lines.clear();
+     p.status = nullptr;
+     p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
+-    p.start_button = p.ready_button = nullptr;
++    p.start_button = p.ready_button = p.copy_button = nullptr;
+ 
+     text(p.body, v.host ? "Your room" : "The room", theme::Typography::Header1);
+-    if (v.host && !p.room_code.empty()) text(p.body, "Room code: " + p.room_code, theme::Typography::Header2);
++    if (v.host && !p.room_code.empty()) {
++        Element* c = row(p.body);
++        text(c, "Room code: " + p.room_code, theme::Typography::Header2);
++        p.copy_button = button(c, "Copy code", ButtonStyle::Secondary, [] {
++            Page& q = page();
++            bool copied = SDL_SetClipboardText(q.room_code.c_str()) == 0;
++            if (q.copy_button) q.copy_button->set_text(copied ? "Copied" : "Couldn't copy");
++        });
++        text(p.body, "Send this code to your friends. They choose Multiplayer Online, then Join room.",
++             theme::Typography::Body);
++    }
+     if (v.host && !p.address_line.empty()) text(p.body, p.address_line, theme::Typography::LabelMD);
+     if (v.stage == netplay::LobbyStage::Connecting) {
+         text(p.body, "Waiting for the host to answer…", theme::Typography::Body);
+@@ -348,6 +384,24 @@ void build_room(const netplay::LobbyView& v) {
+     }
+     p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
+ 
++    p.differences = text(p.body, "", theme::Typography::LabelMD);
++    p.not_yet = text(p.body, "", theme::Typography::LabelMD);
++    Element* b = row(p.body);
++    Button* first = nullptr;
++    if (v.host) {
++        first = p.start_button = button(b, "Start", ButtonStyle::Success, [] {
++            if (page().lobby) page().lobby->start();
++        });
++    } else {
++        first = p.ready_button = button(b, p.ready ? "Not ready" : "Ready", ButtonStyle::Success, [] {
++            Page& q = page();
++            q.ready = !q.ready;
++            if (q.lobby) q.lobby->set_ready(q.ready);
++            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
++        });
++    }
++    button(b, v.host ? "Close the room" : "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
++
+     text(p.body, "Controller ports", theme::Typography::Header3);
+     for (int port = 0; port < netplay::PORTS; port++) {
+         Element* r = row(p.body);
+@@ -404,23 +458,6 @@ void build_room(const netplay::LobbyView& v) {
+         text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
+     }
+ 
+-    p.differences = text(p.body, "", theme::Typography::LabelMD);
+-    p.not_yet = text(p.body, "", theme::Typography::LabelMD);
+-    Element* b = row(p.body);
+-    Button* first = nullptr;
+-    if (v.host) {
+-        first = p.start_button = button(b, "Start", ButtonStyle::Success, [] {
+-            if (page().lobby) page().lobby->start();
+-        });
+-    } else {
+-        first = p.ready_button = button(b, p.ready ? "Not ready" : "Ready", ButtonStyle::Success, [] {
+-            Page& q = page();
+-            q.ready = !q.ready;
+-            if (q.lobby) q.lobby->set_ready(q.ready);
+-            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
+-        });
+-    }
+-    button(b, v.host ? "Close the room" : "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
+     p.ctx.set_autofocus_element(first);
+     first->focus();
+ }
+@@ -471,6 +508,12 @@ void tick() {
+         p.ready = false;
+         p.shape.clear();
+     }
++    if (p.go_to >= 0) {
++        Home to = Home(p.go_to);
++        p.go_to = -1;
++        if (!p.lobby) show_home("", to);
++        return;
++    }
+     if (p.leaving) {
+         p.leaving = false;
+         p.lobby.reset();  // says goodbye
+@@ -623,7 +666,13 @@ void overlay_show() {
+ }  // namespace
+ 
+ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id) {
+-    if (!mp_netplay::registered() || !netplay::online_menu_on()) return;  // hidden from players for now
++    if (prepare(std::move(game_id), std::move(mod_game_id))) menu->add_option("Online", open_page);
++}
++
++void open() { open_page(); }
++
++bool prepare(std::u8string game_id, std::string mod_game_id) {
++    if (!mp_netplay::registered() || !netplay::online_menu_on()) return false;
+     Page& p = page();
+     p.game_id = std::move(game_id);
+     p.mod_game_id = std::move(mod_game_id);
+@@ -636,9 +685,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
+         };
+     }
+ #ifdef __EMSCRIPTEN__
+-    if (!p.codes.host || !p.codes.join) return;  // a page has no other way to play online
++    if (!p.codes.host || !p.codes.join) return false;  // a page has no other way to play online
+ #endif
+-    menu->add_option("Online", open_page);
++    return true;
+ }
+ 
+ void set_room_codes(RoomCodes codes) { page().codes = std::move(codes); }
+@@ -647,6 +696,11 @@ bool game_pages_on() {
+ #ifdef __EMSCRIPTEN__
+     return false;  // a page can't start the game again into the match (relaunch.h)
+ #else
++#ifdef COMBINED_COMPAT
++    // Trinity's Online is its launcher's; the one inside MP3's own menus is a tester's still.
++    const char* tester = std::getenv("MPNET_ONLINE");
++    if (!tester || std::string(tester) != "1") return false;
++#endif
+     return mp_netplay::registered() && netplay::online_menu_on() && page().codes.host && page().codes.join;
+ #endif
+ }
+diff --git a/src/netplay/menu.h b/src/netplay/menu.h
+index b7682c8..cc0d69c 100644
+--- a/src/netplay/menu.h
++++ b/src/netplay/menu.h
+@@ -36,6 +36,11 @@ namespace mp_netplay_menu {
+ // set MPNET_ONLINE=1 (netplay::online_menu_on).
+ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id);
+ 
++// The two halves of add_option, for a start menu that adds an option of its own (Trinity's, which asks for the ROMs
++// first): false when there is no online play to show, and the page itself, once prepare() was true.
++bool prepare(std::u8string game_id, std::string mod_game_id);
++void open();
++
+ // Room codes (the hole punch through a mailbox): when set, the page offers "Host with a room code" and a Room code
+ // field. Each runs on a thread of its own and may take seconds; null with why when it fails. add_option sets
+ // room_code.h's (host_by_code, join_by_code) unless MPNET_MAILBOX=off; set_room_codes replaces them.
+diff --git a/src/netplay/session.cpp b/src/netplay/session.cpp
+index 82f61aa..794e30d 100644
+--- a/src/netplay/session.cpp
++++ b/src/netplay/session.cpp
+@@ -2963,7 +2963,11 @@ Config config_from_env(std::string& error) {
+     return c;
+ }
+ 
++#ifdef COMBINED_COMPAT
++bool online_menu_on() { return env("MPNET_ONLINE") != "0"; }  // Trinity's launcher shows it to every player
++#else
+ bool online_menu_on() { return env("MPNET_ONLINE") == "1"; }
++#endif
+ 
+ // ---- a save with a program's own files after it ----
+ 

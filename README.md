@@ -1,4 +1,45 @@
-# Mario Party Trinity: Recompiled
+# Mario Party Trinity Online
+
+Mario Party 1, 2 e 3 em um só jogo, para jogar **pela internet com até 4 pessoas**, cada uma no seu PC, com Linux e
+Windows na mesma partida. É um jogo nativo: não usa emulador nem transmissão de tela.
+
+> **Em desenvolvimento.** Ainda não há versão online para baixar. As instruções abaixo mostram como vai funcionar e
+> serão atualizadas conforme cada parte for testada.
+
+## Como jogar online
+
+1. **Baixe o jogo** para Linux ou Windows. Todos precisam ter a mesma versão.
+2. **Adicione suas ROMs** americanas de Mario Party 1, 2 e 3. Cada jogador usa as próprias; este projeto não fornece ROMs.
+3. **Uma pessoa cria a sala** no menu Multiplayer Online e envia o código aos amigos.
+4. **Os outros entram** com esse código e marcam que estão prontos.
+5. **Quem criou a sala inicia a partida**, e cada um joga com o próprio controle ou teclado.
+
+Bom saber:
+
+- A partida usa o save de quem criou a sala. O save dos outros jogadores não é alterado.
+- Se a internet de alguém cair, a partida espera até 1 minuto. Se quem criou a sala sair, a partida acaba.
+- Os PCs se conectam diretamente, então os jogadores da sala podem ver o endereço IP uns dos outros. Algumas redes
+  bloqueiam esse tipo de conexão.
+
+## Situação
+
+| Parte | Situação |
+|---|---|
+| Partida online entre dois jogos no Linux | Funciona no mesmo PC, testada só na abertura e nos menus |
+| Linux e Windows na mesma partida | Em correção: hoje os dois jogos perdem a sincronia |
+| Sala com código no menu | Existe no código, mas ainda está escondida |
+| Voltar à partida depois de fechar o jogo | Planejado |
+| Partida completa pela internet, com 2 a 4 pessoas | Ainda não testada |
+
+O jogo é o [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), do n64hub. O modo
+online parte do trabalho de [drwienerful](https://github.com/drwienerful/mario-party-3-online). Licença GPL-3.0.
+
+O restante desta página é a documentação original, em inglês. Os downloads citados nela são do projeto original, sem as
+mudanças deste.
+
+---
+
+## Mario Party Trinity: Recompiled
 
 > **Made with AI.** Almost all of the code, documentation and tests in this repo were written by AI agents
 > (Claude), directed and play-tested by people. None of it is offered to the upstream projects it builds on, which

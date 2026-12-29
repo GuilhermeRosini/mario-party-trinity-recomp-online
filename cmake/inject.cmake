@@ -183,6 +183,23 @@ function(combined_add_guest)
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/retarget.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_SAME_MATH=1)
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/retarget.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${COMBINED_SOURCE_DIR}/src")
     set_source_files_properties("${COMBINED_SOURCE_DIR}/src/combined.cpp" PROPERTIES COMPILE_DEFINITIONS COMBINED_WITH_MP1=1)
+    # The game check's code (tools/compat_id.sh, runtime-patches/netplay.patch): the sources' is taken at each configure,
+    # which both builds run, and the header made again when it or a game's built patches change.
+    execute_process(COMMAND bash "${COMBINED_SOURCE_DIR}/tools/compat_id.sh" sources
+        OUTPUT_VARIABLE compat_sources OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    set(compat_dir "${CMAKE_BINARY_DIR}/combined_compat")
+    file(MAKE_DIRECTORY "${compat_dir}")
+    add_custom_command(OUTPUT "${compat_dir}/combined_compat_id.h"
+        COMMAND bash "${COMBINED_SOURCE_DIR}/tools/compat_id.sh" header ${compat_sources} "${compat_dir}/combined_compat_id.h"
+        DEPENDS "${CMAKE_SOURCE_DIR}/patches/patches.bin" "${COMBINED_SOURCE_DIR}/lib/mario-party-2-recomp/patches/patches.bin"
+            "${COMBINED_SOURCE_DIR}/lib/mario-party-recomp/patches/patches.bin" "${COMBINED_SOURCE_DIR}/tools/compat_id.sh"
+            "${COMBINED_SOURCE_DIR}/tools/patches_id.sh"
+        VERBATIM)
+    target_sources(MarioParty3Recompiled PRIVATE "${compat_dir}/combined_compat_id.h")
+    set(compat_user "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/engine_native.cpp")
+    set_property(SOURCE "${compat_user}" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_COMPAT=1)
+    set_property(SOURCE "${compat_user}" APPEND PROPERTY INCLUDE_DIRECTORIES "${compat_dir}")
+    set_property(SOURCE "${compat_user}" APPEND PROPERTY OBJECT_DEPENDS "${compat_dir}/combined_compat_id.h")
     # MP3's hook at omOvlGotoEx's start (its src/game/survey.cpp) reaches combined.cpp's __wrap_mp_survey_goto first,
     # which calls MP3's own as __real_mp_survey_goto: where a board's minigame goes to MP2 or MP1 instead. And every
     # game's pad flush's call of the engine's mp_netplay_flush reaches src/online.cpp's __wrap_mp_netplay_flush first:

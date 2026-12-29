@@ -13,6 +13,8 @@
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/same-math.patch goes into MP3's retarget.cpp: where cmake/inject.cmake defines COMBINED_SAME_MATH, it takes
 # its sines and arcs from src/same_math.h, so a Linux and a Windows copy make the same movements.
+# runtime-patches/netplay.patch goes into MP3's engine, the one whose netplay the program has: the game check goes by
+# tools/compat_id.sh's code of what the program was built from, not its file's, so Linux and Windows can play together.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -49,3 +51,4 @@ done
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 apply lib/mario-party-3-recomp same-math.patch src/game/retarget.cpp
+apply lib/mario-party-3-recomp/lib/mario-party-engine netplay.patch src/netplay/engine_native.cpp

@@ -1,0 +1,37 @@
+diff --git a/src/netplay/engine_native.cpp b/src/netplay/engine_native.cpp
+index cd00f03..2611731 100644
+--- a/src/netplay/engine_native.cpp
++++ b/src/netplay/engine_native.cpp
+@@ -46,6 +46,9 @@
+ #include "rollback_proof.h"
+ #endif
+ #include "sha256.h"
++#ifdef COMBINED_COMPAT
++#include "combined_compat_id.h"  // Trinity's tools/compat_id.sh
++#endif
+ #include "webrtc.h"
+ 
+ namespace mp_display_list {
+@@ -94,7 +97,11 @@ void move_clock(int64_t us) {
+ // This program into the hash: its file, or in a page the build id its linker stamped it with (webrtc.h). False when it
+ // can't be read: the game check then has the version alone.
+ bool add_own_program(netplay::Sha256& hash) {
+-#if defined(__EMSCRIPTEN__)
++#if defined(COMBINED_COMPAT_ID)
++    // Not the file: a Linux and a Windows program of the same sources and patches play the same game.
++    hash.add(COMBINED_COMPAT_ID, sizeof(COMBINED_COMPAT_ID) - 1);
++    return true;
++#elif defined(__EMSCRIPTEN__)
+     std::vector<uint8_t> id = netplay::page_build_id();
+     hash.add(id.data(), id.size());
+     return !id.empty();
+@@ -129,6 +136,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
+     netplay::GameItem program;
+     program.kind = netplay::ItemKind::Program;
+     program.version = recomp::get_project_version().to_string();
++#ifdef COMBINED_COMPAT_SHORT
++    program.version += "-" COMBINED_COMPAT_SHORT;  // two builds of one version told apart in the refusal
++#endif
+     netplay::Sha256 exe;
+     if (add_own_program(exe)) {
+         program.code = first16(exe.finish());

@@ -25,13 +25,16 @@
 // launcher looks for a newer version as the program starts (src/update_page.cpp). Not there when another launcher
 // started the program, which updates it itself.
 //
-// Button Icons, there too: whether the games' button pictures are the keyboard's keys (src/key_icons.cpp). Also in
+// Button Icons, there too: whether the games' button pictures are the keyboard's keys or a PlayStation controller's
+// buttons (src/key_icons.cpp). Also in
 // cmake/inject.cmake.
 #include <atomic>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
+#include "recompinput/recompinput.h"
+#include "recompinput/input_mapping.h"
 #include "recompui/config.h"
 
 #include "key_icons.h"
@@ -108,6 +111,7 @@ namespace {
     const std::vector<recomp::config::ConfigOptionEnumOption> button_icons_options = {
         {key_icons::Show::Auto, "Auto", "Auto"},
         {key_icons::Show::Keyboard, "Keyboard", "Keyboard"},
+        {key_icons::Show::PlayStation, "PlayStation", "PlayStation"},
         {key_icons::Show::Buttons, "N64", "N64"},
     };
     const std::string button_icons_option = "button_icons";
@@ -166,10 +170,12 @@ void combined_general_options(recomp::config::Config& general) {
         "Button Icons",
         "The small pictures of buttons in the games' texts and instructions."
         "<br/>"
-        "<b>Auto:</b> the keys of your keyboard while you play with it, as the Controls tab has them, and the Nintendo "
-        "64's buttons while you play with a controller. "
+        "<b>Auto:</b> what you play with, as the Controls tab has it: your keyboard's keys, a PlayStation controller's "
+        "buttons, or the Nintendo 64's buttons with any other controller. "
         "<b>Keyboard:</b> always the keys. "
-        "<b>N64:</b> always the buttons.",
+        "<b>PlayStation:</b> always a PlayStation controller's buttons, for one that Steam or another program shows the "
+        "game as an Xbox one. "
+        "<b>N64:</b> always the Nintendo 64's buttons.",
         button_icons_options,
         key_icons::Show::Auto
     );
@@ -181,6 +187,16 @@ void combined_general_options(recomp::config::Config& general) {
             }
         });
     key_icons::begin();
+    // The left face button (a PlayStation controller's Square) is the games' B too, beside the engine's right one: it is
+    // where B sits on the Nintendo 64's own controller, left of A, and where emulators put it. It was a second C Right,
+    // which the right stick has, as it has the other three. After the engine's own (default_controls.cpp), before the
+    // profiles load with them.
+    using recompinput::GameInput;
+    using recompinput::InputField;
+    recompinput::set_default_mapping_for_controller(GameInput::B,
+        { InputField::controller_digital(SDL_CONTROLLER_BUTTON_X), InputField::controller_digital(SDL_CONTROLLER_BUTTON_B) });
+    recompinput::set_default_mapping_for_controller(GameInput::C_RIGHT,
+        { InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTX, true) });
 }
 
 void combined_graphics_options(recomp::config::Config& graphics) {

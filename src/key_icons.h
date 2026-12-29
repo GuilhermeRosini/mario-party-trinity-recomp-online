@@ -1,16 +1,17 @@
-// The keyboard's keys in place of the games' button pictures (key_icons.cpp).
+// The keyboard's keys, or a PlayStation controller's buttons, in place of the games' button pictures (key_icons.cpp).
 
 #pragma once
 
 namespace key_icons {
-    // When the keys are shown (Button Icons on the General tab, settings.cpp).
+    // Which pictures are shown (Button Icons on the General tab, settings.cpp).
     enum class Show {
-        Auto,     // while the keyboard is what is played with
-        Keyboard, // always
-        Buttons,  // never: the games' own pictures
+        Auto,        // by what is played with: the keyboard, a PlayStation controller, or another, with the games' own
+        Keyboard,    // always the keys
+        Buttons,     // always the games' own pictures
+        PlayStation, // always a PlayStation controller's
     };
     void set(Show show);
 
-    // Starts what follows the keyboard and its bindings. Once, as the program's options are made.
+    // Starts what follows what is played with and its bindings. Once, as the program's options are made.
     void begin();
 }

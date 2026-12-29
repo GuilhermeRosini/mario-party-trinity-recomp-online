@@ -28,9 +28,27 @@ the Nintendo 64's buttons, in their texts and in the minigames' instructions:
 | Left Shift | B | | Enter | Start |
 | Q | Z | | E, R | L, R |
 
-Change any of them on the *Controls* tab of the settings: the pictures follow. Pick up a controller and the buttons come
-back; *Button Icons*, on the *General* tab, can keep one or the other. The mouse works in the program's own menus only,
-so nobody gets to aim with it in a minigame.
+Change any of them on the *Controls* tab of the settings: the pictures follow. The mouse works in the program's own
+menus only, so nobody gets to aim with it in a minigame.
+
+### Playing with a controller
+
+> The PlayStation buttons on screen, and □ (X on an Xbox controller) as B, come in the version after v0.9.1. In v0.9.1 a
+> controller shows the Nintendo 64's buttons, B is ○ and □ is C Right; the rest of the table is the same.
+
+Plug it in at any time, even in the middle of a match: whichever you used last, the keyboard or the controller, decides
+which buttons the games show. With a **PlayStation controller** they are its own ("press ✕!"); with any other, the
+Nintendo 64's.
+
+| Nintendo 64 | PlayStation | Xbox | | Nintendo 64 | PlayStation | Xbox |
+|---|---|---|---|---|---|---|
+| Control Stick | Left stick | Left stick | | Z | L2 | LT |
+| A | ✕ | A | | L | L1 | LB |
+| B | □ or ○ | X or B | | R | R2 | RT |
+| C buttons | Right stick | Right stick | | Start | Options | Menu |
+
+If Steam or another program makes your DualShock 4 look like an Xbox controller, choose *PlayStation* in *Button Icons*,
+on the *General* tab.
 
 ### Good to know
 
@@ -53,7 +71,8 @@ so you can start with one, two or three.
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
 | Room with a code, in the menu | Works between copies on one PC, through the real room-code service on the internet |
 | Computer players in the places nobody has | Works with one, two and three people |
-| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. Going back to the buttons with a controller is not tested yet. |
+| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. |
+| Controllers | Tested with simulated controllers only: a PlayStation one plugged in, used in turn with the keyboard and unplugged in the middle of an online match, and an Xbox one offline. A real DualShock 4 is not tested yet. |
 | Three and four players | Works on one PC, two of the four copies on Windows through Wine: turns and minigames on a board |
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |
 | A slow or unreliable connection | Works with one simulated on one PC: up to 0.3 s there and back and 8% of the data lost |

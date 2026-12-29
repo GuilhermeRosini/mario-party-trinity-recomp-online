@@ -1,7 +1,8 @@
-// The keyboard's keys in place of the games' button pictures. All three games draw a button in a text, a minigame's
-// instructions or a few minigames as a small picture of its own ("press (A)!"), which tells someone at a keyboard
-// nothing. While the keyboard is played with, the renderer draws a picture of the key bound to that button instead,
-// made here from the bindings on the Controls tab, so a key bound to something else shows as that.
+// The keyboard's keys, or a PlayStation controller's buttons, in place of the games' button pictures. All three games
+// draw a button in a text, a minigame's instructions or a few minigames as a small picture of its own ("press (A)!"),
+// which tells someone at a keyboard nothing, and someone with a DualShock 4 to guess. While either is played with, the
+// renderer draws a picture of the key or button bound to that one instead, made here from the bindings on the Controls
+// tab, so one bound to something else shows as that. Any other controller has the games' own pictures.
 //
 // It is done in the renderer alone, as a texture pack is: a folder of pictures and an rt64.json that says which of the
 // games' textures each replaces, by RT64's hash of it (recompui's set_button_pack, runtime-patches/renderer.patch).
@@ -24,6 +25,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -142,7 +144,8 @@ namespace {
     };
 
     std::atomic<key_icons::Show> wanted{ key_icons::Show::Auto };
-    std::atomic<bool> pad_last{ false }; // whether a controller, not the keyboard, was used last
+    constexpr int64_t KEYBOARD = -1;
+    std::atomic<int64_t> used_last{ KEYBOARD }; // the keyboard or a controller's SDL instance id
 
     // ---- drawing ----
 
@@ -430,7 +433,148 @@ namespace {
         }
     }
 
+    // What each of the games' inputs is bound to: a key's scancode, or a controller's button or axis, as below.
     using Keys = std::array<int32_t, size_t(GameInput::COUNT)>;
+
+    // ---- a PlayStation controller's buttons ----
+
+    constexpr int32_t PAD = 0x10000, PAD_AXIS = 0x100, PAD_BACK = 0x80; // PAD_BACK: up or left on that axis
+
+    bool on_pad(int32_t key) {
+        return (key & PAD) != 0;
+    }
+
+    constexpr Colour pad_dark{ .15f, .16f, .21f }, pad_light{ .34f, .36f, .44f }, pad_arrow{ 1.0f, .80f, .20f };
+
+    void disc(Picture& to, float x, float y, float r, Colour top, Colour bottom) {
+        to.box(x - r, y - r, x + r, y + r, r, top, bottom);
+    }
+
+    // A small triangle whose tip points to dx, dy.
+    void draw_tip(Picture& to, float x, float y, float dx, float dy, float size, Colour c, float grow) {
+        to.polygon({ { x + dx * size, y + dy * size }, { x - dx * size * .45f - dy * size, y - dy * size * .45f + dx * size },
+                     { x - dx * size * .45f + dy * size, y - dy * size * .45f - dx * size } }, grow, c);
+    }
+
+    // A stick from above, with its letter, and an arrow where it is pushed (0, 0: every way).
+    void draw_pad_stick(Picture& to, const Font& font, const char* letter, float dx, float dy, float x0, float y0, float x1, float y1) {
+        const float r = std::min(x1 - x0, y1 - y0) / 2;
+        const float mx = (x0 + x1) / 2 - dx * r * .30f, my = (y0 + y1) / 2 - dy * r * .30f;
+        const bool all = dx == 0 && dy == 0;
+        const float ring = r * (all ? .60f : .66f);
+        const auto tip = [&](float tx, float ty) {
+            const float away = all ? r * .80f : r * 1.0f, size = all ? r * .26f : r * .42f;
+            draw_tip(to, mx + tx * away, my + ty * away, tx, ty, size, ink, r * .10f);
+            draw_tip(to, mx + tx * away, my + ty * away, tx, ty, size, pad_arrow, r * .01f);
+        };
+        disc(to, mx, my, ring, ink, ink);
+        disc(to, mx, my, ring * .86f, pad_light, pad_light);
+        disc(to, mx, my, ring * .70f, mix(pad_dark, white, .12f), pad_dark);
+        write(to, font, letter, mx - ring * .48f, my - ring * .48f, mx + ring * .48f, my + ring * .48f, white);
+        if (all) {
+            tip(0, -1), tip(0, 1), tip(-1, 0), tip(1, 0);
+        } else {
+            tip(dx, dy);
+        }
+    }
+
+    // `letter_sized`: too small for a word.
+    void draw_pad(Picture& to, const Font& font, int32_t key, float x0, float y0, float x1, float y1, bool letter_sized = false) {
+        const float mx = (x0 + x1) / 2, my = (y0 + y1) / 2, r = std::min(x1 - x0, y1 - y0) / 2;
+        const auto named = [&](const char* name) {
+            draw_key(to, font, Label{ Sign::None, name, "" }, Cap{ pad_dark, white }, x0, y0, x1, y1);
+        };
+        if (key & PAD_AXIS) {
+            const float way = key & PAD_BACK ? -1.0f : 1.0f;
+            switch (key & 0x7F) {
+            case SDL_CONTROLLER_AXIS_LEFTX: draw_pad_stick(to, font, "L", way, 0, x0, y0, x1, y1); break;
+            case SDL_CONTROLLER_AXIS_LEFTY: draw_pad_stick(to, font, "L", 0, way, x0, y0, x1, y1); break;
+            case SDL_CONTROLLER_AXIS_RIGHTX: draw_pad_stick(to, font, "R", way, 0, x0, y0, x1, y1); break;
+            case SDL_CONTROLLER_AXIS_RIGHTY: draw_pad_stick(to, font, "R", 0, way, x0, y0, x1, y1); break;
+            case SDL_CONTROLLER_AXIS_TRIGGERLEFT: named("L2"); break;
+            case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: named("R2"); break;
+            default: named("?"); break;
+            }
+            return;
+        }
+        const auto face = [&] {
+            disc(to, mx, my, r, ink, ink);
+            disc(to, mx, my, r * .90f, mix(pad_dark, white, .22f), pad_dark);
+        };
+        const float s = r * .46f, thick = r * .21f;
+        const auto cross_pad = [&](float dx, float dy) { // the directional buttons, one of them lit
+            const float arm = r * .32f;
+            const auto plus = [&](float grow, Colour c) {
+                to.box(mx - r + .1f - grow, my - arm - grow, mx + r - .1f + grow, my + arm + grow, r * .12f, c, c);
+                to.box(mx - arm - grow, my - r + .1f - grow, mx + arm + grow, my + r - .1f + grow, r * .12f, c, c);
+            };
+            plus(0, ink), plus(-r * .10f, pad_light);
+            draw_tip(to, mx + dx * r * .58f, my + dy * r * .58f, dx, dy, r * .24f, white, r * .02f);
+        };
+        switch (key & 0x7F) {
+        case SDL_CONTROLLER_BUTTON_A: {
+            const Colour c{ .55f, .76f, 1.0f };
+            face();
+            to.line({ { mx - s, my - s }, { mx + s, my + s } }, thick, c);
+            to.line({ { mx - s, my + s }, { mx + s, my - s } }, thick, c);
+            break;
+        }
+        case SDL_CONTROLLER_BUTTON_B:
+            face();
+            to.shape([&](Point p) { return std::fabs(std::hypot(p.x - mx, p.y - my) - s * 1.12f) - thick / 2; },
+                     [&](Point) { return Colour{ 1.0f, .42f, .40f }; });
+            break;
+        case SDL_CONTROLLER_BUTTON_X:
+            face();
+            to.line({ { mx - s, my - s }, { mx + s, my - s }, { mx + s, my + s }, { mx - s, my + s }, { mx - s, my - s } }, thick,
+                    { 1.0f, .56f, .84f });
+            break;
+        case SDL_CONTROLLER_BUTTON_Y: {
+            const float up = my - s * 1.18f, low = my + s * .74f, wide = s * 1.12f;
+            face();
+            to.line({ { mx, up }, { mx + wide, low }, { mx - wide, low }, { mx, up } }, thick, { .30f, .90f, .66f });
+            break;
+        }
+        case SDL_CONTROLLER_BUTTON_START:
+        case SDL_CONTROLLER_BUTTON_BACK: {
+            // Its three lines, and its word where there is room for one.
+            const bool start = (key & 0x7F) == SDL_CONTROLLER_BUTTON_START;
+            draw_key(to, font, Label{ Sign::None, "", "" }, Cap{ pad_dark, white }, x0, y0, x1, y1);
+            const float unit = std::min(x1 - x0, y1 - y0) / 10, l = x0 + unit * 1.3f, e = x1 - unit * 1.3f;
+            const float t = y0 + unit * 1.45f, b = y1 - unit * 2.95f, high = b - t;
+            const float lines = letter_sized ? high : high * .40f, half = std::min((e - l) / 2, unit * (letter_sized ? 2.8f : 2.2f));
+            for (int i = 0; i < 3; i++) {
+                const float y = t + lines * (.16f + .34f * i);
+                to.line({ { mx - half, y }, { mx + half, y } }, lines * .17f, white);
+            }
+            if (!letter_sized) {
+                write(to, font, start ? "OPTIONS" : "SHARE", l, t + high * .52f, e, b, white);
+            }
+            break;
+        }
+        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: named("L1"); break;
+        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: named("R1"); break;
+        case SDL_CONTROLLER_BUTTON_LEFTSTICK: named("L3"); break;
+        case SDL_CONTROLLER_BUTTON_RIGHTSTICK: named("R3"); break;
+        case SDL_CONTROLLER_BUTTON_GUIDE: named("PS"); break;
+        case SDL_CONTROLLER_BUTTON_TOUCHPAD: named("PAD"); break;
+        case SDL_CONTROLLER_BUTTON_DPAD_UP: cross_pad(0, -1); break;
+        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: cross_pad(0, 1); break;
+        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: cross_pad(-1, 0); break;
+        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: cross_pad(1, 0); break;
+        default: named("?"); break;
+        }
+    }
+
+    // What the stick is on, a controller's own or anything else there.
+    void draw_pad_moves(Picture& to, const Font& font, const Keys& keys, float x0, float y0, float x1, float y1) {
+        const int32_t right = keys[size_t(GameInput::X_AXIS_POS)];
+        if (!(right & PAD_AXIS)) {
+            draw_pad(to, font, right, x0, y0, x1, y1);
+            return;
+        }
+        draw_pad_stick(to, font, (right & 0x7F) == SDL_CONTROLLER_AXIS_RIGHTX ? "R" : "L", 0, 0, x0, y0, x1, y1);
+    }
 
     // The four keys of the stick, as they lie on a keyboard.
     void draw_stick(Picture& to, const Font& font, const Keys& keys, float x0, float y0, float x1, float y1) {
@@ -456,25 +600,37 @@ namespace {
     Picture draw(const Art& art, const Font& font, const Keys& keys) {
         Picture to(art.w, art.h);
         const float w = art.w, h = art.h;
-        const Label label = label_of(keys[size_t(art.input)]);
-        const Cap cap = cap_of(art.input);
+        const int32_t bound = keys[size_t(art.input)];
+        const auto put = [&](float x0, float y0, float x1, float y1) {
+            if (on_pad(bound)) {
+                draw_pad(to, font, bound, x0, y0, x1, y1);
+            } else {
+                draw_key(to, font, label_of(bound), cap_of(art.input), x0, y0, x1, y1);
+            }
+        };
         const auto named = [&](const char* name, Colour edge, Colour text) {
             const float wide = 17;
             to.box(0, 0, w, h, h / 2.6f, edge, mix(edge, ink, .12f));
             to.box(2, 2.5f, w - 2, h - 2.5f, h / 3.4f, { .99f, .98f, .90f }, { .95f, .93f, .82f });
             write(to, font, name, 5, 6, w - wide - 3.5f, h - 6, text);
-            draw_key(to, font, label, cap, w - wide - 2.5f, 3.2f, w - 3.2f, h - 3.2f);
+            put(w - wide - 2.5f, 3.2f, w - 3.2f, h - 3.2f);
         };
         switch (art.on) {
-        case On::Nothing: draw_key(to, font, label, cap, 0, 0, w, h); break;
-        case On::Stick: draw_stick(to, font, keys, 0, 0, w, h); break;
+        case On::Nothing: put(0, 0, w, h); break;
+        case On::Stick:
+            if (on_pad(keys[size_t(GameInput::X_AXIS_POS)])) {
+                draw_pad_moves(to, font, keys, 0, 0, w, h);
+            } else {
+                draw_stick(to, font, keys, 0, 0, w, h);
+            }
+            break;
         case On::Pill: {
             const Colour around = art.input == START ? Colour{ .03f, .44f, .50f } : Colour{ .58f, .39f, .12f };
             const Colour rim = art.input == START ? Colour{ .35f, .75f, .22f } : Colour{ .30f, .66f, .80f };
             to.box(0, 0, w, h, h / 2.4f, ink, ink);
             to.box(.8f, .8f, w - .8f, h - .8f, h / 2.6f, rim, rim);
             to.box(2, 2, w - 2, h - 2, h / 3, around, mix(around, ink, .2f));
-            draw_key(to, font, label, cap, w / 2 - 13, 1.2f, w / 2 + 13, h - 1.2f);
+            put(w / 2 - 13, 1.2f, w / 2 + 13, h - 1.2f);
             break;
         }
         case On::Practice: named("PRACTICE", { .92f, .38f, .50f }, { .05f, .40f, .16f }); break;
@@ -482,21 +638,21 @@ namespace {
         case On::Next: named("NEXT", { .50f, .38f, .96f }, { .72f, .06f, .24f }); break;
         case On::Press:
             to.box(0, 0, w, h, 5, { .13f, .18f, .44f }, { .10f, .13f, .34f });
-            draw_key(to, font, label, cap, 2, 2, w - 2, h - 2);
+            put(2, 2, w - 2, h - 2);
             break;
         case On::Arrow:
             to.polygon({ { 9, 1.5f }, { 40, 1.5f }, { 46, 9 }, { 46, 13 }, { 51, 13 }, { 51, 6 }, { 62.5f, 16 }, { 51, 26 },
                          { 51, 19 }, { 46, 19 }, { 46, 23 }, { 40, 30.5f }, { 9, 30.5f }, { 1.5f, 16 } }, .8f, { .96f, .05f, .05f });
             to.polygon({ { 10.5f, 4 }, { 38.5f, 4 }, { 44, 10.5f }, { 44, 21.5f }, { 38.5f, 28 }, { 10.5f, 28 }, { 4.5f, 16 } }, .5f,
                        { .98f, .96f, .86f });
-            draw_key(to, font, label, cap, 9.5f, 5.5f, 40, 26.5f);
+            put(9.5f, 5.5f, 40, 26.5f);
             break;
         case On::Paper:
         case On::Lit: {
             const Colour paper = art.on == On::Lit ? Colour{ .96f, .45f, .12f } : Colour{ .95f, .93f, .82f };
             to.box(.5f, .5f, w - .5f, h - .5f, 6, mix(paper, ink, .35f), mix(paper, ink, .5f));
             to.box(1.5f, 1.5f, w - 1.5f, h - 2.5f, 5.2f, mix(paper, white, .3f), paper);
-            draw_key(to, font, label, cap, 6, 4.5f, w - 6, h - 5.5f);
+            put(6, 4.5f, w - 6, h - 5.5f);
             break;
         }
         }
@@ -575,7 +731,11 @@ namespace {
         const Font font;
         for (const Font8::Button& button : from.buttons) {
             Picture big(WRITTEN_W, WRITTEN_H);
-            if (button.on == On::Stick) {
+            if (button.on == On::Stick && on_pad(keys[size_t(GameInput::X_AXIS_POS)])) {
+                draw_pad_moves(big, font, keys, 0, 0, 10, 12);
+            } else if (button.on != On::Stick && on_pad(keys[size_t(button.input)])) {
+                draw_pad(big, font, keys[size_t(button.input)], 0, 0, 10, 12, true);
+            } else if (button.on == On::Stick) {
                 // Four keys as they lie, too small for names.
                 for (const auto& [x, y] : { Point{ 3.5f, 2 }, { .25f, 6 }, { 3.5f, 6 }, { 6.75f, 6 } }) {
                     big.box(x, y, x + 3, y + 4, .7f, ink, ink);
@@ -762,6 +922,10 @@ namespace {
         };
         add("1"); // of the drawing: another when it changes
         for (const int32_t key : keys) {
+            if (on_pad(key)) {
+                add("pad" + std::to_string(key));
+                continue;
+            }
             const Label label = label_of(key);
             add(std::to_string(int(label.sign)) + label.first + " " + label.second);
         }
@@ -807,13 +971,20 @@ namespace {
 
     // ---- following the player ----
 
+    bool of_playstation(SDL_GameController* pad) {
+        const SDL_GameControllerType type = SDL_GameControllerGetType(pad);
+        return type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
+    }
+
+    // Only notes what was used. SDL calls it with its joysticks locked, and the game's threads read a controller with
+    // recompinput's lock and then SDL's: asking recompinput for anything here can stop both for good.
     int SDLCALL watch(void*, SDL_Event* event) {
         switch (event->type) {
-        case SDL_KEYDOWN: pad_last.store(false, std::memory_order_relaxed); break;
-        case SDL_CONTROLLERBUTTONDOWN: pad_last.store(true, std::memory_order_relaxed); break;
+        case SDL_KEYDOWN: used_last.store(KEYBOARD, std::memory_order_relaxed); break;
+        case SDL_CONTROLLERBUTTONDOWN: used_last.store(event->cbutton.which, std::memory_order_relaxed); break;
         case SDL_CONTROLLERAXISMOTION:
             if (event->caxis.value > 16000 || event->caxis.value < -16000) {
-                pad_last.store(true, std::memory_order_relaxed);
+                used_last.store(event->caxis.which, std::memory_order_relaxed);
             }
             break;
         default: break;
@@ -821,33 +992,64 @@ namespace {
         return 1;
     }
 
-    bool keys_shown() {
+    // Whose pictures the buttons have.
+    enum class Pictures { Games, Keys, PlayStation };
+
+    Pictures pictures_of(SDL_GameController* pad) {
+        return of_playstation(pad) ? Pictures::PlayStation : Pictures::Games;
+    }
+
+    // By what was used last; the follower's thread alone asks.
+    Pictures pictures_of_last() {
+        static Pictures last = Pictures::Keys;
+        const int64_t used = used_last.load(std::memory_order_relaxed);
+        if (used == KEYBOARD) {
+            last = Pictures::Keys;
+        } else if (SDL_GameController* pad = recompinput::get_controller_from_joystick_id(SDL_JoystickID(used))) {
+            // Until players are assigned a second controller is player 2's: player 1's pictures don't follow it.
+            if (recompinput::get_controller_state(SDL_JoystickID(used)).port <= 0) {
+                last = pictures_of(pad);
+            }
+        }
+        return last;
+    }
+
+    Pictures pictures_shown() {
         switch (wanted.load(std::memory_order_relaxed)) {
-        case key_icons::Show::Keyboard: return true;
-        case key_icons::Show::Buttons: return false;
+        case key_icons::Show::Keyboard: return Pictures::Keys;
+        case key_icons::Show::Buttons: return Pictures::Games;
+        case key_icons::Show::PlayStation: return Pictures::PlayStation;
         default: break;
         }
         // With players assigned, player 1's: two people at one PC, one at the keyboard, would turn them at each press.
-        const recompinput::InputDevice device = recompinput::players::is_single_player_mode()
-            ? recompinput::InputDevice::COUNT : recompinput::players::get_player_input_device(0);
-        return device == recompinput::InputDevice::COUNT ? !pad_last.load(std::memory_order_relaxed)
-                                                         : device == recompinput::InputDevice::Keyboard;
+        if (!recompinput::players::is_single_player_mode()) {
+            switch (recompinput::players::get_player_input_device(0)) {
+            case recompinput::InputDevice::Keyboard: return Pictures::Keys;
+            case recompinput::InputDevice::Controller: return pictures_of(recompinput::players::get_player(0).controller);
+            default: break;
+            }
+        }
+        return pictures_of_last();
     }
 
-    Keys bound_keys() {
+    Keys bound_keys(bool controller) {
         namespace profiles = recompinput::profiles;
-        int profile = profiles::get_sp_keyboard_profile_index();
-        if (!recompinput::players::is_single_player_mode() &&
-            recompinput::players::get_player_input_device(0) == recompinput::InputDevice::Keyboard) {
-            const int own = profiles::get_input_profile_for_player(0, recompinput::InputDevice::Keyboard);
+        const recompinput::InputDevice device = controller ? recompinput::InputDevice::Controller : recompinput::InputDevice::Keyboard;
+        int profile = controller ? profiles::get_sp_controller_profile_index() : profiles::get_sp_keyboard_profile_index();
+        if (!recompinput::players::is_single_player_mode() && recompinput::players::get_player_input_device(0) == device) {
+            const int own = profiles::get_input_profile_for_player(0, device);
             profile = own >= 0 ? own : profile;
         }
         Keys keys{};
         for (size_t input = 0; profile >= 0 && input <= size_t(GameInput::DPAD_RIGHT); input++) {
             for (size_t i = 0; i < recompinput::num_bindings_per_input && keys[input] == 0; i++) {
                 const recompinput::InputField field = profiles::get_input_binding(profile, GameInput(input), i);
-                if (field.input_type == recompinput::InputType::Keyboard) {
+                if (!controller && field.input_type == recompinput::InputType::Keyboard) {
                     keys[input] = field.input_id;
+                } else if (controller && field.input_type == recompinput::InputType::ControllerDigital) {
+                    keys[input] = PAD | field.input_id;
+                } else if (controller && field.input_type == recompinput::InputType::ControllerAnalog && field.input_id != 0) {
+                    keys[input] = PAD | PAD_AXIS | (std::abs(field.input_id) - 1) | (field.input_id < 0 ? PAD_BACK : 0);
                 }
             }
         }
@@ -870,7 +1072,8 @@ namespace {
         std::thread thread;
 
         void run() {
-            bool watching = false, shown = false, asked = false;
+            bool watching = false, asked = false;
+            Pictures shown = Pictures::Games;
             Keys keys{};
             Font8 font8;
             std::unique_lock lock(mutex);
@@ -884,11 +1087,12 @@ namespace {
                     continue;
                 }
                 // Twice the same before it is done: a press of the other device in passing changes nothing.
-                const bool show = keys_shown();
-                const Keys now = show ? bound_keys() : keys;
+                const Pictures now_shown = pictures_shown();
+                const bool show = now_shown != Pictures::Games;
+                const Keys now = show ? bound_keys(now_shown == Pictures::PlayStation) : keys;
                 // Mario Party's ROM may be given to the program only later.
                 std::error_code error;
-                if (show && shown && font8.buttons.empty() &&
+                if (show && shown == now_shown && font8.buttons.empty() &&
                     std::filesystem::exists(combined_roms::stored_path(combined_roms::MP1), error)) {
                     font8 = read_font();
                     put_written(font8, keys);
@@ -896,7 +1100,7 @@ namespace {
                         font8.buttons.emplace_back(); // not the game's: not again
                     }
                 }
-                if (show == shown && now == keys) {
+                if (now_shown == shown && now == keys) {
                     asked = false;
                     continue;
                 }
@@ -904,7 +1108,7 @@ namespace {
                     asked = true;
                     continue;
                 }
-                asked = false, shown = show, keys = now;
+                asked = false, shown = now_shown, keys = now;
                 recompui::renderer::set_button_pack(show ? pack_for(keys) : std::filesystem::path{});
                 if (show) {
                     put_written(font8, keys);

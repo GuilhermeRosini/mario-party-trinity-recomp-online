@@ -11,15 +11,21 @@ and Windows in the same match. It is a native game: no emulator and no screen st
 1. **Download the game** for Linux or Windows. Everyone needs the same version.
 2. **Add your own ROMs**, the USA releases of Mario Party 1, 2 and 3. Each player uses their own; this project provides
    none.
-3. **One person creates the room** in the Multiplayer Online menu and sends the code to their friends.
-4. **The others join** with that code and mark themselves ready.
+3. **One person creates the room**: *Multiplayer Online*, then *Create room*. Copy the code and send it to your friends.
+4. **The others join**: *Multiplayer Online*, then *Join room*, type the code and press *Ready*.
 5. **Whoever created the room starts the match**, and each person plays with their own controller or keyboard.
+
+You don't need four people. The game's own computer players take every place nobody has, and the room shows which ones,
+so you can start with one, two or three.
 
 Good to know:
 
 - The match uses the Mario Party 3 save of whoever created the room, and Mario Party 1 and 2 start on new ones. Nobody's
   own saves are changed.
-- If someone's internet drops, the match waits up to 1 minute. If whoever created the room leaves, the match ends.
+- **If someone's game closes or their internet drops, the match waits 1 minute for them.** They open the game again and
+  press *Return to your match*: no code to type, everyone keeps their place, and the party goes on from the start of the
+  latest turn (in the first turn, it starts again). This also works for whoever created the room. If they don't come
+  back, the match ends for everyone.
 - The PCs connect directly to each other, so players in a room may see each other's IP address. Some networks block this
   kind of connection.
 
@@ -28,8 +34,10 @@ Good to know:
 | Part | Status |
 |---|---|
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
-| Room with a code, in the menu | In the code, but still hidden |
-| Coming back to a match after closing the game | Planned |
+| Room with a code, in the menu | Works between copies on one PC, with a test server in place of the real one |
+| Computer players in the places nobody has | Works with one, two and three people |
+| Four players | Works on one PC, two copies on Linux and two on Windows through Wine, on a board; its minigames not tried yet |
+| Coming back to a match after closing the game | Works between two Linux copies on one PC, for a guest and for whoever created the room |
 | A full match over the internet, with 2 to 4 people | Not tested yet |
 
 The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its

@@ -45,8 +45,7 @@ Good to know:
 The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its
 online play builds on the work of [drwienerful](https://github.com/drwienerful/mario-party-3-online). GPL-3.0 license.
 
-The rest of this page is the original project's documentation. The downloads it links to are the original project's,
-without this one's changes.
+The rest of this page is the original project's documentation, with this version's names and downloads.
 
 ---
 
@@ -69,12 +68,12 @@ from one: you supply your own three.
 
 ## Getting it
 
-Releases are on the [Releases page](https://github.com/n64hub/mario-party-trinity-recomp/releases), each with what
-changed in it:
+This version's releases are on [its Releases page](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases),
+each with what changed in it:
 
-- **Windows**: unzip the `.zip` and run `MarioPartyTrinityRecompiled.exe` from that folder. It needs a recent Visual
+- **Windows**: unzip the `.zip` and run `MarioPartyTrinityOnline.exe` from that folder. It needs a recent Visual
   C++ 2015-2022 redistributable (x64).
-- **Linux (x86-64)**: extract the `.tar.gz` and run `MarioPartyTrinityRecompiled` in that folder. It needs glibc 2.35 or
+- **Linux (x86-64)**: extract the `.tar.gz` and run `MarioPartyTrinityOnline` in that folder. It needs glibc 2.35 or
   newer (Ubuntu 22.04, Debian 12 or later), a Vulkan driver, and GTK 3 and FreeType, which desktop distributions have;
   it brings its own SDL2.
 
@@ -100,9 +99,9 @@ Quiver Launcher and RecompLauncher can find the three among your files and hand 
 program, which then starts with all three in: each release has the `recomplauncher.json` they read, made from the three
 games' own by `cmake/inject.cmake`.
 
-The ROMs, settings and saves are kept in the program's own folder, `%LOCALAPPDATA%\MarioPartyTrinityRecompiled` on
-Windows and `~/.config/MarioPartyTrinityRecompiled` on Linux, or beside the program with a `portable.txt` there. It
-shares nothing with an install of the single games. A launcher that sets `RECOMPLAUNCHER_DATA` to a folder, as
+The ROMs, settings and saves are kept in the program's own folder, `%LOCALAPPDATA%\MarioPartyTrinityOnline` on
+Windows and `~/.config/MarioPartyTrinityOnline` on Linux, or beside the program with a `portable.txt` there. It
+shares nothing with an install of the original Trinity or of the single games. A launcher that sets `RECOMPLAUNCHER_DATA` to a folder, as
 RecompLauncher and Quiver Launcher do, has everything the program writes kept there instead.
 
 ## What's in it

@@ -8,11 +8,12 @@ set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 # The program's name, said only here: its window title and the launcher's. Its id, the name's letters and digits, names
 # the executable and the folder of its config and saves (%LOCALAPPDATA%\<id>, ~/.config/<id>), which are its own, apart
 # from MP3's. Both reach MP3's main.cpp through its include/marioparty3.h (MP_PROGRAM_NAME, MP_PROGRAM_ID).
-set(COMBINED_PROGRAM_NAME "Mario Party Trinity: Recompiled")
+set(COMBINED_PROGRAM_NAME "Mario Party Trinity Online")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.2.17")
-set(COMBINED_REPO "n64hub/mario-party-trinity-recomp")
+set(COMBINED_VERSION "0.9.0")
+# Where the launcher looks for newer releases: this repository, as the original project's have no online play like it.
+set(COMBINED_REPO "GuilhermeRosini/mario-party-trinity-recomp-online")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
 # For the build scripts' staging, beside the program in the build folder: its id, and its recomplauncher.json, which
 # RecompLauncher and Quiver Launcher read to set the program up, show its settings and start it. It is MP3's with the

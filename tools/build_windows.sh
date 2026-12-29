@@ -90,7 +90,7 @@ step "stage (build/windows)"
 rm -rf build/windows && mkdir -p build/windows
 # The program under its own name, and its launcher entry, both from cmake/inject.cmake.
 b=$mp3/build/xwin-windows
-cp $b/$(cat $b/program_id.txt).exe $b/*.dll $b/recomplauncher.json $mp3/recompcontrollerdb.txt build/windows/
+cp $b/$(cat $b/program_id.txt).exe $b/*.dll $b/recomplauncher.json $mp3/recompcontrollerdb.txt LICENSE build/windows/
 cp -r $mp3/assets build/windows/
 ls -l build/windows
 bash tools/patches_id.sh | tee build/patches-windows.txt

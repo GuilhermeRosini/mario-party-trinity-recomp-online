@@ -1,1 +1,0 @@
-- **No needless repair as a minigame starts online.** A leftover of Mario Party 1's or 2's sound, which differs from PC to PC and is no part of the game, could count as the players being out of step, and the match stopped a moment to repair it.

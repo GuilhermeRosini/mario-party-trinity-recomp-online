@@ -31,7 +31,7 @@
 void combined_online_init(); // src/online.cpp
 
 #ifndef MP_PROGRAM_NAME
-#define MP_PROGRAM_NAME "Mario Party Trinity: Recompiled"
+#define MP_PROGRAM_NAME "Mario Party Trinity Online"
 #endif
 
 namespace combined_roms {

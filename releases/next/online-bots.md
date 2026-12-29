@@ -1,1 +1,0 @@
-- **Bots online.** The game itself plays every place in the room that no friend takes, so a match can start with one, two or three people.

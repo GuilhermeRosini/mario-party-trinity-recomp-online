@@ -68,10 +68,10 @@ extern char** environ;
 #define COMBINED_VERSION "0.0.0"
 #endif
 #ifndef COMBINED_REPO
-#define COMBINED_REPO "n64hub/mario-party-trinity-recomp"
+#define COMBINED_REPO "GuilhermeRosini/mario-party-trinity-recomp-online"
 #endif
 #ifndef MP_PROGRAM_ID
-#define MP_PROGRAM_ID "MarioPartyTrinityRecompiled"
+#define MP_PROGRAM_ID "MarioPartyTrinityOnline"
 #endif
 
 // A build that tests this against a server of its own (docs/updates.md) says where that is, and may then use plain
@@ -374,7 +374,7 @@ namespace {
         std::stable_sort(out.begin(), out.end(), [](const updater::Release& a, const updater::Release& b) {
             return *parse(a.version) > *parse(b.version);
         });
-        return !out.empty();
+        return true;  // none in it, too: only prereleases are out
     }
 
     // ---- the archive ----
@@ -770,10 +770,11 @@ namespace {
             return body.size() <= LIST_LIMIT && !state().stop;
         }, why);
         std::vector<updater::Release> list;
-        if (answered && !read_list(body, list)) {
+        const bool good = answered && read_list(body, list);
+        if (answered && !good) {
             why = "GitHub's answer can't be read";
         }
-        if (list.empty()) {
+        if (!good) {
             std::fprintf(stderr, "[update] no list of releases: %s\n", why.c_str());
             become(updater::Phase::NoAnswer, why);
             return;

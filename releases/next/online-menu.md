@@ -1,1 +1,0 @@
-- **Multiplayer Online in the launcher.** Create a room, copy its code and send it to your friends, who join with it. Start Game is now called Single Player.

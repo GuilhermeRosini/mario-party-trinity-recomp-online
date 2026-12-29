@@ -181,7 +181,7 @@ fi
 
 step "stage (build/stage)"
 rm -rf build/stage && mkdir -p build/stage
-cp build/combined/$id build/combined/recomplauncher.json $mp3/recompcontrollerdb.txt build/stage/
+cp build/combined/$id build/combined/recomplauncher.json $mp3/recompcontrollerdb.txt LICENSE build/stage/
 cp -L /usr/local/lib/libSDL2-2.0.so.0 /usr/lib/x86_64-linux-gnu/libatomic.so.1 build/stage/
 patchelf --set-rpath '$ORIGIN' build/stage/$id
 cp -r $mp3/assets build/stage/

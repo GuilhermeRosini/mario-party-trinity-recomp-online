@@ -1,5 +1,5 @@
 diff --git a/src/netplay/engine_native.cpp b/src/netplay/engine_native.cpp
-index cd00f03..299901f 100644
+index cd00f03..5816ba3 100644
 --- a/src/netplay/engine_native.cpp
 +++ b/src/netplay/engine_native.cpp
 @@ -46,6 +46,9 @@
@@ -12,7 +12,17 @@ index cd00f03..299901f 100644
  #include "webrtc.h"
  
  namespace mp_display_list {
-@@ -94,7 +97,11 @@ void move_clock(int64_t us) {
+@@ -66,6 +69,9 @@ std::mutex pending_mutex;
+ std::unique_ptr<netplay::Lobby::Match> pending;  // from the menu's room, for the first flush
+ std::shared_ptr<netplay::PortForward> forward;   // the room's router forward (UPnP), removed when the match ends
+ bool new_save = false;                           // the room's: the match plays on a new save
++bool take_up = false;      // the match goes on from the last one's party, on that match's save
++bool party_saved = false;  // the party has a turn's save in the match's save
++bool going_back = false;   // the party the match takes up isn't on yet
+ std::atomic<bool> start_over_asked = false;      // restart_into_match, until the next flush
+ std::atomic<bool> restarts_kept = false;         // the runtime keeps the boot (allow_restarts)
+ std::atomic<bool> match_on = false;              // a match is on, for other threads
+@@ -94,7 +100,11 @@ void move_clock(int64_t us) {
  // This program into the hash: its file, or in a page the build id its linker stamped it with (webrtc.h). False when it
  // can't be read: the game check then has the version alone.
  bool add_own_program(netplay::Sha256& hash) {
@@ -25,7 +35,7 @@ index cd00f03..299901f 100644
      std::vector<uint8_t> id = netplay::page_build_id();
      hash.add(id.data(), id.size());
      return !id.empty();
-@@ -129,6 +136,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
+@@ -129,6 +139,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
      netplay::GameItem program;
      program.kind = netplay::ItemKind::Program;
      program.version = recomp::get_project_version().to_string();
@@ -35,7 +45,66 @@ index cd00f03..299901f 100644
      netplay::Sha256 exe;
      if (add_own_program(exe)) {
          program.code = first16(exe.finish());
-@@ -463,7 +473,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
+@@ -209,7 +222,10 @@ size_t save_size() {
+ // With set_extra_save, the program's own bytes go after the game's (netplay::join_save; none on a new save), and the
+ // game's part is exactly the game's save's size, so that they can be taken apart again.
+ std::vector<uint8_t> own_save() {
+-    std::vector<uint8_t> bytes = new_save ? std::vector<uint8_t>() : read_file(ultramodern::get_save_file_path());
++    // A match that takes up the last one's party goes on from that match's save.
++    std::filesystem::path from = take_up ? recomp::get_config_path() / "saves" / recomp::current_game_id() / "online.bin"
++                                         : ultramodern::get_save_file_path();
++    std::vector<uint8_t> bytes = new_save ? std::vector<uint8_t>() : read_file(from);
+     if (bytes.size() < save_size()) bytes.resize(save_size(), 0);
+     if (extra_take) {
+         if (save_size()) bytes.resize(save_size());
+@@ -288,6 +304,7 @@ netplay::Game make_game() {
+         mp_netplay_menu::hold(waiting);
+         if (hold) hold(waiting);
+     };
++    g.hold_text = mp_netplay_menu::hold_text;
+     g.show_message = [show = h.show_message](const std::string& title, const std::string& text) {
+         mp_netplay_menu::message(title, text);
+         if (show) show(title, text);
+@@ -315,7 +332,11 @@ bool start() {
+         }
+     }
+     if (match) {
+-        new_save = match->new_save;
++        // In a match come back to, the room's "new save" says there was no turn's save to go on from: the title, then,
++        // on the host's own save.
++        new_save = match->new_save && !match->config.resumed;
++        take_up = match->config.resumed && !match->new_save;
++        going_back = take_up;
+         current = std::make_unique<netplay::Session>(make_game(), match->config);
+         current->use_socket(std::move(match->socket), std::move(match->drop));
+         forward = std::move(match->forward);
+@@ -383,6 +404,25 @@ bool relaunch_into(netplay::Lobby::Match match, std::string& why) {
+     return true;
+ }
+ 
++// A player who had gone is back: a new copy of the program, which meets the others in the match's room (menu.h's
++// open_if_back), and this one quits.
++void meet_again() {
++#ifdef _WIN32
++    _putenv_s("MPNET_BACK", "1");
++#else
++    setenv("MPNET_BACK", "1", 1);
++#endif
++    std::string why;
++    std::fprintf(stderr, "[netplay] a player is back: this program starts again, to meet them in the match's room\n");
++    std::fflush(stdout);
++    std::fflush(stderr);
++    if (!netplay::start_again({}, why)) {
++        mp_netplay_menu::message("Online", "The match couldn't go on: " + why);
++        return;
++    }
++    ultramodern::quit();
++}
++
+ // The match start_over couldn't take the game back for: a new copy plays it, or the player hears why not.
+ void relaunch_pending() {
+     std::unique_ptr<netplay::Lobby::Match> match;
+@@ -463,7 +503,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
  void register_game() {
      is_registered = true;
  #ifdef LIBRECOMP_RESTART_GAME
@@ -49,8 +118,65 @@ index cd00f03..299901f 100644
          recomp::allow_restarts();  // before the game starts: the runtime keeps its boot
          restarts_kept = true;
      }
+@@ -476,6 +522,19 @@ void set_extra_save(std::function<std::vector<uint8_t>()> take, std::function<vo
+     extra_use = std::move(use);
+ }
+ 
++// The party a match takes up again counts as saved from the match's first frame: until it is on, a player who goes
++// must find it there still.
++void turn_saved(bool on) {
++    if (on) going_back = false;
++    party_saved = on || going_back;
++}
++
++bool take_up_party(bool take) {
++    bool on = take_up && match_on;
++    if (take) take_up = false;
++    return on;
++}
++
+ netplay::GameSet identity_before_start(const std::string& mod_game_id) { return identity_of(mod_game_id, false); }
+ 
+ void play_match(netplay::Lobby::Match match) {
+@@ -551,6 +610,11 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+     netplay::Result result = current->frame(rdram, local, agreed);
+     move_clock((paced ? current->pace_us() : 0) - fast_us);
+     if (result == netplay::Result::Ended) {
++        if (current->regroup()) {
++            meet_again();
++        } else {
++            mp_netplay_menu::match_over();
++        }
+         phase = Phase::Off;  // the game plays on alone
+         match_on = false;
+         mp_rewind::match_over();
+@@ -558,6 +622,7 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+         _return<uint32_t>(ctx, 0);
+         return;
+     }
++    mp_netplay_menu::match_alive(party_saved);
+     if (result == netplay::Result::Restarted) {
+         mp_netplay_menu::note("The games differed, so the match went back to the start of the turn.");
+     }
+diff --git a/src/netplay/engine_native.h b/src/netplay/engine_native.h
+index 4c7ca92..8536943 100644
+--- a/src/netplay/engine_native.h
++++ b/src/netplay/engine_native.h
+@@ -89,6 +89,12 @@ bool registered();
+ // Hooks member, so that a game built against an older engine's Hooks still links with this one.
+ void set_extra_save(std::function<std::vector<uint8_t>()> take, std::function<void(const std::vector<uint8_t>&)> use);
+ 
++// Coming back to a match (menu.h). The game says each frame whether its party has a turn's save in the match's save
++// (turn_saved), and asks whether this match takes that party up again (take_up_party, on every copy the same: true
++// until it is asked with take, which says the party is being taken up now).
++void turn_saved(bool on);
++bool take_up_party(bool take);
++
+ // The game check before the game has started (in the start menu's room): the program, the mods that are on for
+ // mod_game_id, the settings and the options. Not the ROM, which isn't loaded yet (its hash is the program's, and the
+ // match checks it again at connect).
 diff --git a/src/netplay/lobby.cpp b/src/netplay/lobby.cpp
-index 17750ac..b7ad2d0 100644
+index 17750ac..f1d88ee 100644
 --- a/src/netplay/lobby.cpp
 +++ b/src/netplay/lobby.cpp
 @@ -236,7 +236,9 @@ struct Lobby::State {
@@ -63,19 +189,144 @@ index 17750ac..b7ad2d0 100644
          for (auto& p : v.players) {
              if (!v.not_yet.empty()) break;
              if (p.check == Check::Waiting) v.not_yet = "Checking " + p.name + "'s game.";
+@@ -266,13 +268,14 @@ struct Lobby::State {
+     }
+ 
+     // The seat a new guest gets (-1: none); it takes the first free port.
+-    int seat_for(uint64_t id, Addr from) {
++    int seat_for(uint64_t id, Addr from, int had) {
+         if (go) return -1;
++        if (opt.back_seats && (had < 1 || had >= std::min(opt.back_seats, MAX_SEATS) || guests[had].in)) return -1;
+         int count = 1;
+         for (int s = 1; s < MAX_SEATS; s++) count += guests[s].in;
+         if (count >= opt.max_players) return -1;
+         for (int s = 1; s < MAX_SEATS; s++) {
+-            if (guests[s].in) continue;
++            if (guests[s].in || (opt.back_seats && s != had)) continue;
+             guests[s] = Guest{};
+             guests[s].in = true;
+             guests[s].id = id;
+@@ -327,10 +330,15 @@ struct Lobby::State {
+                 send(from, w);
+                 return;
+             }
++            r.u8();            // who it hears
++            int had = r.u8();  // the seat it had in the match this room takes up (0, or none said: a new player)
++            r.bad = false;
+             r.at = 16 + 8;  // the head and the id: the HI again
+-            s = seat_for(id, from);
++            s = seat_for(id, from, had);
+             if (s < 0) {
+-                host_bye(sock, from, id, go ? "The match has already started." : "The room is full.");
++                host_bye(sock, from, id, go ? "The match has already started."
++                                         : opt.back_seats ? "This room waits for a match's own players."
++                                                          : "The room is full.");
+                 return;
+             }
+         }
+@@ -567,6 +575,7 @@ struct Lobby::State {
+             if (o.heard && now - o.heard < LINK_HEARD_MS) hears |= uint8_t(1u << o.seat);
+         }
+         w.u8(hears);
++        w.u8(uint8_t(opt.back_seat));
+         send(host_addr, w);
+         // each other guest's LINK: 26 bytes to each of at most 3, every 100 ms
+         if (my_seat > 0) {
+diff --git a/src/netplay/lobby.h b/src/netplay/lobby.h
+index 47e2181..a8c405f 100644
+--- a/src/netplay/lobby.h
++++ b/src/netplay/lobby.h
+@@ -91,6 +91,10 @@ struct LobbyOptions {
+     uint64_t key = 0;        // the room's key; the match's too
+     int max_players = MAX_SEATS;
+     uint32_t give_up_ms = 10000;  // nothing heard for this long: the other side is gone
++    // The room where a match's players meet again (room_code.h, coming back): how many they are, and this one's seat in
++    // it. The host then gives each guest the seat it had, and nobody else one.
++    int back_seats = 0;
++    int back_seat = 0;
+     // A room code's (room_code.h): the host's punches to its guests, on the room's socket and thread. tick on every
+     // pass (about every 10 ms); other gets each datagram that is not the room's.
+     std::function<void(UdpSocket&)> tick;
 diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
-index 73a4127..5189815 100644
+index 73a4127..8d7661a 100644
 --- a/src/netplay/menu.cpp
 +++ b/src/netplay/menu.cpp
-@@ -8,6 +8,7 @@
+@@ -7,10 +7,13 @@
+ #include "menu.h"
  
  #include <atomic>
++#include <chrono>
  #include <cstdio>
 +#include <cstdlib>
  #include <filesystem>
  #include <fstream>
  #include <mutex>
-@@ -104,6 +105,9 @@ struct Page {
++#include <thread>
+ 
+ #include "recompui/recompui.h"
+ #include "base/ui_launcher.h"
+@@ -75,6 +78,60 @@ void store_saved(const Saved& s) {
+     f << "name=" << s.name << "\nport=" << s.port << "\naddress=" << s.address << "\n";
+ }
+ 
++// ---- the match to come back to ----
++
++constexpr int64_t BACK_MS = 75000;        // how long the match's players wait for each other in their room
++constexpr int64_t BACK_OPENS_S = 75;      // a match last played this long ago: the page opens by itself
++constexpr int64_t BACK_OFFERED_S = 600;   // and this long ago: the page still offers it
++
++struct Last {
++    netplay::RoomSecret secret{};  // the room's the match started from
++    int seat = 0, seats = 0, delay = 0;
++    std::string ports;
++    std::string names[netplay::MAX_SEATS];
++    bool turn = false;  // the party had a turn's save: it goes on from there
++};
++std::mutex last_mutex;
++bool last_on = false;  // a match that can be come back to is being played
++Last last;
++
++std::filesystem::path last_path() { return recomp::get_config_path() / "online_match.txt"; }
++
++void store_last(const Last& l) {
++    std::ofstream f(last_path(), std::ios::trunc);
++    f << "code=" << netplay::room_code_text(l.secret) << "\nseat=" << l.seat << "\nseats=" << l.seats
++      << "\ndelay=" << l.delay << "\nports=" << l.ports << "\nturn=" << (l.turn ? 1 : 0) << "\n";
++    for (int s = 0; s < l.seats; s++) f << "name" << s << "=" << l.names[s] << "\n";
++}
++
++// False when there is none, or it was last played more than max_age_s seconds ago.
++bool load_last(Last& l, int64_t max_age_s) {
++    std::error_code ec;
++    auto at = std::filesystem::last_write_time(last_path(), ec);
++    if (ec) return false;
++    auto age = std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - at);
++    if (age.count() > max_age_s) return false;
++    l = Last{};
++    bool code = false;
++    std::ifstream f(last_path());
++    std::string line;
++    while (std::getline(f, line)) {
++        size_t eq = line.find('=');
++        if (eq == std::string::npos) continue;
++        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
++        if (k == "code") code = netplay::read_room_code(v, l.secret) == netplay::CodeRead::Ok;
++        if (k == "seat") l.seat = std::atoi(v.c_str());
++        if (k == "seats") l.seats = std::atoi(v.c_str());
++        if (k == "delay") l.delay = std::atoi(v.c_str());
++        if (k == "ports") l.ports = v;
++        if (k == "turn") l.turn = v == "1";
++        if (k.size() == 5 && k.rfind("name", 0) == 0 && k[4] >= '0' && k[4] < '0' + netplay::MAX_SEATS) {
++            l.names[k[4] - '0'] = v;
++        }
++    }
++    return code && l.seats >= 2 && l.seats <= netplay::MAX_SEATS && l.seat >= 0 && l.seat < l.seats;
++}
++
+ // ---- the page ----
+ 
+ struct Page {
+@@ -104,10 +161,20 @@ struct Page {
      Label* links = nullptr;    // the pairs of guests whose pads will go through the host
      Button* start_button = nullptr;
      Button* ready_button = nullptr;
@@ -85,13 +336,34 @@ index 73a4127..5189815 100644
      bool ready = false;
      bool leaving = false;  // Leave was pressed: the page is rebuilt on the next tick, not under the button
  
-@@ -221,53 +225,75 @@ void code_join_pressed() {
+     netplay::RoomOpener opener;  // opening or joining a room, without holding the UI
++
++    // coming back to a match: its players meet in a room of its own (tick_back)
++    bool back = false;
++    Last back_to;
++    int64_t back_until = 0;
++    bool back_ports = false;  // the host has put the match's ports back
++    std::vector<Label*> back_lines;
+ };
+ 
+ Page& page() {
+@@ -205,6 +272,7 @@ netplay::OpenedRoom host_with_code(const RoomCodes& codes, netplay::LobbyOptions
+ netplay::OpenedRoom join_with_code(const RoomCodes& codes, const std::string& code, netplay::LobbyOptions o) {
+     netplay::OpenedRoom room;
+     room.lobby = codes.join(code, std::move(o), room.why);
++    room.code = code;
+     return room;
+ }
+ 
+@@ -221,53 +289,84 @@ void code_join_pressed() {
                    [codes = p.codes, code, o = options()] { return join_with_code(codes, code, o); });
  }
  
 -void show_home(const std::string& why) {
 +// The page is a few small ones: what to do, joining by code, and a direct connection for whoever has a port open.
 +enum class Home { Choose, Join, Direct };
++constexpr int BACK = 100;       // Page::go_to: not a home page, the match to come back to
++constexpr int BACK_TOLD = 101;  // the same, by a copy whose match ended for that: nobody to tell
 +
 +void show_home(const std::string& why, Home which) {
      Page& p = page();
@@ -143,7 +415,14 @@ index 73a4127..5189815 100644
 +        text(p.body, "Play with up to 3 friends, each on their own computer. Everyone needs the same version of the game.",
 +             theme::Typography::Body);
 +        p.name_in = field(p.body, "Your name", p.saved.name, 320.0f);
-+        if (p.codes.host) first = button(p.body, "Create room", ButtonStyle::Primary, code_host_pressed);
++        if (Last l; p.codes.host && load_last(l, BACK_OFFERED_S)) {
++            first = button(p.body, "Return to your match", ButtonStyle::Success, [] { page().go_to = BACK; });
++            text(p.body, "Did your game close? The others wait 1 minute for you.", theme::Typography::LabelMD);
++        }
++        if (p.codes.host) {
++            Button* b = button(p.body, "Create room", ButtonStyle::Primary, code_host_pressed);
++            if (!first) first = b;
++        }
 +        if (p.codes.join) button(p.body, "Join room", ButtonStyle::Primary, go(Home::Join));
 +        button(p.body, "Direct connection (advanced)", ButtonStyle::Tertiary, go(Home::Direct));
 +    } else if (which == Home::Join) {
@@ -195,7 +474,7 @@ index 73a4127..5189815 100644
  std::string check_text(const netplay::LobbyPlayer& pl) {
      switch (pl.check) {
          case netplay::Check::Waiting: return "checking the game…";
-@@ -277,21 +303,24 @@ std::string check_text(const netplay::LobbyPlayer& pl) {
+@@ -277,21 +376,24 @@ std::string check_text(const netplay::LobbyPlayer& pl) {
  }
  
  std::string player_line(const netplay::LobbyPlayer& pl, bool host_view) {
@@ -223,7 +502,7 @@ index 73a4127..5189815 100644
  }
  
  // Before the start: which two guests can't reach each other straight, so their pads go through the host.
-@@ -326,10 +355,20 @@ void build_room(const netplay::LobbyView& v) {
+@@ -326,10 +428,20 @@ void build_room(const netplay::LobbyView& v) {
      p.player_lines.clear();
      p.status = nullptr;
      p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
@@ -246,7 +525,7 @@ index 73a4127..5189815 100644
      if (v.host && !p.address_line.empty()) text(p.body, p.address_line, theme::Typography::LabelMD);
      if (v.stage == netplay::LobbyStage::Connecting) {
          text(p.body, "Waiting for the host to answer…", theme::Typography::Body);
-@@ -346,8 +385,32 @@ void build_room(const netplay::LobbyView& v) {
+@@ -346,8 +458,32 @@ void build_room(const netplay::LobbyView& v) {
              });
          }
      }
@@ -279,7 +558,7 @@ index 73a4127..5189815 100644
      text(p.body, "Controller ports", theme::Typography::Header3);
      for (int port = 0; port < netplay::PORTS; port++) {
          Element* r = row(p.body);
-@@ -358,7 +421,7 @@ void build_room(const netplay::LobbyView& v) {
+@@ -358,7 +494,7 @@ void build_room(const netplay::LobbyView& v) {
              continue;
          }
          std::vector<SelectOption> choices;
@@ -288,7 +567,7 @@ index 73a4127..5189815 100644
          for (auto& pl : v.players) {
              for (int c = 0; c < netplay::PORTS; c++) {
                  std::string who = std::to_string(pl.seat) + "." + std::to_string(c);
-@@ -404,23 +467,6 @@ void build_room(const netplay::LobbyView& v) {
+@@ -404,23 +540,6 @@ void build_room(const netplay::LobbyView& v) {
          text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
      }
  
@@ -312,7 +591,7 @@ index 73a4127..5189815 100644
      p.ctx.set_autofocus_element(first);
      first->focus();
  }
-@@ -437,7 +483,10 @@ void update_room(const netplay::LobbyView& v) {
+@@ -437,14 +556,45 @@ void update_room(const netplay::LobbyView& v) {
          p.differences->set_text(d);
      }
      if (p.links) p.links->set_text(links_text(v));
@@ -324,10 +603,209 @@ index 73a4127..5189815 100644
      if (p.start_button) p.start_button->set_enabled(v.can_start);
  }
  
-@@ -471,6 +520,12 @@ void tick() {
++// The match started by a room code can be come back to: what that takes, kept, and what its wait for a player needs.
++void keep_match(netplay::Lobby::Match& m) {
++    Page& p = page();
++    Last l;
++    l.seat = m.config.role == netplay::Role::Host ? 0 : m.config.want_seat;
++    l.delay = m.config.delay;
++    l.ports = m.config.port_map;
++    for (auto& pl : p.lobby->view().players) {  // by seat: the match's seats are theirs in turn
++        if (l.seats < netplay::MAX_SEATS) l.names[l.seats++] = pl.name;
++    }
++    if (p.back) {
++        l.secret = netplay::next_room_secret(p.back_to.secret);
++        l.turn = p.back_to.turn;
++        m.config.resumed = true;
++    } else if (netplay::read_room_code(p.room_code, l.secret) != netplay::CodeRead::Ok) {
++        l.seats = 0;  // a direct connection's: there is no mailbox to say one is back in
++    }
++    std::lock_guard<std::mutex> lock(last_mutex);
++    last_on = l.seats >= 2;
++    if (!last_on) return;
++    last = l;
++    store_last(l);
++    for (int s = 0; s < l.seats; s++) m.config.seat_name[s] = l.names[s];
++    m.config.someone_back = netplay::back_watch(netplay::next_room_secret(l.secret));
++}
++
+ // The game starts on the match: the first flush connects it (engine_native.cpp).
+ void start_match() {
+     Page& p = page();
+     netplay::Lobby::Match m = p.lobby->take_match();
++    keep_match(m);
++    p.back = false;
+     m.forward = std::move(p.forward);
+     p.lobby.reset();
+     mp_netplay::play_match(std::move(m));
+@@ -455,8 +605,156 @@ void start_match() {
+     });
+ }
+ 
++// ---- coming back to a match ----
++
++std::string back_name(int seat) {
++    const std::string& n = page().back_to.names[seat];
++    return n.empty() ? "Player " + std::to_string(seat + 1) : n;
++}
++
++void build_back() {
++    Page& p = page();
++    p.body->clear_children();
++    p.player_lines.clear();
++    p.back_lines.clear();
++    p.not_yet = p.differences = p.links = nullptr;
++    p.start_button = p.ready_button = p.copy_button = nullptr;
++    p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
++    p.shape.clear();
++    text(p.body, "Returning to the match", theme::Typography::Header1);
++    text(p.body, p.back_to.turn ? "It goes on from the start of the last turn, as soon as everyone is here."
++                                : "It starts again from the title, as soon as everyone is here.",
++         theme::Typography::Body);
++    for (int s = 0; s < p.back_to.seats; s++) p.back_lines.push_back(text(p.body, back_name(s), theme::Typography::Body));
++    p.status = text(p.body, "", theme::Typography::LabelMD);
++    Button* b = button(p.body, "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
++    p.ctx.set_autofocus_element(b);
++    b->focus();
++}
++
++// Opens the match's room (the host) or joins it, again and again while its host isn't there yet. say: this copy is the
++// one that was gone, so the others, still in the match, are told first.
++void open_back(bool say) {
++    Page& p = page();
++    netplay::LobbyOptions o = options();
++    o.back_seats = p.back_to.seats;
++    o.back_seat = p.back_to.seat;
++    netplay::RoomSecret next = netplay::next_room_secret(p.back_to.secret);
++    p.opener.start([say, o, next, until = p.back_until] {
++        netplay::OpenedRoom room;
++        if (say && !netplay::say_back(next, room.why)) return room;
++        while (true) {
++            room.lobby = o.back_seat == 0 ? netplay::host_by_secret(next, o, room.why)
++                                          : netplay::join_by_code(netplay::room_code_text(next), o, room.why);
++            if (room.lobby || netplay::now_ms() >= until) return room;
++            std::this_thread::sleep_for(std::chrono::milliseconds(500));
++        }
++    });
++}
++
++void start_back(bool say) {
++    Page& p = page();
++    if (!load_last(p.back_to, BACK_OFFERED_S)) {
++        show_home("That match is over.");
++        return;
++    }
++    p.back = true;
++    p.back_ports = false;
++    p.back_until = netplay::now_ms() + BACK_MS;
++    build_back();
++    open_back(say);
++}
++
++void end_back(const std::string& why) {
++    Page& p = page();
++    p.back = false;
++    p.opener.drop();
++    p.lobby.reset();
++    show_home(why);
++}
++
++void tick_back() {
++    Page& p = page();
++    int64_t left = p.back_until - netplay::now_ms();
++    if (p.leaving) {
++        p.leaving = false;
++        end_back("");
++        return;
++    }
++    if (p.opener.working()) {
++        netplay::OpenedRoom room;
++        if (p.opener.take(room)) {
++            if (!room.lobby) {
++                match_over();
++                end_back("Couldn't return to the match: " + room.why);
++                return;
++            }
++            p.lobby = std::move(room.lobby);
++            if (p.back_to.seat != 0) p.lobby->set_ready(true);
++        }
++    }
++    netplay::LobbyView v;
++    if (p.lobby) v = p.lobby->view();
++    if (p.lobby && v.stage == netplay::LobbyStage::Started) {
++        start_match();
++        return;
++    }
++    if (p.lobby && v.stage == netplay::LobbyStage::Closed) {
++        p.lobby.reset();
++        if (left <= 0 || p.back_to.seat == 0) {
++            match_over();
++            end_back(v.why);
++            return;
++        }
++        open_back(false);  // the host's room went: it may be back in a moment
++    }
++    bool here[netplay::MAX_SEATS] = {};
++    here[p.back_to.seat] = true;
++    for (auto& pl : v.players) {
++        if (pl.seat >= 0 && pl.seat < netplay::MAX_SEATS) here[pl.seat] = true;
++    }
++    std::string missing;
++    for (int s = 0; s < p.back_to.seats; s++) {
++        if (!here[s]) missing += (missing.empty() ? "" : ", ") + back_name(s);
++        if (size_t(s) < p.back_lines.size()) {
++            p.back_lines[s]->set_text(back_name(s) + (s == p.back_to.seat ? " (you)" : here[s] ? ": here" : ": waiting…"));
++        }
++    }
++    if (left <= 0) {
++        match_over();
++        end_back(missing.empty() ? "The match couldn't start again."
++                                 : missing + " didn't come back in time, so the match is over for everyone.");
++        return;
++    }
++    if (p.status) {
++        p.status->set_text(missing.empty() ? "Starting…"
++                                           : "Waiting for " + missing + "… " + std::to_string((left + 999) / 1000) + " s");
++    }
++    if (p.lobby && v.host && missing.empty()) {
++        if (!p.back_ports) {
++            p.back_ports = true;
++            std::string rest = p.back_to.ports;
++            for (int port = 0; port < netplay::PORTS; port++) {
++                size_t comma = rest.find(',');
++                p.lobby->set_port(port, rest.substr(0, comma));
++                rest = comma == std::string::npos ? "-" : rest.substr(comma + 1);
++            }
++            p.lobby->set_delay(p.back_to.delay);
++            p.lobby->set_new_save(!p.back_to.turn);  // here: whether the party starts again from the title
++        } else if (v.can_start) {
++            p.lobby->start();
++        } else if (!v.not_yet.empty() && p.status) {
++            p.status->set_text(v.not_yet);
++        }
++    }
++}
++
+ void tick() {
+     Page& p = page();
++    if (p.back) {
++        tick_back();
++        return;
++    }
+     if (p.opener.working()) {
+         netplay::OpenedRoom room;
+         if (!p.opener.take(room)) return;
+@@ -471,6 +769,19 @@ void tick() {
          p.ready = false;
          p.shape.clear();
      }
++    if (p.go_to == BACK || p.go_to == BACK_TOLD) {
++        bool say = p.go_to == BACK;
++        p.go_to = -1;
++        remember();
++        start_back(say);
++        return;
++    }
 +    if (p.go_to >= 0) {
 +        Home to = Home(p.go_to);
 +        p.go_to = -1;
@@ -337,7 +815,24 @@ index 73a4127..5189815 100644
      if (p.leaving) {
          p.leaving = false;
          p.lobby.reset();  // says goodbye
-@@ -623,7 +678,13 @@ void overlay_show() {
+@@ -546,6 +857,7 @@ struct Overlay {
+     ContextId ctx = ContextId::null();
+     Label* label = nullptr;
+     bool waiting = false;
++    std::string waiting_text;
+     std::string note;
+     int64_t note_until = 0;
+     bool hiding = false;
+@@ -557,7 +869,7 @@ Overlay& overlay() {
+ }
+ 
+ std::string overlay_line(Overlay& o) {
+-    if (o.waiting) return "Waiting for the other players…";
++    if (o.waiting) return o.waiting_text.empty() ? "Waiting for the other players…" : o.waiting_text;
+     if (netplay::now_ms() < o.note_until) return o.note;
+     return "";
+ }
+@@ -623,7 +935,13 @@ void overlay_show() {
  }  // namespace
  
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id) {
@@ -352,7 +847,7 @@ index 73a4127..5189815 100644
      Page& p = page();
      p.game_id = std::move(game_id);
      p.mod_game_id = std::move(mod_game_id);
-@@ -636,9 +697,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
+@@ -636,9 +954,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
          };
      }
  #ifdef __EMSCRIPTEN__
@@ -364,7 +859,7 @@ index 73a4127..5189815 100644
  }
  
  void set_room_codes(RoomCodes codes) { page().codes = std::move(codes); }
-@@ -647,6 +708,11 @@ bool game_pages_on() {
+@@ -647,6 +965,11 @@ bool game_pages_on() {
  #ifdef __EMSCRIPTEN__
      return false;  // a page can't start the game again into the match (relaunch.h)
  #else
@@ -376,11 +871,63 @@ index 73a4127..5189815 100644
      return mp_netplay::registered() && netplay::online_menu_on() && page().codes.host && page().codes.join;
  #endif
  }
+@@ -689,6 +1012,51 @@ netplay::RoomPages& game_pages() {
+     return pages;
+ }
+ 
++void match_alive(bool turn_saved) {
++    static int64_t written = 0;
++    std::lock_guard<std::mutex> lock(last_mutex);
++    int64_t now = netplay::now_ms();
++    if (!last_on || (turn_saved == last.turn && now - written < 10000)) return;
++    written = now;
++    last.turn = turn_saved;
++    store_last(last);
++}
++
++void match_over() {
++    std::lock_guard<std::mutex> lock(last_mutex);
++    last_on = false;
++    std::error_code ec;
++    std::filesystem::remove(last_path(), ec);
++}
++
++void open_if_back() {
++    const char* env = std::getenv("MPNET_BACK");
++    bool told = env && std::string(env) == "1";  // the match this copy was in ended for its players to meet again
++    bool press = env && std::string(env) == "press";  // a test's: Return to your match, pressed by itself
++#ifdef _WIN32
++    _putenv_s("MPNET_BACK", "");
++#else
++    unsetenv("MPNET_BACK");
++#endif
++    Last l;
++    if (!page().codes.host || !load_last(l, told ? BACK_OFFERED_S : BACK_OPENS_S)) return;
++    later([told, press] {
++        // once the start menu is up, which shows itself after its options are made
++        for (int i = 0; i < 600 && !exited && !is_context_shown(get_launcher_context_id()); i++) {
++            std::this_thread::sleep_for(std::chrono::milliseconds(50));
++        }
++        if (exited) return;
++        if (told) page().go_to = BACK_TOLD;
++        if (press) page().go_to = BACK;
++        open_page();
++    });
++}
++
++void hold_text(const std::string& text) {
++    std::lock_guard<std::mutex> lock(overlay().m);
++    overlay().waiting_text = text;
++}
++
+ void hold(bool waiting) {
+     {
+         std::lock_guard<std::mutex> lock(overlay().m);
 diff --git a/src/netplay/menu.h b/src/netplay/menu.h
-index b7682c8..cc0d69c 100644
+index b7682c8..6412031 100644
 --- a/src/netplay/menu.h
 +++ b/src/netplay/menu.h
-@@ -36,6 +36,11 @@ namespace mp_netplay_menu {
+@@ -36,6 +36,20 @@ namespace mp_netplay_menu {
  // set MPNET_ONLINE=1 (netplay::online_menu_on).
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id);
  
@@ -389,14 +936,255 @@ index b7682c8..cc0d69c 100644
 +bool prepare(std::u8string game_id, std::string mod_game_id);
 +void open();
 +
++// Coming back to a match (room_code.h). The match being played by a room code is kept in online_match.txt, with its
++// players' seats: match_alive writes it again now and then, saying whether the party has a turn's save to go on from,
++// and match_over drops it. A player whose program closed finds "Return to your match" on the page, which opens by
++// itself for a while after (open_if_back: the start menu calls it once, when it is up). The copies still playing, told
++// that somebody is back, start the program again with MPNET_BACK=1, and open_if_back takes them to the match's room.
++void match_alive(bool turn_saved);
++void match_over();
++void open_if_back();
++
  // Room codes (the hole punch through a mailbox): when set, the page offers "Host with a room code" and a Room code
  // field. Each runs on a thread of its own and may take seconds; null with why when it fails. add_option sets
  // room_code.h's (host_by_code, join_by_code) unless MPNET_MAILBOX=off; set_room_codes replaces them.
+@@ -57,6 +71,7 @@ bool game_pages_on();
+ netplay::RoomPages& game_pages();
+ 
+ // The match's boxes over the game (engine_native.cpp calls these; any thread).
++void hold_text(const std::string& text);                       // what that box says ("": the usual words)
+ void hold(bool waiting);                                       // waiting for a player: a box until it ends
+ void message(const std::string& title, const std::string& text);  // the match is over, can't join: OK to close
+ void note(const std::string& text);                            // a few seconds at the top, the game plays on
+diff --git a/src/netplay/netplay.h b/src/netplay/netplay.h
+index 60115d2..d2d581c 100644
+--- a/src/netplay/netplay.h
++++ b/src/netplay/netplay.h
+@@ -93,6 +93,8 @@ struct Game {
+     // While a frame waits for the others (true, again every 16 ms or so) and once it stops (false): the game keeps
+     // its window showing the last picture and answering.
+     std::function<void(bool waiting)> hold_screen;
++    // What such a wait says ("": the usual words), given before hold_screen: who is missing, and for how long yet.
++    std::function<void(const std::string& text)> hold_text;
+     // Tells the player why the match ended or was refused.
+     std::function<void(const std::string& title, const std::string& text)> show_message;
+     // This copy's picture's width over its height (0 or none: the game has no window shape). The match plays by the
+@@ -126,6 +128,12 @@ struct Config {
+     // a guest, a test tool: reach the other guest in seat s at peer_via[s] (port 0: where the host says it is)
+     Addr peer_via[MAX_SEATS];
+     uint32_t give_up_ms = 60000;  // without the frame for this long, the match ends (3x before the first frames)
++    // A match a player can come back to (room_code.h, coming back): what the box says while one is missing, and whether
++    // one has said they are back, asked about every step of that wait: the match then ends (Session::regroup) for every
++    // copy to meet in a new room.
++    std::string seat_name[MAX_SEATS];
++    std::function<bool()> someone_back;
++    bool resumed = false;         // the match goes on from the last one's save
+ };
+ 
+ // The settings from the environment (MPNET_*: docs/netplay.md lists them). role Off when neither MPNET_HOST,
+@@ -177,6 +185,9 @@ public:
+     // Says goodbye to the others (the match ends for them).
+     void leave();
+ 
++    // Whether the match ended because a player who had gone is back: every copy meets them in a new room.
++    bool regroup() const;
++
+     int seat() const;
+     int seats() const;
+     // This copy's input delay now: the report frame() took at frame t is for t + delay(), read right after it. It
+diff --git a/src/netplay/relaunch.cpp b/src/netplay/relaunch.cpp
+index ea5660d..1ac2f9f 100644
+--- a/src/netplay/relaunch.cpp
++++ b/src/netplay/relaunch.cpp
+@@ -295,6 +295,16 @@ bool hand_over(Lobby::Match match, const std::vector<std::string>& args, std::st
+ #endif
+ }
+ 
++bool start_again(const std::vector<std::string>& args, std::string& why) {
++#if defined(__EMSCRIPTEN__)
++    (void)args;
++    why = "a page can't start itself again";
++    return false;
++#else
++    return spawn(args, why, nullptr);
++#endif
++}
++
+ int wait_child(int64_t child) {
+ #if defined(_WIN32)
+     HANDLE h = reinterpret_cast<HANDLE>(intptr_t(child));
+diff --git a/src/netplay/relaunch.h b/src/netplay/relaunch.h
+index 1585837..10d2f36 100644
+--- a/src/netplay/relaunch.h
++++ b/src/netplay/relaunch.h
+@@ -42,6 +42,8 @@ bool parse_match_text(const std::string& text, HandedMatch& out, std::string& wh
+ // match is lost then, its socket closed. child gets the new copy's process (wait_child), when asked for.
+ bool hand_over(Lobby::Match match, const std::vector<std::string>& args, std::string& why, int64_t* child = nullptr,
+                int linger_ms = 1000);
++// Starts a new copy of this program with no match: this one is about to quit. False, with why, when it couldn't.
++bool start_again(const std::vector<std::string>& args, std::string& why);
+ // Waits for a copy hand_over started to end: its exit code (-1 when it can't tell).
+ int wait_child(int64_t child);
+ 
+diff --git a/src/netplay/room_code.cpp b/src/netplay/room_code.cpp
+index d466b41..562a382 100644
+--- a/src/netplay/room_code.cpp
++++ b/src/netplay/room_code.cpp
+@@ -1,6 +1,8 @@
+ // room_code.h says what this is.
+ #include "room_code.h"
+ 
++#include <algorithm>
++
+ #include "mailbox.h"
+ #include "sha256.h"
+ #include "stun.h"  // random_bytes
+@@ -97,6 +99,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
+     return "\"" + std::string(text) + "\" isn't a room code: one is 12 letters and digits, like K7PM-4XQ2-HT9C.";
+ }
+ 
++RoomSecret next_room_secret(const RoomSecret& secret) {
++    auto h = derive(secret, "mpnet-return");
++    RoomSecret s;
++    std::copy_n(h.begin(), s.size(), s.begin());
++    return s;
++}
++
++bool say_back(const RoomSecret& next, std::string& why, const RoomCodeOptions& opt) {
++    Mailbox mailbox(next.data(), next.size(), opt.mailbox);
++    std::string detail;
++    if (mailbox.post("b", detail)) return true;
++    why = mailbox_why(opt.mailbox, detail);
++    return false;
++}
++
++std::function<bool()> back_watch(const RoomSecret& next, const RoomCodeOptions& opt) {
++    auto mailbox = std::make_shared<std::unique_ptr<Mailbox>>();
++    return [mailbox, next, server = opt.mailbox] {
++        if (server.empty()) return false;
++        if (!*mailbox) *mailbox = std::make_unique<Mailbox>(next.data(), next.size(), server);
++        std::string text;
++        while ((*mailbox)->take(text, 0)) {
++            if (text == "b") return true;
++        }
++        return false;
++    };
++}
++
+ uint64_t room_code_key(const RoomSecret& secret) {
+     auto h = derive(secret, "mpnet-key");
+     uint64_t k = 0;
+@@ -238,10 +268,22 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+     return Lobby::join(std::move(sock), rtc::peer_addr(peer), std::move(options));
+ }
+ 
++std::unique_ptr<Lobby> host_by_secret(const RoomSecret&, LobbyOptions, std::string& why, const RoomCodeOptions&) {
++    why = "A page can't come back to a match.";
++    return nullptr;
++}
++
+ #else  // the desktop: the hole punch
+ 
+ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std::string& why,
+                                     const RoomCodeOptions& opt) {
++    RoomSecret secret = new_room_secret();
++    code = room_code_text(secret);
++    return host_by_secret(secret, std::move(options), why, opt);
++}
++
++std::unique_ptr<Lobby> host_by_secret(const RoomSecret& secret, LobbyOptions options, std::string& why,
++                                      const RoomCodeOptions& opt) {
+     if (opt.mailbox.empty()) {
+         why = "Room codes are off (MPNET_MAILBOX=off). Host by address and port instead.";
+         return nullptr;
+@@ -252,14 +294,12 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
+         return nullptr;
+     }
+     Candidates mine = gather(sock, opt.gather);
+-    RoomSecret secret = new_room_secret();
+     auto side = std::make_shared<HostSide>(secret, opt.mailbox, mine, opt.punch);
+     std::string detail;
+     if (!side->mailbox.post(note('h', mine), detail)) {
+         why = mailbox_why(opt.mailbox, detail);
+         return nullptr;
+     }
+-    code = room_code_text(secret);
+     options.key = room_code_key(secret);
+     options.tick = [side](UdpSocket& s) {
+         std::string text;
+@@ -302,6 +342,13 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+         std::string text;
+         if (mailbox.take(text, 250)) found = read_note(text, 'h', host);
+     }
++    // A room where a match's players meet again may have been opened before: its last host's line is the one there.
++    while (found && options.back_seats) {
++        std::string text;
++        Candidates later;
++        if (!mailbox.take(text, 500)) break;
++        if (read_note(text, 'h', later)) host = later;
++    }
+     if (!found) {
+         std::string trouble = mailbox.trouble();
+         why = !trouble.empty() ? mailbox_why(opt.mailbox, trouble)
+diff --git a/src/netplay/room_code.h b/src/netplay/room_code.h
+index 6e2800d..f50b570 100644
+--- a/src/netplay/room_code.h
++++ b/src/netplay/room_code.h
+@@ -20,6 +20,7 @@
+ 
+ #include <array>
+ #include <cstdint>
++#include <functional>
+ #include <memory>
+ #include <string>
+ #include <string_view>
+@@ -58,5 +59,16 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
+                                     const RoomCodeOptions& opt = room_code_options());
+ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions options, std::string& why,
+                                     const RoomCodeOptions& opt = room_code_options());
++// host_by_code with a secret that is there already.
++std::unique_ptr<Lobby> host_by_secret(const RoomSecret& secret, LobbyOptions options, std::string& why,
++                                      const RoomCodeOptions& opt = room_code_options());
++
++// Coming back to a match. Its players meet again in a room of its own, whose secret every one of them can work out from
++// the match's room's (next_room_secret): nobody types a code, and nothing said in the first room's mailbox is there. A
++// player whose program closed says so in that room's mailbox (say_back); the copies still in the match, waiting for
++// them, look there (back_watch: true once somebody has said it; the first call opens the mailbox, none waits).
++RoomSecret next_room_secret(const RoomSecret& secret);
++bool say_back(const RoomSecret& next, std::string& why, const RoomCodeOptions& opt = room_code_options());
++std::function<bool()> back_watch(const RoomSecret& next, const RoomCodeOptions& opt = room_code_options());
+ 
+ }  // namespace netplay
 diff --git a/src/netplay/session.cpp b/src/netplay/session.cpp
-index 82f61aa..a052367 100644
+index 82f61aa..64d99eb 100644
 --- a/src/netplay/session.cpp
 +++ b/src/netplay/session.cpp
-@@ -775,7 +775,7 @@ struct Session::State {
+@@ -105,6 +105,7 @@ constexpr uint32_t LINK_SPAN = 64;       // a live link's PEER: the reports of t
+ constexpr int WAIT_STEP_MS = 1;          // a frame waiting for a report: steps this long, woken at once by a packet
+ constexpr int64_t HOLD_AFTER_MS = 50;    // a wait this long shows the hold
+ constexpr int64_t HOLD_EVERY_MS = 16;
++constexpr int64_t MISSING_AFTER_MS = 2500;  // and one this long names who is missing, and asks whether they are back
+ // Repair (his Lobby v2 group 7).
+ constexpr uint32_t RS_TRIES = 3;
+ constexpr uint32_t RS_CHECK = 60;        // frames a repair must hold before its tries are given back
+@@ -138,7 +139,7 @@ float aspect_of(uint32_t bits) {
+     return (a >= 4.0f / 3.0f - 0.001f && a <= 4.0f) ? a : 0.0f;
+ }
+ enum RsKind : uint8_t { RS_AREAS = 1, RS_DIFF, RS_ASK_PFP, RS_PFP, RS_ASK_PCS, RS_PCS };
+-enum EndCode : uint8_t { END_NONE = 0, END_LEFT = 1, END_TIMEOUT = 2, END_DESYNC = 3 };
++enum EndCode : uint8_t { END_NONE = 0, END_LEFT = 1, END_TIMEOUT = 2, END_DESYNC = 3, END_REGROUP = 4 };
+ constexpr uint16_t TOO_MANY = 0xFFFF;
+ 
+ struct Writer {
+@@ -588,6 +589,7 @@ struct Session::State {
+     BlobOut set_out;
+     BlobIn start_in;
+     uint32_t end_code = END_NONE;
++    bool missing_said = false;  // this frame's wait said who is missing
+     // recording / replay
+     FILE* rec = nullptr;
+     std::vector<uint8_t> match_save;  // the save the match started from (the host's), for the recording
+@@ -775,7 +777,7 @@ struct Session::State {
      bool host_connect() {
          host = true;
          seat = 0;
@@ -405,7 +1193,134 @@ index 82f61aa..a052367 100644
          if (!open_socket()) {
              return false;
          }
-@@ -2963,7 +2963,11 @@ Config config_from_env(std::string& error) {
+@@ -1603,7 +1605,12 @@ struct Session::State {
+                 break;
+             case BYE:
+                 if (started && !ended) {
+-                    end_match(END_LEFT, "Player " + std::to_string(s + 1) + " left the match");
++                    uint8_t code = r.u8();
++                    if (code == END_REGROUP || code == END_TIMEOUT) {
++                        end_match(code, code == END_REGROUP ? REGROUP : gone_for_good());
++                    } else {
++                        end_match(END_LEFT, "Player " + std::to_string(s + 1) + " left the match");
++                    }
+                 }
+                 break;
+         }
+@@ -1799,6 +1806,10 @@ struct Session::State {
+             case BYE:
+                 if (started && !ended) {
+                     uint8_t code = r.u8();
++                    if (code == END_REGROUP || code == END_TIMEOUT) {
++                        end_match(code, code == END_REGROUP ? REGROUP : gone_for_good());
++                        break;
++                    }
+                     end_match(code == END_DESYNC ? END_DESYNC : END_LEFT,
+                               code == END_DESYNC ? "The game went out of step and couldn't be repaired"
+                                                  : "The host ended the match");
+@@ -1846,7 +1857,9 @@ struct Session::State {
+                 g_diff_known = false;
+             }
+         }
+-        if (ended_code != END_NONE && !ended) {
++        if ((ended_code == END_REGROUP || ended_code == END_TIMEOUT) && !ended) {
++            end_match(ended_code, ended_code == END_REGROUP ? REGROUP : gone_for_good());
++        } else if (ended_code != END_NONE && !ended) {
+             end_match(ended_code, ended_code == END_DESYNC ? "The game went out of step and couldn't be repaired"
+                                                            : "The host ended the match");
+         }
+@@ -1961,6 +1974,36 @@ struct Session::State {
+         }
+     }
+ 
++    // Why a match ends whose missing player said they are back (cfg.someone_back): no box, the copies meet again.
++    static constexpr const char* REGROUP = "a player who had gone is back";
++
++    // The seat the frame waits for: the host's when nothing comes from it (every other guest's reports may come by it),
++    // else the first whose report isn't here.
++    int missing_seat() const {
++        if (!host && now_ms() - peers[0].heard > MISSING_AFTER_MS - HOLD_AFTER_MS) {
++            return 0;
++        }
++        for (int s = 0; s < seats; s++) {
++            if (s != seat && reps[s].upto <= played) {
++                return s;
++            }
++        }
++        return -1;
++    }
++    std::string missing_name() const {
++        int s = missing_seat();
++        if (s < 0) {
++            return "A player";
++        }
++        return cfg.seat_name[s].empty() ? "Player " + std::to_string(s + 1) : cfg.seat_name[s];
++    }
++    std::string gone_for_good() const {
++        if (!cfg.someone_back) {
++            return host ? "A player stopped answering" : "The host stopped answering";
++        }
++        return missing_name() + " didn't come back in time, so the match is over for everyone.";
++    }
++
+     void end_match(uint32_t code, const std::string& why) {
+         if (ended) {
+             return;
+@@ -1978,7 +2021,7 @@ struct Session::State {
+                 send(s, w);
+             }
+         }
+-        if (game.show_message) {
++        if (game.show_message && code != END_REGROUP) {
+             game.show_message("The match is over", why);
+         }
+     }
+@@ -2674,15 +2717,34 @@ struct Session::State {
+             if (now - t0 > HOLD_AFTER_MS) {
+                 if (!holding) stats.waits++;
+                 holding = true;
++                if (cfg.someone_back && now - t0 > MISSING_AFTER_MS && now - last_hold >= HOLD_EVERY_MS) {
++                    if (!missing_said) {
++                        missing_said = true;
++                        say("frame %u: %s is missing", t, missing_name().c_str());
++                    }
++                    if (game.hold_text) {
++                        int64_t left = std::max<int64_t>(int64_t(cfg.give_up_ms) * (played < 60 ? 3 : 1) - (now - t0), 0);
++                        game.hold_text("Waiting for " + missing_name() + " to come back… " +
++                                       std::to_string((left + 999) / 1000) + " s");
++                    }
++                    if (cfg.someone_back()) {
++                        end_match(END_REGROUP, REGROUP);
++                        break;
++                    }
++                }
+                 hold(true, last_hold);
+             }
+             if (gave_up(t0)) {
+-                end_match(END_TIMEOUT, host ? "A player stopped answering" : "The host stopped answering");
++                end_match(END_TIMEOUT, gone_for_good());
+                 break;
+             }
+             sock_wait(WAIT_STEP_MS);
+             pump(false);
+         }
++        if (missing_said && game.hold_text) {
++            game.hold_text("");
++        }
++        missing_said = false;
+         if (holding) {
+             hold(false, last_hold);
+             stats.wait_max_ms = std::max<uint32_t>(stats.wait_max_ms, uint32_t(now_ms() - t0));
+@@ -2860,6 +2922,8 @@ void Session::leave() {
+     }
+ }
+ 
++bool Session::regroup() const { return s_->end_code == END_REGROUP; }
++
+ int Session::seat() const { return s_->seat; }
+ int Session::seats() const { return s_->seats; }
+ int Session::delay() const { return int(s_->delay); }
+@@ -2963,7 +3027,11 @@ Config config_from_env(std::string& error) {
      return c;
  }
  

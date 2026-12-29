@@ -359,7 +359,8 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     // Online play's page (runtime-patches/netplay.patch, the engine's menu.cpp), for a player with all three ROMs: a room
     // compares them. src/online.cpp first gives the engine every game's hooks. MPNET_ONLINE=0 hides it.
     combined_online_init();
-    if (mp_netplay_menu::prepare(game.game_id, game.mod_game_id)) {
+    const bool plays_online = mp_netplay_menu::prepare(game.game_id, game.mod_game_id);
+    if (plays_online) {
         menu->add_option("Multiplayer Online", [] { launcher.online(); });
     }
     menu->add_setup_controls_option();
@@ -370,6 +371,9 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.check();
     l.say(l.all_in() ? "" : "Load the US ROM of each game (.z64, .v64 or .n64).");
     l.show();
+    if (plays_online && l.all_in()) {
+        mp_netplay_menu::open_if_back(); // a match this program closed in the middle of, or left for its players to meet
+    }
 }
 
 namespace {

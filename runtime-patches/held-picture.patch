@@ -1,0 +1,100 @@
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+index dc0eb5c..cfe6f91 100644
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -24,6 +24,7 @@
+ #endif
+ 
+ namespace RT64 {
++    bool pictureHeld(); // rt64_state.cpp
+     // PresentQueue
+ 
+     PresentQueue::PresentQueue() {
+@@ -266,18 +267,24 @@ namespace RT64 {
+                         shownAgain = (frameCounters.count > 1) && frameCounters.shown;
+                     }
+ 
++                    // A held picture (rt64_hold_picture) is shown again all the same, once a present, from its own target.
++                    const bool heldAgain = shownAgain && pictureHeld();
++                    if (heldAgain) {
++                        shownAgain = false;
++                    }
++
+                     // The workload thread resizes the manager's targets as it draws (RenderTarget::resize() frees their
+                     // textures), so where this frame's own target is the first one drawn (without MSAA, or with nothing
+                     // interpolated) it is held as for a frame with none interpolated, and let go once that frame is drawn,
+                     // before an interpolated frame is waited for, which that thread draws holding it. Unheld, a resize as
+                     // Turok's page let its game go after the boot shaders freed the textures the present had just taken,
+                     // and Firefox stopped on a call through the freed texture's wrapper.
+-                    if (!shownAgain && ((frameCounters.count == 1) || (!usingMSAA && (frameCounters.count > 1)))) {
++                    if (heldAgain || (!shownAgain && ((frameCounters.count == 1) || (!usingMSAA && (frameCounters.count > 1))))) {
+                         lockedWorkloadMutex = true;
+                         ext.sharedResources->workloadMutex.lock();
+                     }
+ 
+-                    framesToPresent = shownAgain ? 0 : frameCounters.count;
++                    framesToPresent = shownAgain ? 0 : heldAgain ? 1 : frameCounters.count;
+                 }
+                 else {
+                     lockedWorkloadMutex = true;
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 5da818c..f7edea7 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -8,6 +8,7 @@
+ #include <cinttypes>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstring>
+ 
+ #if defined(_MSC_VER) && !defined(__clang__)
+@@ -34,7 +35,19 @@
+ #define MI_INTR_DP          0x00000020
+ #define MI_INTR_SP          0x00000001
+ 
++namespace {
++    std::atomic<bool> heldPicture = false;
++}
++
++extern "C" void rt64_hold_picture(int on) {
++    heldPicture = (on != 0);
++}
++
+ namespace RT64 {
++    bool pictureHeld() {
++        return heldPicture;
++    }
++
+     const float ShiftScaleMap[] = {
+         1.0f,
+         1.0f / 2.0f,
+@@ -2541,7 +2554,8 @@ namespace RT64 {
+         }
+         
+         // We only push a new present event to the timeline when it's necessary.
+-        if (fromEarlyPresent || viDifferent || fbChangesMade || screenChangesMade) {
++        const bool heldAgain = pictureHeld() && newVI.visible();
++        if (fromEarlyPresent || viDifferent || fbChangesMade || screenChangesMade || heldAgain) {
+             // Push a new renderer event to the timeline for presenting this VI.
+             present.screenVI = shownVI;
+             advancePresent(present, false);
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+index 9f0f0b2..15d866a 100644
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -34,7 +34,14 @@
+ #include "rt64_rdp_tmem.h"
+ #include "rt64_workload_queue.h"
+ 
++// While on, the picture shown is presented again at every VI with nothing new drawn: the menus over it (RecompFrontend's
++// render hook) are drawn at each present, and a game that stands still draws none. An online match waiting for a player
++// turns it on, to say so (src/online.cpp, in Mario Party Trinity).
++extern "C" void rt64_hold_picture(int on);
++
+ namespace RT64 {
++    bool pictureHeld();
++
+     struct Application;
+     struct Interpreter;
+     

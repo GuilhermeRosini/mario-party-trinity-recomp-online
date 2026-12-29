@@ -63,6 +63,9 @@ extern "C" void mp1_set_play_aspect_source(float (*source)());
 // __wrap_mp_netplay_flush first (the linker's wrap, cmake/inject.cmake).
 extern "C" void __real_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx);
 
+// The renderer's (RT64's rt64_state.cpp, runtime-patches/held-picture.patch).
+extern "C" void rt64_hold_picture(int on);
+
 // src/combined.cpp: the program's own files a game reads (the guests' minigame records, the Mini-Game Room's played
 // list), as bytes, and taking the host's for the match.
 std::vector<uint8_t> combined_own_files();
@@ -177,11 +180,37 @@ namespace {
     }
 }
 
+namespace {
+    // MP3's GwSystem and flags, for a party a match can take up again after a player has gone (the engine's menu.h,
+    // coming back to a match; mp3-patches/online_resume.c).
+    constexpr gpr PLAY_MODE = gpr(int32_t(0x800CD058)); // s8, 1 a party
+    constexpr gpr SAVE_MODE = gpr(int32_t(0x800CD06A)); // s8, the pause menu's: 0 every turn, 1 this turn, 2 don't
+    constexpr gpr FLAGS = gpr(int32_t(0x800CC153));     // u8 each 8: 0, the party being played has a suspended copy
+
+    // Each frame of MP3's in a match: its party is saved at every turn's start, whatever the pause menu said (the game's
+    // state, the same on every PC), and the engine hears whether it has been.
+    void keep_party_saved(uint8_t* rdram) {
+        const bool party = MEM_B(0, PLAY_MODE) == 1;
+        if (party && MEM_B(0, SAVE_MODE) != 0) {
+            MEM_B(0, SAVE_MODE) = 0;
+        }
+        mp_netplay::turn_saved(party && (MEM_BU(0, FLAGS) & 1) != 0);
+    }
+}
+
+// s32 combined_online_resume(s32 take), a native at 0x8F001014 (mp3-patches/online_resume.c declares it).
+extern "C" void combined_online_resume(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = mp_netplay::take_up_party(uint32_t(ctx->r4) != 0) ? 1 : 0;
+}
+
 extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     const gpr io = ctx->r4;
     const int slot = ultramodern::slots::active();
     start_watch::running(); // before the match's wait for the other players
     combined_boot_sound_sets(rdram, slot); // before the frame is checked against the other players'
+    if (slot == 0 && mp_netplay::match_on_now()) {
+        keep_party_saved(rdram);
+    }
     __real_mp_netplay_flush(rdram, ctx);
     hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
     if (slot == 0) {
@@ -240,6 +269,14 @@ void combined_online_init() {
             out.emplace_back(key, value_text(recompui::config::get_graphics_config().get_option_value(key)));
         }
         return out;
+    };
+    // The renderer draws the menus over a new picture only, and a match that waits for a player makes none: the box that
+    // says who it waits for would never show.
+    h.hold_screen = [mp3_hold = mp3.hold_screen](bool waiting) {
+        rt64_hold_picture(waiting ? 1 : 0);
+        if (mp3_hold) {
+            mp3_hold(waiting);
+        }
     };
     mp2_set_play_aspect_source(match_aspect);
     mp1_set_play_aspect_source(match_aspect);

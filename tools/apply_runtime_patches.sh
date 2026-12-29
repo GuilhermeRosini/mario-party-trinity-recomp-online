@@ -16,6 +16,8 @@
 # runtime-patches/netplay.patch goes into MP3's engine, the one whose netplay the program has: the game check goes by
 # tools/compat_id.sh's code of what the program was built from, not its file's, so Linux and Windows can play together,
 # and the Online page is for every player (src/launcher.cpp opens it).
+# runtime-patches/held-picture.patch goes into MP3's rt64: while an online match waits for a player (src/online.cpp), the
+# last picture is presented again, so the box saying so shows over it.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
 set -euo pipefail
@@ -56,8 +58,11 @@ for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-re
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||
         apply $game/lib/mario-party-engine engine.patch src/process_threads.cpp
 done
+apply lib/mario-party-3-recomp/lib/rt64 held-picture.patch
 apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 apply lib/mario-party-3-recomp same-math.patch src/game/retarget.cpp
 apply lib/mario-party-3-recomp/lib/mario-party-engine netplay.patch src/netplay/engine_native.cpp \
-    src/netplay/lobby.cpp src/netplay/menu.cpp src/netplay/menu.h src/netplay/session.cpp
+    src/netplay/engine_native.h src/netplay/lobby.cpp src/netplay/lobby.h src/netplay/menu.cpp src/netplay/menu.h \
+    src/netplay/netplay.h src/netplay/relaunch.cpp src/netplay/relaunch.h src/netplay/room_code.cpp \
+    src/netplay/room_code.h src/netplay/session.cpp

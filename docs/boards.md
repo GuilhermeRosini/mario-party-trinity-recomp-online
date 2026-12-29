@@ -101,7 +101,8 @@ minigame left the player, which the board, back, pays where it gives an Item min
 0x8F000FC0 the castle's Sound Room's, 0x8F000FC8, 0x8F000FCC, 0x8F000FD0, 0x8F000FD8, 0x8F000FEC, 0x8F000FF0, 0x8F000FF8,
 0x8F000FFC, 0x8F001008, 0x8F00100C and 0x8F001010 the coin bank's, 0x8F000FF4 Yoshi's colours' (`docs/characters.md`), and
 0x8F000FD4 and 0x8F000FDC party setup's choice of minigames' (`docs/menus.md`). 0x8F000FE0 is the engine's
-`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
+`recomp_hud_sprite_nudge` (`mp3-patches/minigame_toggles.c`). 0x8F001014 is `combined_online_resume(take)`, whether an online
+match goes on from the last one's party (`mp3-patches/online_resume.c`). 0x8F001000 is `combined_rom_read(dst, src, size)`, the
 sound driver's ROM read (`mp3-patches/end_music.c`; The party's end, below).
 
 ## What the patch does with it

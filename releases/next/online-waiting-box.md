@@ -1,0 +1,1 @@
+- **The box saying who an online match waits for now shows.** It was drawn only with a new picture, and a match that waits makes none.

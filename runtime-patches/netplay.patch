@@ -1,5 +1,5 @@
 diff --git a/src/netplay/engine_native.cpp b/src/netplay/engine_native.cpp
-index cd00f03..5816ba3 100644
+index cd00f03..1918609 100644
 --- a/src/netplay/engine_native.cpp
 +++ b/src/netplay/engine_native.cpp
 @@ -46,6 +46,9 @@
@@ -22,7 +22,15 @@ index cd00f03..5816ba3 100644
  std::atomic<bool> start_over_asked = false;      // restart_into_match, until the next flush
  std::atomic<bool> restarts_kept = false;         // the runtime keeps the boot (allow_restarts)
  std::atomic<bool> match_on = false;              // a match is on, for other threads
-@@ -94,7 +100,11 @@ void move_clock(int64_t us) {
+@@ -77,6 +83,7 @@ int64_t fast_us = 0;      // MPNET_FAST_US: test, this copy's clock runs this mu
+ bool paced = true;        // MPNET_NO_PACE=1: test, the pace is not taken (the numbers before it was)
+ std::function<std::vector<uint8_t>()> extra_take;  // set_extra_save
+ std::function<void(const std::vector<uint8_t>&)> extra_use;
++std::function<bool(const uint8_t*, const uint8_t*)> repairable;  // set_repairable
+ 
+ // The pace (Session::pace_us) moves the runtime's VI clock, which paces the game's frames: a copy ahead of the others
+ // has its next frames come that much later. A sleep here would not: the VIs stay on their times, and the game just
+@@ -94,7 +101,11 @@ void move_clock(int64_t us) {
  // This program into the hash: its file, or in a page the build id its linker stamped it with (webrtc.h). False when it
  // can't be read: the game check then has the version alone.
  bool add_own_program(netplay::Sha256& hash) {
@@ -35,7 +43,7 @@ index cd00f03..5816ba3 100644
      std::vector<uint8_t> id = netplay::page_build_id();
      hash.add(id.data(), id.size());
      return !id.empty();
-@@ -129,6 +139,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
+@@ -129,6 +140,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
      netplay::GameItem program;
      program.kind = netplay::ItemKind::Program;
      program.version = recomp::get_project_version().to_string();
@@ -45,7 +53,7 @@ index cd00f03..5816ba3 100644
      netplay::Sha256 exe;
      if (add_own_program(exe)) {
          program.code = first16(exe.finish());
-@@ -209,7 +222,10 @@ size_t save_size() {
+@@ -209,7 +223,10 @@ size_t save_size() {
  // With set_extra_save, the program's own bytes go after the game's (netplay::join_save; none on a new save), and the
  // game's part is exactly the game's save's size, so that they can be taken apart again.
  std::vector<uint8_t> own_save() {
@@ -57,7 +65,14 @@ index cd00f03..5816ba3 100644
      if (bytes.size() < save_size()) bytes.resize(save_size(), 0);
      if (extra_take) {
          if (save_size()) bytes.resize(save_size());
-@@ -288,6 +304,7 @@ netplay::Game make_game() {
+@@ -282,12 +299,14 @@ netplay::Game make_game() {
+     g.use_save = play_on_save;
+     g.turn_save = h.turn_save;
+     g.restart = h.restart;
++    g.repairable = repairable;
+     g.window_aspect = mp_display_list::picture_aspect;
+     // the menu's boxes over the game (menu.h), and the game's own if it has them
+     g.hold_screen = [hold = h.hold_screen](bool waiting) {
          mp_netplay_menu::hold(waiting);
          if (hold) hold(waiting);
      };
@@ -65,7 +80,7 @@ index cd00f03..5816ba3 100644
      g.show_message = [show = h.show_message](const std::string& title, const std::string& text) {
          mp_netplay_menu::message(title, text);
          if (show) show(title, text);
-@@ -315,7 +332,11 @@ bool start() {
+@@ -315,7 +334,11 @@ bool start() {
          }
      }
      if (match) {
@@ -78,7 +93,7 @@ index cd00f03..5816ba3 100644
          current = std::make_unique<netplay::Session>(make_game(), match->config);
          current->use_socket(std::move(match->socket), std::move(match->drop));
          forward = std::move(match->forward);
-@@ -383,6 +404,25 @@ bool relaunch_into(netplay::Lobby::Match match, std::string& why) {
+@@ -383,6 +406,25 @@ bool relaunch_into(netplay::Lobby::Match match, std::string& why) {
      return true;
  }
  
@@ -104,7 +119,7 @@ index cd00f03..5816ba3 100644
  // The match start_over couldn't take the game back for: a new copy plays it, or the player hears why not.
  void relaunch_pending() {
      std::unique_ptr<netplay::Lobby::Match> match;
-@@ -463,7 +503,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
+@@ -463,7 +505,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
  void register_game() {
      is_registered = true;
  #ifdef LIBRECOMP_RESTART_GAME
@@ -118,7 +133,16 @@ index cd00f03..5816ba3 100644
          recomp::allow_restarts();  // before the game starts: the runtime keeps its boot
          restarts_kept = true;
      }
-@@ -476,6 +522,19 @@ void set_extra_save(std::function<std::vector<uint8_t>()> take, std::function<vo
+@@ -471,11 +519,28 @@ void register_game() {
+ }
+ bool registered() { return is_registered; }
+ 
++void set_repairable(std::function<bool(const uint8_t* own, const uint8_t* hosts)> check) {
++    repairable = std::move(check);
++}
++
+ void set_extra_save(std::function<std::vector<uint8_t>()> take, std::function<void(const std::vector<uint8_t>&)> use) {
+     extra_take = std::move(take);
      extra_use = std::move(use);
  }
  
@@ -138,7 +162,7 @@ index cd00f03..5816ba3 100644
  netplay::GameSet identity_before_start(const std::string& mod_game_id) { return identity_of(mod_game_id, false); }
  
  void play_match(netplay::Lobby::Match match) {
-@@ -551,6 +610,11 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+@@ -551,6 +616,11 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
      netplay::Result result = current->frame(rdram, local, agreed);
      move_clock((paced ? current->pace_us() : 0) - fast_us);
      if (result == netplay::Result::Ended) {
@@ -150,7 +174,7 @@ index cd00f03..5816ba3 100644
          phase = Phase::Off;  // the game plays on alone
          match_on = false;
          mp_rewind::match_over();
-@@ -558,6 +622,7 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+@@ -558,6 +628,7 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
          _return<uint32_t>(ctx, 0);
          return;
      }
@@ -159,13 +183,17 @@ index cd00f03..5816ba3 100644
          mp_netplay_menu::note("The games differed, so the match went back to the start of the turn.");
      }
 diff --git a/src/netplay/engine_native.h b/src/netplay/engine_native.h
-index 4c7ca92..8536943 100644
+index 4c7ca92..a5edef5 100644
 --- a/src/netplay/engine_native.h
 +++ b/src/netplay/engine_native.h
-@@ -89,6 +89,12 @@ bool registered();
+@@ -89,6 +89,16 @@ bool registered();
  // Hooks member, so that a game built against an older engine's Hooks still links with this one.
  void set_extra_save(std::function<std::vector<uint8_t>()> take, std::function<void(const std::vector<uint8_t>&)> use);
  
++// Whether a repair's memory is one the game can go on from (netplay::Game::repairable). Before the match; not a Hooks
++// member, as set_extra_save.
++void set_repairable(std::function<bool(const uint8_t* own, const uint8_t* hosts)> check);
++
 +// Coming back to a match (menu.h). The game says each frame whether its party has a turn's save in the match's save
 +// (turn_saved), and asks whether this match takes that party up again (take_up_party, on every copy the same: true
 +// until it is asked with take, which says the party is being taken up now).
@@ -957,10 +985,16 @@ index b7682c8..6412031 100644
  void message(const std::string& title, const std::string& text);  // the match is over, can't join: OK to close
  void note(const std::string& text);                            // a few seconds at the top, the game plays on
 diff --git a/src/netplay/netplay.h b/src/netplay/netplay.h
-index 60115d2..d2d581c 100644
+index 60115d2..cf464d2 100644
 --- a/src/netplay/netplay.h
 +++ b/src/netplay/netplay.h
-@@ -93,6 +93,8 @@ struct Game {
+@@ -90,9 +90,14 @@ struct Game {
+     // frame everywhere (frame then returns Restarted, and the next frame is the new match's 0).
+     std::function<std::vector<uint8_t>()> turn_save;
+     std::function<void(const std::vector<uint8_t>&)> restart;
++    // Whether a repair that makes this copy's RDRAM (own, the noise blanked in both) into the host's is one the game
++    // can go on from: not when the two hold different processes, say, whose locals are not in RDRAM. None: always.
++    std::function<bool(const uint8_t* own, const uint8_t* hosts)> repairable;
      // While a frame waits for the others (true, again every 16 ms or so) and once it stops (false): the game keeps
      // its window showing the last picture and answering.
      std::function<void(bool waiting)> hold_screen;
@@ -969,7 +1003,7 @@ index 60115d2..d2d581c 100644
      // Tells the player why the match ended or was refused.
      std::function<void(const std::string& title, const std::string& text)> show_message;
      // This copy's picture's width over its height (0 or none: the game has no window shape). The match plays by the
-@@ -126,6 +128,12 @@ struct Config {
+@@ -126,6 +131,12 @@ struct Config {
      // a guest, a test tool: reach the other guest in seat s at peer_via[s] (port 0: where the host says it is)
      Addr peer_via[MAX_SEATS];
      uint32_t give_up_ms = 60000;  // without the frame for this long, the match ends (3x before the first frames)
@@ -982,7 +1016,7 @@ index 60115d2..d2d581c 100644
  };
  
  // The settings from the environment (MPNET_*: docs/netplay.md lists them). role Off when neither MPNET_HOST,
-@@ -177,6 +185,9 @@ public:
+@@ -177,6 +188,9 @@ public:
      // Says goodbye to the others (the match ends for them).
      void leave();
  
@@ -1156,7 +1190,7 @@ index 6e2800d..f50b570 100644
  
  }  // namespace netplay
 diff --git a/src/netplay/session.cpp b/src/netplay/session.cpp
-index 82f61aa..64d99eb 100644
+index 82f61aa..7e1db76 100644
 --- a/src/netplay/session.cpp
 +++ b/src/netplay/session.cpp
 @@ -105,6 +105,7 @@ constexpr uint32_t LINK_SPAN = 64;       // a live link's PEER: the reports of t
@@ -1229,10 +1263,26 @@ index 82f61aa..64d99eb 100644
              end_match(ended_code, ended_code == END_DESYNC ? "The game went out of step and couldn't be repaired"
                                                             : "The host ended the match");
          }
-@@ -1961,6 +1974,36 @@ struct Session::State {
+@@ -1947,6 +1960,13 @@ struct Session::State {
+             return;
+         }
+         std::vector<uint8_t> save = game.turn_save ? game.turn_save() : std::vector<uint8_t>{};
++        // A match players can come back to: everyone meets again on the last turn's save, as when one had gone. Not one
++        // that has only just done so, which would go out of step there again.
++        if (!game.restart && cfg.someone_back && !(cfg.resumed && agreed_upto < REGROUP_AFTER)) {
++            say("%s: everyone meets again on the last turn's save", why.c_str());
++            end_match(END_REGROUP, "the copies' games differed");
++            return;
++        }
+         if (!game.restart || save.empty() || stats.restarts >= MAX_RESTARTS) {
+             say("%s, and %s: the match ends", why.c_str(),
+                 !game.restart ? "the game can't restart" : save.empty() ? "there is no turn save yet" : "it restarted 3 times");
+@@ -1961,6 +1981,38 @@ struct Session::State {
          }
      }
  
++    static constexpr uint32_t REGROUP_AFTER = 1800;  // frames: a minute of play
++
 +    // Why a match ends whose missing player said they are back (cfg.someone_back): no box, the copies meet again.
 +    static constexpr const char* REGROUP = "a player who had gone is back";
 +
@@ -1266,7 +1316,7 @@ index 82f61aa..64d99eb 100644
      void end_match(uint32_t code, const std::string& why) {
          if (ended) {
              return;
-@@ -1978,7 +2021,7 @@ struct Session::State {
+@@ -1978,7 +2030,7 @@ struct Session::State {
                  send(s, w);
              }
          }
@@ -1275,7 +1325,42 @@ index 82f61aa..64d99eb 100644
              game.show_message("The match is over", why);
          }
      }
-@@ -2674,15 +2717,34 @@ struct Session::State {
+@@ -2306,9 +2358,7 @@ struct Session::State {
+                 g_got[id] = 1;
+                 g_got_n++;
+                 g_rs_bytes += PIECE_SIZE;
+-                uint32_t lo = id * PIECE_SIZE;
+-                mask.write_outside(rdram, lo, q, PIECE_SIZE);  // never into this copy's noise
+-                std::memcpy(rs_mem.data() + lo, q, PIECE_SIZE);
++                std::memcpy(rs_mem.data() + size_t(id) * PIECE_SIZE, q, PIECE_SIZE);
+             }
+         }
+     }
+@@ -2323,6 +2373,7 @@ struct Session::State {
+             own[b] = area_hash(rs_mem.data(), b);
+         }
+         save_rdram(rdram, played, "repair");
++        const std::vector<uint8_t> before = game.repairable ? rs_mem : std::vector<uint8_t>{};
+         g_rs_bytes = 0;
+         g_rs_ok = 0;
+         g_diff_known = false;
+@@ -2345,6 +2396,15 @@ struct Session::State {
+                 }
+                 say("repair %u: %zu areas, %u pieces (%u bytes) taken: %s", g_rs_seq, g_diff.size(), g_got_n,
+                     g_rs_bytes, ok ? "they match the host's now" : "they STILL differ");
++                if (ok && game.repairable && !game.repairable(before.data(), rs_mem.data())) {
++                    say("repair %u: the game can't go on from it: its processes aren't the host's", g_rs_seq);
++                    ok = false;
++                }
++                for (uint32_t id = 0; ok && id < g_got.size(); id++) {
++                    if (g_got[id]) {  // never into this copy's noise
++                        mask.write_outside(rdram, id * PIECE_SIZE, rs_mem.data() + size_t(id) * PIECE_SIZE, PIECE_SIZE);
++                    }
++                }
+                 break;
+             }
+             if (now - last >= 30) {
+@@ -2674,15 +2734,34 @@ struct Session::State {
              if (now - t0 > HOLD_AFTER_MS) {
                  if (!holding) stats.waits++;
                  holding = true;
@@ -1311,7 +1396,7 @@ index 82f61aa..64d99eb 100644
          if (holding) {
              hold(false, last_hold);
              stats.wait_max_ms = std::max<uint32_t>(stats.wait_max_ms, uint32_t(now_ms() - t0));
-@@ -2860,6 +2922,8 @@ void Session::leave() {
+@@ -2860,6 +2939,8 @@ void Session::leave() {
      }
  }
  
@@ -1320,7 +1405,7 @@ index 82f61aa..64d99eb 100644
  int Session::seat() const { return s_->seat; }
  int Session::seats() const { return s_->seats; }
  int Session::delay() const { return int(s_->delay); }
-@@ -2963,7 +3027,11 @@ Config config_from_env(std::string& error) {
+@@ -2963,7 +3044,11 @@ Config config_from_env(std::string& error) {
      return c;
  }
  

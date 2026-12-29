@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -198,6 +199,35 @@ namespace {
     }
 }
 
+namespace {
+    // Whether two copies' memories hold the same processes, in the list the game that plays keeps them in (HuPrcCreate:
+    // the first at the address below, the next at each one's start). A process runs on a native stack of its own
+    // (the engine's process_threads.cpp), which a repair of the memory neither makes nor ends: MP3 crashed after one that
+    // took a process away. Such a match goes back to its last turn's save instead.
+    bool same_processes(const uint8_t* own, const uint8_t* hosts) {
+        constexpr uint32_t FIRST[GAMES] = { 0x000BBA8C, 0x000EB8EC, 0x000E23CC };
+        constexpr uint32_t RDRAM = 0x00800000;
+        const int slot = ultramodern::slots::active();
+        if (slot < 0 || slot >= GAMES) {
+            return true;
+        }
+        uint32_t at = FIRST[slot];
+        for (int i = 0; i < 1000; i++) {
+            uint32_t a, b;
+            std::memcpy(&a, own + at, 4); // a word is as the PC's in RDRAM
+            std::memcpy(&b, hosts + at, 4);
+            if (a != b) {
+                return false;
+            }
+            at = a & 0x1FFFFFFF;
+            if (a == 0 || at >= RDRAM || at % 4 != 0) {
+                return true;
+            }
+        }
+        return true;
+    }
+}
+
 // s32 combined_online_resume(s32 take), a native at 0x8F001014 (mp3-patches/online_resume.c declares it).
 extern "C" void combined_online_resume(uint8_t*, recomp_context* ctx) {
     ctx->r2 = mp_netplay::take_up_party(uint32_t(ctx->r4) != 0) ? 1 : 0;
@@ -281,6 +311,7 @@ void combined_online_init() {
     mp2_set_play_aspect_source(match_aspect);
     mp1_set_play_aspect_source(match_aspect);
     mp_netplay::set_extra_save(combined_own_files, combined_use_own_files);
+    mp_netplay::set_repairable(same_processes);
     for (int i = 0; i < GAMES; i++) {
         fprintf(stderr, "[combined] online: %s's noise list %zu ranges, %s, patches' state 0x%X\n", NAMES[i],
             games[i].noise.size(), games[i].dynamic_noise ? "its own noise each frame" : "no noise of its own",

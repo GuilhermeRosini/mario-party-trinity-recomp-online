@@ -9368,7 +9368,8 @@ namespace {
     // minigame's).
     bool mp2_boot_sound_set = false;
     // The top of a stack of combined.cpp's own for its calls of a guest's code, in the guest's RDRAM past the 4 MB the
-    // game uses (and past the display lists MP2's patches move there, up to 0x80700000).
+    // game uses (and past the display lists MP2's patches move there, up to 0x80700000). Left out of online play's
+    // check of the games' memory (src/online.cpp), so nothing of the game's state may be kept there.
     constexpr gpr GUEST_CALL_STACK = addr(0x807FFF00);
     // MP2's audio microcode, with MP3's copy of its party's end's song kept beside it first (end_music).
     RspExitReason mp2_audio_task(uint8_t* rdram, uint32_t ucode_addr) {

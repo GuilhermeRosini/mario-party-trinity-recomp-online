@@ -212,6 +212,13 @@ void combined_online_init() {
     h = {};
     mp1_init_netplay();
     games[2] = taken(h);
+    // What a sound call of combined.cpp's leaves on its stack (GUEST_CALL_STACK, 0x807FFF00) in the guest's RDRAM: a
+    // pointer into the sound heap among it, which differs from PC to PC. An MP1 minigame's first frame was repaired for
+    // that word alone. Nothing else of the guests' is kept there.
+    for (const int guest : { 1, 2 }) {
+        games[guest].noise.push_back({ { 0x007FF000u, 0x00800000u }, -1,
+            "the stack of combined.cpp's sound calls (guest_sound): spent words, the sound heap's pointers among them" });
+    }
 
     h = mp3;
     h.noise.clear();

@@ -3,12 +3,12 @@
 Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 people**, each on their own PC, with Linux
 and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
-> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.1)
+> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.2)
 > for Linux and Windows. It has not been tried on a real Windows PC or between two homes yet, so expect problems.
 
 ## How to play online
 
-1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.1)** for
+1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.2)** for
    Linux or Windows. Everyone needs the same version.
 2. **Add your own ROMs**, the USA releases of Mario Party 1, 2 and 3. Each player uses their own; this project provides
    none.
@@ -32,9 +32,6 @@ Change any of them on the *Controls* tab of the settings: the pictures follow. T
 menus only, so nobody gets to aim with it in a minigame.
 
 ### Playing with a controller
-
-> The PlayStation buttons on screen, and □ (X on an Xbox controller) as B, come in the version after v0.9.1. In v0.9.1 a
-> controller shows the Nintendo 64's buttons, B is ○ and □ is C Right; the rest of the table is the same.
 
 Plug it in at any time, even in the middle of a match: whichever you used last, the keyboard or the controller, decides
 which buttons the games show. With a **PlayStation controller** they are its own ("press ✕!"); with any other, the
@@ -71,7 +68,7 @@ so you can start with one, two or three.
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
 | Room with a code, in the menu | Works between copies on one PC, through the real room-code service on the internet |
 | Computer players in the places nobody has | Works with one, two and three people |
-| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. In v0.9.1, Mario Party 1's *Controls* pages and pause screen still show some of the Nintendo 64's buttons. |
+| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. |
 | Controllers | Tested with simulated controllers only: a PlayStation one plugged in, used in turn with the keyboard and unplugged in the middle of an online match, and an Xbox one offline. A real DualShock 4 is not tested yet. |
 | Three and four players | Works on one PC, two of the four copies on Windows through Wine: turns and minigames on a board |
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |

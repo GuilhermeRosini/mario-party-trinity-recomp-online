@@ -11958,6 +11958,9 @@ void combined_use_own_files(const std::vector<uint8_t>& bytes) {
         records::own() = records::kept();
     }
     own_files_online = true;
+    // MP2 and MP1 boot after this, each on a new save: theirs keeps who the computer plays, set by the controllers it was
+    // made with, so two players' own could differ, and the match was repaired as either game came up.
+    recomp::slots::set_new_saves(true);
     records::kept().clear();
     played_minigames().clear();
     combined_board_records::use_hosts();

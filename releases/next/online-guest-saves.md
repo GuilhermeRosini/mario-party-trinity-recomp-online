@@ -1,0 +1,1 @@
+- **Mario Party 1 and 2 start alike for every online player.** Each game's own save keeps which players the computer plays, set by the controllers plugged in when it was made, so two players' could differ and the match stopped to repair it. Online, both games now start on a new save that every player shares; your own is neither read nor changed.

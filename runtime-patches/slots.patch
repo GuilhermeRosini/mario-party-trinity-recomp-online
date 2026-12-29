@@ -2,7 +2,7 @@ diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/
 index 22557e4..87751cd 100644
 --- a/librecomp/include/librecomp/game.hpp
 +++ b/librecomp/include/librecomp/game.hpp
-@@ -140,6 +140,51 @@ namespace recomp {
+@@ -140,6 +140,54 @@ namespace recomp {
      void start(const Configuration& cfg);
  
      SaveType get_save_type();
@@ -46,6 +46,9 @@ index 22557e4..87751cd 100644
 +        void set_restart_hook(void (*hook)(uint8_t* rdram));
 +        // Whether a game was started: false where the program quit from its launcher.
 +        bool game_ran();
++        // For an online match: a slot booted from then on starts on a new save, the same for every player, kept at
++        // saves/<game>/online.bin. The player's own save of that game is neither read nor written.
++        void set_new_saves(bool on);
 +    }
 +    // Called by slots::switch_to only.
 +    bool wait_for_saves();
@@ -297,7 +300,7 @@ index 1a7b37c..7f339e8 100644
      MEM_B(0, ram_address) = *rom_addr++;
      MEM_B(1, ram_address) = *rom_addr++;
      MEM_B(2, ram_address) = *rom_addr++;
-@@ -240,6 +244,63 @@ void read_save_file() {
+@@ -240,6 +244,76 @@ void read_save_file() {
      }
  }
  
@@ -349,7 +352,20 @@ index 1a7b37c..7f339e8 100644
 +    std::swap(save_context.save_file_path, pi_slots[to].save_file_path);
 +}
 +
++static bool new_slot_saves = false;
++
++void recomp::slots::set_new_saves(bool on) {
++    new_slot_saves = on;
++}
++
 +void recomp::init_slot_saving() {
++    if (new_slot_saves) {
++        set_save_file_path(recomp::current_game_id(), u8"online");
++        std::filesystem::create_directories(save_context.save_file_path.parent_path());
++        std::lock_guard lock{ save_context.save_buffer_mutex };
++        save_context.save_buffer.assign(get_save_size(recomp::get_save_type()), 0);
++        return;
++    }
 +    set_save_file_path(u8"", recomp::current_game_id());
 +    {
 +        std::lock_guard lock{ save_context.save_buffer_mutex };
@@ -361,7 +377,7 @@ index 1a7b37c..7f339e8 100644
  void ultramodern::init_saving(RDRAM_ARG1) {
      set_save_file_path(u8"", recomp::current_game_id());
  
-@@ -277,7 +338,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
+@@ -277,7 +351,9 @@ void do_dma(RDRAM_ARG PTR(OSMesgQueue) mq, gpr rdram_address, uint32_t physical_
              recomp::do_rom_read(rdram, rdram_address, physical_addr, size);
  
              // Send a message to the mq to indicate that the transfer completed
@@ -372,7 +388,7 @@ index 1a7b37c..7f339e8 100644
          } else if (physical_addr >= recomp::sram_base) {
              if (!recomp::sram_allowed()) {
                  ultramodern::error_handling::message_box("Attempted to use SRAM saving with other save type");
-@@ -428,3 +491,29 @@ size_t put_back_save(const uint8_t* from) {
+@@ -428,3 +504,29 @@ size_t put_back_save(const uint8_t* from) {
      }
      return sizeof(size) + size;
  }

@@ -1,8 +1,8 @@
 diff --git a/src/main/main.cpp b/src/main/main.cpp
-index b68a9c8..209f179 100644
+index a4de7e9..103552c 100644
 --- a/src/main/main.cpp
 +++ b/src/main/main.cpp
-@@ -365,7 +365,12 @@ std::vector<recomp::GameEntry> supported_games = {
+@@ -355,7 +355,12 @@ std::vector<recomp::GameEntry> supported_games = {
          .internal_name = "MarioParty3",
          .display_name = "Mario Party 3",
          .game_id = u8"marioparty3.n64.us.1.0",
@@ -15,7 +15,7 @@ index b68a9c8..209f179 100644
          // 16 Kbit of EEPROM (the decomp's src/eeprom.c).
          .save_type = recomp::SaveType::Eep16k,
          .thumbnail_bytes = std::span<const char>(icon_bytes),
-@@ -431,8 +436,30 @@ static std::string game_thread_name(const OSThread* t) {
+@@ -421,8 +426,32 @@ static std::string game_thread_name(const OSThread* t) {
  // needs nobody at the window. Needs the ROM already stored.
  static bool autoboot = false;
  
@@ -31,6 +31,8 @@ index b68a9c8..209f179 100644
 +    void end();
 +}
 +void combined_launcher_update();
++// The player's pad, with what the mouse presses in the games' menus (its src/menu_mouse.cpp).
++bool combined_get_input(int player, uint16_t* buttons, float* x, float* y);
 +#endif
 +
  void on_launcher_update(recompui::LauncherMenu*) {
@@ -46,7 +48,7 @@ index b68a9c8..209f179 100644
      if (!autoboot || done) {
          return;
      }
-@@ -450,6 +477,7 @@ void on_launcher_update(recompui::LauncherMenu*) {
+@@ -440,6 +469,7 @@ void on_launcher_update(recompui::LauncherMenu*) {
  // Online menu), which shows only to a tester who set MPNET_ONLINE=1. A page has no Mods and no Exit, as
  // add_default_options() leaves them out there (N64Recomp-browser's patches/RecompFrontend.patch): a page has no mods,
  // and a program that ends leaves the page dead.
@@ -54,7 +56,7 @@ index b68a9c8..209f179 100644
  static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp::GameEntry& game) {
      menu->add_start_game_or_load_rom_option();
      mp_netplay_menu::add_option(menu, game.game_id, game.mod_game_id);
-@@ -460,11 +488,24 @@ static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp
+@@ -450,11 +480,24 @@ static void add_start_menu_options(recompui::GameOptionsMenu* menu, const recomp
      menu->add_exit_option();
  #endif
  }
@@ -79,7 +81,7 @@ index b68a9c8..209f179 100644
      mp_launcher_background::set(menu, std::span<const char>(launcher_background_bytes));
  }
  
-@@ -491,6 +532,10 @@ int main(int argc, char** argv) {
+@@ -481,6 +524,10 @@ int main(int argc, char** argv) {
          }
      }
  
@@ -90,7 +92,7 @@ index b68a9c8..209f179 100644
      recomp::Version project_version{};
      if (!recomp::Version::from_string(version_string, project_version)) {
          ultramodern::error_handling::message_box(("Invalid version string: " + version_string).c_str());
-@@ -521,6 +566,12 @@ int main(int argc, char** argv) {
+@@ -511,6 +558,12 @@ int main(int argc, char** argv) {
      }
  #endif
  
@@ -103,7 +105,7 @@ index b68a9c8..209f179 100644
  #ifdef _WIN32
      timeBeginPeriod(1);
      SetConsoleOutputCP(CP_UTF8);
-@@ -539,6 +590,9 @@ int main(int argc, char** argv) {
+@@ -529,6 +582,9 @@ int main(int argc, char** argv) {
      // From here a crash in a Windows build writes a report and a minidump into the config folder and names them in a
      // box (lib/mario-party-engine/src/crash_report.cpp).
      mp_crash_report::install(recompui::file::get_app_folder_path(), std::string{ marioparty::program_name } + " v" + version_string);
@@ -113,7 +115,19 @@ index b68a9c8..209f179 100644
      // The scene words a crash report reads from the game's RAM: omovl, omovlhis (12 entries) and omovlhisidx.
      mp_crash_report::scenes(0x800CE200, 0x800D2010, 0x800A1768, 12);
  
-@@ -663,5 +717,15 @@ int main(int argc, char** argv) {
+@@ -604,7 +660,11 @@ int main(int argc, char** argv) {
+ 
+     ultramodern::input::callbacks_t input_callbacks{
+         .poll_input = recompinput::poll_inputs,
++#ifdef COMBINED_LAUNCHER
++        .get_input = combined_get_input,
++#else
+         .get_input = recompinput::profiles::get_n64_input,
++#endif
+         .set_rumble = recompinput::set_rumble,
+         .get_connected_device_info = get_connected_device_info,
+     };
+@@ -653,5 +713,15 @@ int main(int argc, char** argv) {
      timeEndPeriod(1);
  #endif
  

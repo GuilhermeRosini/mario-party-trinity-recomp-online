@@ -28,8 +28,14 @@ the Nintendo 64's buttons, in their texts and in the minigames' instructions:
 | Left Shift | B | | Enter | Start |
 | Q | Z | | E, R | L, R |
 
-Change any of them on the *Controls* tab of the settings: the pictures follow. The mouse works in the program's own
-menus only, so nobody gets to aim with it in a minigame.
+Change any of them on the *Controls* tab of the settings: the pictures follow.
+
+### The mouse
+
+Point and click in the menus, the games' own too: the title screen, your file and name, the party's setup, the
+castle, the Mini-Game Room, a minigame's rules, and the messages, choices and pause on a board. The left button chooses
+(A), the right one goes back (B) and the wheel moves up and down. Playing stays on the keyboard or a controller: inside a
+minigame the mouse does nothing, so nobody gets to aim with it.
 
 ### Playing with a controller
 

@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "menu_mouse.h"
 #include "start_watch.h"
 #include "ultramodern/ultramodern.hpp"
 #include "recompui/config.h"
@@ -241,6 +242,7 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
     if (slot == 0 && mp_netplay::match_on_now()) {
         keep_party_saved(rdram);
     }
+    menu_mouse::frame(rdram, slot);
     __real_mp_netplay_flush(rdram, ctx);
     hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
     if (slot == 0) {
@@ -260,6 +262,7 @@ void combined_online_init() {
         return;
     }
     done = true;
+    menu_mouse::begin();
     mp_netplay::Hooks& h = mp_netplay::hooks();
     const mp_netplay::Hooks mp3 = h;
     games[0] = taken(mp3);

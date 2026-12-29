@@ -183,6 +183,7 @@ function(combined_add_guest)
     # releases, and an update to one. src/update_page.cpp: the launcher's button and page for them. src/extra_guests.cpp:
     # Party Extras' characters' bodies, and the guests' movements made over for them. src/key_icons.cpp: the keyboard's
     # keys in place of the games' button pictures. src/online_theme.cpp: the look of the Multiplayer Online pages.
+    # src/menu_mouse.cpp: the mouse in the games' own menus.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -193,7 +194,7 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/key_icons.cpp"
-        "${COMBINED_SOURCE_DIR}/src/online_theme.cpp")
+        "${COMBINED_SOURCE_DIR}/src/online_theme.cpp" "${COMBINED_SOURCE_DIR}/src/menu_mouse.cpp")
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/menu.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
         "${COMBINED_SOURCE_DIR}/src")
     # The keys' letters are drawn with RT64's copy of stb.

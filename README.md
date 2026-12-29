@@ -36,8 +36,10 @@ Good to know:
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
 | Room with a code, in the menu | Works between copies on one PC, with a test server in place of the real one |
 | Computer players in the places nobody has | Works with one, two and three people |
-| Four players | Works on one PC, two copies on Linux and two on Windows through Wine, on a board; its minigames not tried yet |
-| Coming back to a match after closing the game | Works between two Linux copies on one PC, for a guest and for whoever created the room |
+| Three and four players | Works on one PC, two of the four copies on Windows through Wine: turns and minigames on a board |
+| Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |
+| A slow or unreliable connection | Works with one simulated on one PC: up to 0.3 s there and back and 8% of the data lost |
+| Players with different versions | Refused before the match starts, with a message saying whose game differs |
 | A full match over the internet, with 2 to 4 people | Not tested yet |
 
 The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its

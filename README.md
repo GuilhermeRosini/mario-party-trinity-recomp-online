@@ -17,7 +17,8 @@ and Windows in the same match. It is a native game: no emulator and no screen st
 
 Good to know:
 
-- The match uses the save of whoever created the room. The other players' saves are not changed.
+- The match uses the Mario Party 3 save of whoever created the room, and Mario Party 1 and 2 start on new ones. Nobody's
+  own saves are changed.
 - If someone's internet drops, the match waits up to 1 minute. If whoever created the room leaves, the match ends.
 - The PCs connect directly to each other, so players in a room may see each other's IP address. Some networks block this
   kind of connection.
@@ -26,8 +27,7 @@ Good to know:
 
 | Part | Status |
 |---|---|
-| Online match between two copies on Linux | Works on one PC, tested only in the opening and the menus |
-| Linux and Windows in the same match | Being fixed: today the two fall out of sync |
+| Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
 | Room with a code, in the menu | In the code, but still hidden |
 | Coming back to a match after closing the game | Planned |
 | A full match over the internet, with 2 to 4 people | Not tested yet |

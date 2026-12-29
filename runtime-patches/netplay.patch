@@ -35,8 +35,22 @@ index cd00f03..2611731 100644
      netplay::Sha256 exe;
      if (add_own_program(exe)) {
          program.code = first16(exe.finish());
+diff --git a/src/netplay/lobby.cpp b/src/netplay/lobby.cpp
+index 17750ac..b7ad2d0 100644
+--- a/src/netplay/lobby.cpp
++++ b/src/netplay/lobby.cpp
+@@ -236,7 +236,9 @@ struct Lobby::State {
+             if (parse_port(port, s, c) && s != 0 && !guests[s].in) port = "-";
+         }
+         v.not_yet.clear();
++#ifndef COMBINED_COMPAT  // Trinity's host may start alone: the game plays every port nobody has
+         if (v.players.size() < 2) v.not_yet = "Waiting for players to join.";
++#endif
+         for (auto& p : v.players) {
+             if (!v.not_yet.empty()) break;
+             if (p.check == Check::Waiting) v.not_yet = "Checking " + p.name + "'s game.";
 diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
-index 73a4127..e98b849 100644
+index 73a4127..5189815 100644
 --- a/src/netplay/menu.cpp
 +++ b/src/netplay/menu.cpp
 @@ -8,6 +8,7 @@
@@ -167,7 +181,7 @@ index 73a4127..e98b849 100644
  std::string check_text(const netplay::LobbyPlayer& pl) {
      switch (pl.check) {
          case netplay::Check::Waiting: return "checking the game…";
-@@ -277,7 +303,7 @@ std::string check_text(const netplay::LobbyPlayer& pl) {
+@@ -277,21 +303,24 @@ std::string check_text(const netplay::LobbyPlayer& pl) {
  }
  
  std::string player_line(const netplay::LobbyPlayer& pl, bool host_view) {
@@ -176,7 +190,26 @@ index 73a4127..e98b849 100644
      if (pl.seat != 0) s += ": " + check_text(pl) + ", ping " + std::to_string(pl.ping_ms) + " ms";
      (void)host_view;
      return s;
-@@ -326,10 +352,20 @@ void build_room(const netplay::LobbyView& v) {
+ }
+ 
++// A port nobody has: the game itself plays that character.
++constexpr const char* BOT = "Bot (played by the game)";
++
+ std::string port_name(const netplay::LobbyView& v, const std::string& who) {
+     int seat = 0, controller = 0;
+-    if (std::sscanf(who.c_str(), "%d.%d", &seat, &controller) != 2) return "Nobody";
++    if (std::sscanf(who.c_str(), "%d.%d", &seat, &controller) != 2) return BOT;
+     for (auto& pl : v.players) {
+         if (pl.seat == seat) {
+             return controller == 0 ? pl.name : pl.name + ", controller " + std::to_string(controller + 1);
+         }
+     }
+-    return "Nobody";
++    return BOT;
+ }
+ 
+ // Before the start: which two guests can't reach each other straight, so their pads go through the host.
+@@ -326,10 +355,20 @@ void build_room(const netplay::LobbyView& v) {
      p.player_lines.clear();
      p.status = nullptr;
      p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
@@ -187,8 +220,8 @@ index 73a4127..e98b849 100644
 -    if (v.host && !p.room_code.empty()) text(p.body, "Room code: " + p.room_code, theme::Typography::Header2);
 +    if (v.host && !p.room_code.empty()) {
 +        Element* c = row(p.body);
-+        text(c, "Room code: " + p.room_code, theme::Typography::Header2);
-+        p.copy_button = button(c, "Copy code", ButtonStyle::Secondary, [] {
++        text(c, p.room_code, theme::Typography::Header2);
++        p.copy_button = button(c, "Copy", ButtonStyle::Secondary, [] {
 +            Page& q = page();
 +            bool copied = SDL_SetClipboardText(q.room_code.c_str()) == 0;
 +            if (q.copy_button) q.copy_button->set_text(copied ? "Copied" : "Couldn't copy");
@@ -199,8 +232,16 @@ index 73a4127..e98b849 100644
      if (v.host && !p.address_line.empty()) text(p.body, p.address_line, theme::Typography::LabelMD);
      if (v.stage == netplay::LobbyStage::Connecting) {
          text(p.body, "Waiting for the host to answer…", theme::Typography::Body);
-@@ -348,6 +384,24 @@ void build_room(const netplay::LobbyView& v) {
+@@ -346,8 +385,32 @@ void build_room(const netplay::LobbyView& v) {
+             });
+         }
      }
++    int bots = 0;
++    for (auto& port : v.ports) bots += port == "-";
++    if (bots > 0) {
++        text(p.body, bots == 1 ? "1 bot, played by the game" : std::to_string(bots) + " bots, played by the game",
++             theme::Typography::Body);
++    }
      p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
  
 +    p.differences = text(p.body, "", theme::Typography::LabelMD);
@@ -219,12 +260,21 @@ index 73a4127..e98b849 100644
 +            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
 +        });
 +    }
-+    button(b, v.host ? "Close the room" : "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
++    button(b, v.host ? "Close" : "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
 +
      text(p.body, "Controller ports", theme::Typography::Header3);
      for (int port = 0; port < netplay::PORTS; port++) {
          Element* r = row(p.body);
-@@ -404,23 +458,6 @@ void build_room(const netplay::LobbyView& v) {
+@@ -358,7 +421,7 @@ void build_room(const netplay::LobbyView& v) {
+             continue;
+         }
+         std::vector<SelectOption> choices;
+-        choices.emplace_back("Nobody (the computer, or no one)", "-");
++        choices.emplace_back(BOT, "-");
+         for (auto& pl : v.players) {
+             for (int c = 0; c < netplay::PORTS; c++) {
+                 std::string who = std::to_string(pl.seat) + "." + std::to_string(c);
+@@ -404,23 +467,6 @@ void build_room(const netplay::LobbyView& v) {
          text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
      }
  
@@ -248,7 +298,19 @@ index 73a4127..e98b849 100644
      p.ctx.set_autofocus_element(first);
      first->focus();
  }
-@@ -471,6 +508,12 @@ void tick() {
+@@ -437,7 +483,10 @@ void update_room(const netplay::LobbyView& v) {
+         p.differences->set_text(d);
+     }
+     if (p.links) p.links->set_text(links_text(v));
+-    if (p.not_yet) p.not_yet->set_text(v.host ? v.not_yet : "");
++    if (p.not_yet) {
++        bool alone = v.host && v.players.size() < 2 && v.can_start;
++        p.not_yet->set_text(alone ? "Wait for your friends, or start now against bots." : v.host ? v.not_yet : "");
++    }
+     if (p.start_button) p.start_button->set_enabled(v.can_start);
+ }
+ 
+@@ -471,6 +520,12 @@ void tick() {
          p.ready = false;
          p.shape.clear();
      }
@@ -261,7 +323,7 @@ index 73a4127..e98b849 100644
      if (p.leaving) {
          p.leaving = false;
          p.lobby.reset();  // says goodbye
-@@ -623,7 +666,13 @@ void overlay_show() {
+@@ -623,7 +678,13 @@ void overlay_show() {
  }  // namespace
  
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id) {
@@ -276,7 +338,7 @@ index 73a4127..e98b849 100644
      Page& p = page();
      p.game_id = std::move(game_id);
      p.mod_game_id = std::move(mod_game_id);
-@@ -636,9 +685,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
+@@ -636,9 +697,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
          };
      }
  #ifdef __EMSCRIPTEN__
@@ -288,7 +350,7 @@ index 73a4127..e98b849 100644
  }
  
  void set_room_codes(RoomCodes codes) { page().codes = std::move(codes); }
-@@ -647,6 +696,11 @@ bool game_pages_on() {
+@@ -647,6 +708,11 @@ bool game_pages_on() {
  #ifdef __EMSCRIPTEN__
      return false;  // a page can't start the game again into the match (relaunch.h)
  #else
@@ -317,9 +379,18 @@ index b7682c8..cc0d69c 100644
  // field. Each runs on a thread of its own and may take seconds; null with why when it fails. add_option sets
  // room_code.h's (host_by_code, join_by_code) unless MPNET_MAILBOX=off; set_room_codes replaces them.
 diff --git a/src/netplay/session.cpp b/src/netplay/session.cpp
-index 82f61aa..794e30d 100644
+index 82f61aa..a052367 100644
 --- a/src/netplay/session.cpp
 +++ b/src/netplay/session.cpp
+@@ -775,7 +775,7 @@ struct Session::State {
+     bool host_connect() {
+         host = true;
+         seat = 0;
+-        seats = std::clamp(cfg.seats, 2, MAX_SEATS);
++        seats = std::clamp(cfg.seats, 1, MAX_SEATS);  // 1: a host alone, with the game's own computer players
+         if (!open_socket()) {
+             return false;
+         }
 @@ -2963,7 +2963,11 @@ Config config_from_env(std::string& error) {
      return c;
  }

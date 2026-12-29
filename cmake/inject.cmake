@@ -198,6 +198,7 @@ function(combined_add_guest)
     target_sources(MarioParty3Recompiled PRIVATE "${compat_dir}/combined_compat_id.h")
     set(compat_user "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/engine_native.cpp")
     set_property(SOURCE "${compat_user}" "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/menu.cpp"
+        "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/lobby.cpp"
         "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/session.cpp"
         APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_COMPAT=1)
     set_property(SOURCE "${compat_user}" APPEND PROPERTY INCLUDE_DIRECTORIES "${compat_dir}")

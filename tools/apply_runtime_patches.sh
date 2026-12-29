@@ -60,4 +60,4 @@ apply lib/mario-party-3-recomp launcher.patch src/main/main.cpp
 apply lib/mario-party-3-recomp config.patch src/game/config.cpp
 apply lib/mario-party-3-recomp same-math.patch src/game/retarget.cpp
 apply lib/mario-party-3-recomp/lib/mario-party-engine netplay.patch src/netplay/engine_native.cpp \
-    src/netplay/menu.cpp src/netplay/menu.h src/netplay/session.cpp
+    src/netplay/lobby.cpp src/netplay/menu.cpp src/netplay/menu.h src/netplay/session.cpp

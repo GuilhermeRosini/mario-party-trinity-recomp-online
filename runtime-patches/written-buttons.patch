@@ -9,16 +9,45 @@ diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
  #include <cassert>
  #include <cinttypes>
  
-@@ -13,6 +14,18 @@
+@@ -13,6 +14,47 @@
  
  #include "rt64_state.h"
  
 +namespace {
-+    // Changes a picture of 8-bit colour indices as it is drawn, never in RDRAM: fills `edited` (all of TMEM, its palette
-+    // too) and returns a number that goes into its hash, or returns 0 to leave it.
-+    using PictureEditor = uint64_t (*)(const uint8_t *TMEM, const uint8_t *RDRAM, uint32_t address, uint32_t tmem,
-+        uint32_t line, uint32_t width, uint32_t height, uint8_t *edited);
++    // Changes a picture of 8-bit colour indices as it is drawn, never in RDRAM, where its first row is at `address` and
++    // the next one `pitch` bytes on: fills `edited` (all of TMEM, its palette too) and returns a number that goes into
++    // its hash, or returns 0 to leave it.
++    using PictureEditor = uint64_t (*)(const uint8_t *TMEM, const uint8_t *RDRAM, uint32_t address, uint32_t pitch,
++        uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint8_t *edited);
 +    std::atomic<PictureEditor> pictureEditor = nullptr;
++
++    // The editor's change to what a tile shows, 0 for none.
++    uint64_t editPicture(RT64::State *state, const RT64::LoadTile &loadTile, uint32_t width, uint32_t height, uint32_t tlut, uint8_t *edited) {
++        const PictureEditor editor = pictureEditor.load();
++        if (!editor || (loadTile.fmt != G_IM_FMT_CI) || (loadTile.siz != G_IM_SIZ_8b) || (tlut != G_TT_RGBA16)) {
++            return 0;
++        }
++
++        // A picture is loaded from any row or column on: a game can draw it in strips, each a load of its own, with
++        // others over the seams between them.
++        const RT64::LoadOperation &loadOp = state->rdp->rice.lastLoadOpByTMEM[loadTile.tmem];
++        uint32_t address = loadOp.texture.address;
++        uint32_t pitch = 0;
++        if ((loadOp.type == RT64::LoadOperation::Type::Block) && (loadOp.tile.ult == 0)) {
++            pitch = loadTile.line << 3;
++            address += loadOp.tile.uls << loadOp.texture.siz >> 1;
++        }
++        else if (loadOp.type == RT64::LoadOperation::Type::Tile) {
++            pitch = loadOp.texture.width << loadOp.texture.siz >> 1;
++            address += (loadOp.tile.ult >> 2) * pitch + ((loadOp.tile.uls >> 2) << loadOp.texture.siz >> 1);
++        }
++        else {
++            return 0;
++        }
++
++        return editor(reinterpret_cast<const uint8_t *>(state->rdp->TMEM), state->RDRAM, address, pitch, loadTile.tmem,
++            loadTile.line, width, height, edited);
++    }
 +}
 +
 +extern "C" void rt64_set_picture_editor(PictureEditor editor) {
@@ -28,20 +57,14 @@ diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
  namespace RT64 {
      // TextureManager
  
-@@ -69,6 +82,18 @@
+@@ -69,6 +111,12 @@
      uint64_t TextureManager::uploadTexture(State *state, const LoadTile &loadTile, TextureCache *textureCache, uint64_t creationFrame, uint16_t width, uint16_t height, uint32_t tlut) {
          const uint8_t *TMEM = reinterpret_cast<const uint8_t *>(state->rdp->TMEM);
          uint64_t hash = TMEMHasher::hash(TMEM, loadTile, width, height, tlut, TMEMHasher::CurrentHashVersion);
-+        const PictureEditor editor = pictureEditor.load();
-+        const LoadOperation &editedOp = state->rdp->rice.lastLoadOpByTMEM[loadTile.tmem];
 +        uint8_t edited[RDP_TMEM_BYTES];
-+        if (editor && (loadTile.fmt == G_IM_FMT_CI) && (loadTile.siz == G_IM_SIZ_8b) && (tlut == G_TT_RGBA16) &&
-+            (editedOp.type == LoadOperation::Type::Block) && (editedOp.tile.uls == 0) && (editedOp.tile.ult == 0)) {
-+            if (const uint64_t change = editor(TMEM, state->RDRAM, editedOp.texture.address, loadTile.tmem, loadTile.line,
-+                width, height, edited)) {
-+                TMEM = edited;
-+                hash ^= change;
-+            }
++        if (const uint64_t change = editPicture(state, loadTile, width, height, tlut, edited)) {
++            TMEM = edited;
++            hash ^= change;
 +        }
 +
          if (hashSet.find(hash) == hashSet.end()) {

@@ -53,7 +53,7 @@
 
 // runtime-patches/written-buttons.patch's
 extern "C" void rt64_set_picture_editor(uint64_t (*editor)(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address,
-    uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint8_t* edited));
+    uint32_t pitch, uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint8_t* edited));
 
 namespace {
     using recompinput::GameInput;
@@ -778,10 +778,10 @@ namespace {
     }
 
     // The renderer's call: `width` x `height` colour indices at `tmem` in rows of `line` (both in 8 bytes), loaded from
-    // `address` on. A text goes in as strips of a few rows, so a button cut by a strip's edge is looked for in RDRAM, on
-    // both sides of the strip.
-    uint64_t edit_picture(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address, uint32_t tmem, uint32_t line,
-                          uint32_t width, uint32_t height, uint8_t* edited) {
+    // `address` on, in rows of `pitch` bytes there. A text goes in as strips of a few rows, so a button cut by a strip's
+    // edge is looked for in RDRAM, on both sides of the strip.
+    uint64_t edit_picture(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address, uint32_t pitch, uint32_t tmem,
+                          uint32_t line, uint32_t width, uint32_t height, uint8_t* edited) {
         constexpr int TMEM_BYTES = 4096, HALF = 2048;
         std::shared_ptr<const Written> now;
         {
@@ -800,7 +800,7 @@ namespace {
         }
         // The program's memory: words turned around, so a byte is at its address ^ 3.
         const auto at = [&](int x, int y) -> int {
-            const int64_t from = int64_t(address) + int64_t(y) * stride + x;
+            const int64_t from = int64_t(address) + int64_t(y) * pitch + x;
             return from < 0 ? -1 : RDRAM[from ^ 3];
         };
         const auto inside = [&](int x, int y) { return first + y * stride + (x ^ (y & 1 ? 4 : 0)); };

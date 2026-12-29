@@ -71,7 +71,7 @@ so you can start with one, two or three.
 | Linux and Windows in the same match | Works between two copies on one PC, Windows run through Wine: a board of each game and some of Mario Party 1's and 2's minigames. Not tried on a real Windows PC yet |
 | Room with a code, in the menu | Works between copies on one PC, through the real room-code service on the internet |
 | Computer players in the places nobody has | Works with one, two and three people |
-| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. |
+| Keys shown in place of the buttons | Works in the three games' texts, boards, instructions and pause screens. In v0.9.1, Mario Party 1's *Controls* pages and pause screen still show some of the Nintendo 64's buttons. |
 | Controllers | Tested with simulated controllers only: a PlayStation one plugged in, used in turn with the keyboard and unplugged in the middle of an online match, and an Xbox one offline. A real DualShock 4 is not tested yet. |
 | Three and four players | Works on one PC, two of the four copies on Windows through Wine: turns and minigames on a board |
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |

@@ -89,14 +89,14 @@ namespace portuguese {
 
         // ---- General ----
         { "Language", "Idioma" },
-        { "The language of this program's own menus: the launcher, these settings and Multiplayer Online."
+        { "The language of this program's menus and of what the three games say in their message boxes."
           "<br/>"
-          "The games' own texts stay in English, as they are in their ROMs. In an online room, each player may have their "
-          "own language.",
-          "O idioma dos menus deste programa: a tela inicial, estas configurações e o Multiplayer online."
+          "Names (characters, items, boards, minigames) and what is drawn as a picture stay in English. In an online room, "
+          "each player may have their own language.",
+          "O idioma dos menus deste programa e das falas e mensagens dos três jogos."
           "<br/>"
-          "Os textos dos próprios jogos continuam em inglês, como estão nas ROMs. Em uma sala online, cada jogador pode "
-          "usar o seu idioma." },
+          "Nomes (personagens, itens, tabuleiros, minigames) e o que é desenhado como imagem continuam em inglês. Em uma "
+          "sala online, cada jogador pode usar o seu idioma." },
         { "Rumble Strength", "Força da vibração" },
         { "Controls the strength of rumble when using a controller that supports it. "
           "<b>Setting this to zero will disable rumble.</b>",

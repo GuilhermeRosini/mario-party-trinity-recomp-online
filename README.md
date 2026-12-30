@@ -3,12 +3,12 @@
 Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 people**, each on their own PC, with Linux
 and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
-> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.5)
+> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.6)
 > for Linux and Windows. Friends in different homes have played together with it, but it is little tried yet, so expect problems.
 
 ## How to play online
 
-1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.5)** for
+1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.6)** for
    Linux or Windows. Everyone needs the same version.
 2. **Add your own ROMs**, the USA releases of Mario Party 1, 2 and 3. Each player uses their own; this project provides
    none.
@@ -53,11 +53,13 @@ Nintendo 64's.
 If Steam or another program makes your DualShock 4 look like an Xbox controller, choose *PlayStation* in *Button Icons*,
 on the *General* tab.
 
-### Menus in English or Brazilian Portuguese
+### In English or Brazilian Portuguese
 
-From v0.9.6 on, the button at the bottom right of the first screen changes the language of the program's own menus at
-once: the first screen, the settings and *Multiplayer Online*. The same choice is *Language*, on the *General* tab. The
-games' own texts stay in English, and the players in a room can each use their own language.
+From v0.9.6 on, the button at the bottom right of the first screen changes the language at once: the
+program's own menus, and what the three games say in their message boxes, in the games' own pixel letters. The same
+choice is *Language*, on the *General* tab. Names people know (characters, items, boards, minigames, spaces) stay in
+English, and so does what the games draw as a picture, such as titles. The players in a room can each use their own
+language.
 
 ### Good to know
 

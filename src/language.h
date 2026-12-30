@@ -2,8 +2,8 @@
 // program's own menus is shown through recompui's set_text, which asks of() for it (runtime-patches/language.patch), so
 // no menu knows about languages and a change shows at once, in a menu that is open too.
 //
-// Only what is drawn changes: what the menus hold, save, compare and send stays in English, and the games' own texts,
-// which are in their memory, are never touched. So players in one online room may each have their own language.
+// Only what is drawn changes: what the menus hold, save, compare and send stays in English, and so do the games' own
+// texts in their memory, whose pictures are translated on their way to the screen (src/game_text.cpp). So players in one online room may each have their own language.
 #pragma once
 
 #include <string>

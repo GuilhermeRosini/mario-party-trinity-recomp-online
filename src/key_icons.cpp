@@ -44,6 +44,7 @@
 #include "recompui/renderer.h"
 #include "util/file.h"
 
+#include "game_text.h"
 #include "mainfs.h"
 #include "roms.h"
 
@@ -53,7 +54,7 @@
 
 // runtime-patches/written-buttons.patch's
 extern "C" void rt64_set_picture_editor(uint64_t (*editor)(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address,
-    uint32_t pitch, uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint8_t* edited));
+    uint32_t pitch, uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint32_t size, uint8_t* edited));
 
 namespace {
     using recompinput::GameInput;
@@ -784,8 +785,31 @@ namespace {
     // `address` on, in rows of `pitch` bytes there. A text goes in as strips of a few rows, so a button cut by a strip's
     // edge is looked for in RDRAM, on both sides of the strip.
     uint64_t edit_picture(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address, uint32_t pitch, uint32_t tmem,
-                          uint32_t line, uint32_t width, uint32_t height, uint8_t* edited) {
+                          uint32_t line, uint32_t width, uint32_t height, uint32_t size, uint8_t* edited) {
         constexpr int TMEM_BYTES = 4096, HALF = 2048;
+        // A message box's picture in Portuguese first (src/game_text.cpp), the buttons then in it.
+        uint64_t translated = 0;
+        const std::shared_ptr<const game_text::Picture> text = game_text::picture(RDRAM, address);
+        if (text && text->byte_a_pixel == (size == 8) && line * 8 >= width * size / 8 && line != 0) {
+            const uint32_t from = (address & 0x1FFFFFFF) - text->address, row = from / text->pitch, column = from % text->pitch;
+            const uint32_t across = std::min(line * 8, (width * size + 7) / 8);
+            std::memcpy(edited, TMEM, TMEM_BYTES);
+            translated = 0xCBF29CE484222325ULL;
+            for (uint32_t y = 0; y < height; y++) {
+                const size_t in = size_t(row + y * std::max(1u, pitch / text->pitch)) * text->pitch + column;
+                for (uint32_t x = 0; x < across && column + x < text->pitch && in + x < text->pixels.size(); x++) {
+                    const uint32_t to = tmem * 8 + y * line * 8 + (x ^ (y & 1 ? 4 : 0));
+                    if (to >= uint32_t(TMEM_BYTES)) break;
+                    edited[to] = text->pixels[in + x];
+                    translated = (translated ^ text->pixels[in + x]) * 0x100000001B3ULL;
+                }
+            }
+            translated |= 1;
+            TMEM = edited;
+        }
+        if (size != 8) {
+            return translated;
+        }
         std::shared_ptr<const Written> now;
         {
             std::lock_guard lock(written_mutex);
@@ -793,17 +817,20 @@ namespace {
         }
         const int stride = int(line) * 8, first = int(tmem) * 8;
         if (!now || width < WRITTEN_W || int(width) > stride || height == 0 || first + stride * int(height) > HALF) {
-            return 0;
+            return translated;
         }
         const int colours = int(now->palette.size() / 2);
         for (int i = 0; i < colours; i++) { // the palette, each colour in its own 8 bytes
             if (std::memcmp(&TMEM[HALF + i * 8], &now->palette[size_t(i) * 2], 2) != 0) {
-                return 0;
+                return translated;
             }
         }
         // The program's memory: words turned around, so a byte is at its address ^ 3.
         const auto at = [&](int x, int y) -> int {
             const int64_t from = int64_t(address) + int64_t(y) * pitch + x;
+            if (translated && from >= text->address && from < int64_t(text->address) + int64_t(text->pixels.size())) {
+                return text->pixels[size_t(from - text->address)];
+            }
             return from < 0 ? -1 : RDRAM[from ^ 3];
         };
         const auto inside = [&](int x, int y) { return first + y * stride + (x ^ (y & 1 ? 4 : 0)); };
@@ -824,7 +851,7 @@ namespace {
                     if (!same) {
                         continue;
                     }
-                    if (found == 0) {
+                    if (found == 0 && !translated) {
                         std::memcpy(edited, TMEM, TMEM_BYTES);
                     }
                     // Which button and where: a strip can have a row that looks the same for two of them.
@@ -857,7 +884,7 @@ namespace {
                 }
             }
         }
-        return found ? (now->code ^ found) | 1 : 0;
+        return found ? (now->code ^ found ^ translated) | 1 : translated;
     }
 
     // ---- the pack ----

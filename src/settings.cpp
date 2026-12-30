@@ -157,10 +157,10 @@ void combined_general_options(recomp::config::Config& general) {
     general.add_enum_option(
         language_option,
         "Language",
-        "The language of this program's own menus: the launcher, these settings and Multiplayer Online."
+        "The language of this program's menus and of what the three games say in their message boxes."
         "<br/>"
-        "The games' own texts stay in English, as they are in their ROMs. In an online room, each player may have their "
-        "own language.",
+        "Names (characters, items, boards, minigames) and what is drawn as a picture stay in English. In an online room, "
+        "each player may have their own language.",
         language_options,
         language::Tongue::English
     );

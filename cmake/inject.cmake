@@ -216,7 +216,8 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/key_icons.cpp"
         "${COMBINED_SOURCE_DIR}/src/online_theme.cpp" "${COMBINED_SOURCE_DIR}/src/menu_mouse.cpp"
-        "${COMBINED_SOURCE_DIR}/src/language.cpp" "${COMBINED_SOURCE_DIR}/src/language_button.cpp")
+        "${COMBINED_SOURCE_DIR}/src/language.cpp" "${COMBINED_SOURCE_DIR}/src/game_text.cpp"
+        "${COMBINED_SOURCE_DIR}/src/language_button.cpp")
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/menu.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
         "${COMBINED_SOURCE_DIR}/src")
     # The keys' letters are drawn with RT64's copy of stb.

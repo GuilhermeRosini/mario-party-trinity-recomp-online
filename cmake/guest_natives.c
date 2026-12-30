@@ -11,3 +11,4 @@ void combined_stand_in(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx
 void combined_yoshi_file(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_backdrop_tile(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
 void combined_bank_special_scene(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }
+void combined_letter(unsigned char* rdram, void* ctx) { (void)rdram; (void)ctx; }

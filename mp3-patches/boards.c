@@ -320,6 +320,11 @@ static u8 letter_color(s16 winId, u8 color) {
     return color;
 }
 
+// combined_letter(window, picture, letter | colour << 8 | game << 16, x << 16 | y): a letter told to the program as it is
+// written, for the texts in Portuguese (src/game_text.cpp). MP3 has nothing of it.
+void combined_letter(void* window, u8* picture, s32 letter, s32 at);
+__asm__(".globl combined_letter\n combined_letter = 0x8F001018\n");
+
 // window.c's stamp of one letter at x, y (not in the decomp: what its code does), in letter_color's colour.
 RECOMP_PATCH void func_8005D30C_main(s16 winId, u8 ch, u8 color, s16 x, s16 y) {
     TextWindow* win = &D_800CC69C_main[winId];
@@ -340,6 +345,7 @@ RECOMP_PATCH void func_8005D30C_main(s16 winId, u8 ch, u8 color, s16 x, s16 y) {
         x = 0;
     }
     pixels = func_8005DAA4_main(winId);
+    combined_letter(win, pixels, ch | color << 8 | 3 << 16, (s32)((u32)x << 16 | (u16)y));
     glyph = D_800D1FE4_main + ((s32*)D_800D1FE4_main)[2] + (ch - 0x30) * LETTER_BYTES;
     width = gLanguageIndex == 1 || (win->unk_38 & 0x80000) ? LETTER_W : D_800A2194_main[ch];
     *((u8*)win + 0x34) = width;

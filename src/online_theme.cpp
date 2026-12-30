@@ -12,6 +12,8 @@
 #include "recompui/recompui.h"
 #include "elements/ui_image.h"
 
+#include "language.h"
+
 namespace {
     using namespace recompui;
     using online_theme::Colour;
@@ -319,13 +321,19 @@ void online_theme::title(Element* parent, const std::string& text) {
     line->set_flex_shrink(0.0f);
     outline(line, true);
     int n = 0;
-    for (char ch : text) {
-        if (ch == ' ') {
+    // A letter each, in the menus' language (a letter alone has no translation): one with an accent is several bytes.
+    const std::string shown = language::of(text);
+    for (size_t at = 0, next; at < shown.size(); at = next) {
+        next = at + 1;
+        while (next < shown.size() && (uint8_t(shown[next]) & 0xC0) == 0x80) {
+            next++;
+        }
+        if (shown[at] == ' ') {
             Container* gap = get_current_context().create_element<Container>(line, FlexDirection::Row, JustifyContent::Center);
             gap->set_width(26.0f);
             continue;
         }
-        Label* l = label(line, std::string(1, ch), 72.0f, colours[size_t(n) % colours.size()]);
+        Label* l = label(line, language::as_is(shown.substr(at, next - at)), 72.0f, colours[size_t(n) % colours.size()]);
         l->set_translate_2D(0.0f, n % 2 ? 4.0f : -4.0f);
         l->set_rotation(n % 2 ? 4.0f : -4.0f);
         n++;
@@ -358,7 +366,7 @@ Element* online_theme::picture(Element* parent, Picture which, float size) {
 Button* online_theme::button(Element* parent, const std::string& text, Colour colour, Picture which,
                              std::function<void()> pressed) {
     const Shades s = shades(colour), grey = shades(Colour::Grey);
-    Button* b = get_current_context().create_element<Button>(parent, text, ButtonStyle::Primary);
+    Button* b = get_current_context().create_element<Button>(parent, language::to_do(text), ButtonStyle::Primary);
     b->add_pressed_callback(std::move(pressed));
     b->set_height(BUTTON_HEIGHT);
     b->set_min_height(BUTTON_HEIGHT);
@@ -429,7 +437,7 @@ online_theme::Card online_theme::card(Element* cards, int seat, bool bot, const 
     c->set_overflow(Overflow::Hidden);
     gloss(c, 52.0f, 14.0f);
     picture(c, bot ? Picture::Bot : Picture(int(Picture::Player1) + seat % 4), 88.0f)->set_position(Position::Relative);
-    label(c, name, 28.0f, WHITE)->set_text_align(TextAlign::Center);
+    label(c, bot ? name : language::as_is(name), 28.0f, WHITE)->set_text_align(TextAlign::Center);
     if (!tag.empty()) {
         label(c, tag, 20.0f, YELLOW);
     }

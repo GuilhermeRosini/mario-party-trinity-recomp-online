@@ -24,6 +24,7 @@
 #define XXH_INLINE_ALL
 #include "xxHash/xxhash.h"
 
+#include "language_button.h"
 #include "roms.h"
 #include "update_page.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
@@ -243,7 +244,7 @@ namespace combined_roms {
                     Game game;
                     const Read read = identify(rom, game);
                     if (read != Read::Good) {
-                        said += (said.empty() ? "" : " ") + refusal(read, game, file_name(path));
+                        said += (said.empty() ? "" : "\n") + refusal(read, game, file_name(path));
                         continue;
                     }
                     std::error_code ec;
@@ -258,7 +259,7 @@ namespace combined_roms {
                         stored = out.good();
                     }
                     if (!stored) {
-                        said += (said.empty() ? "" : " ") + std::string(infos[game].display_name) +
+                        said += (said.empty() ? "" : "\n") + std::string(infos[game].display_name) +
                             "'s ROM could not be saved in " + file_name(recomp::get_config_path()) + ".";
                     }
                 }
@@ -398,6 +399,7 @@ void combined_launcher_version(recompui::LauncherMenu* menu) {
     label->set_left(24.0f);
     label->set_bottom(24.0f);
     update_page::add(menu);
+    language_button::add(menu);
 }
 
 void combined_launcher_update() {

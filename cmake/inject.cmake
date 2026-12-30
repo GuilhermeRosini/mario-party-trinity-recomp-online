@@ -11,7 +11,7 @@ set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity Online")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.9.5")
+set(COMBINED_VERSION "0.9.6")
 # Where the launcher looks for newer releases: this repository, as the original project's have no online play like it.
 set(COMBINED_REPO "GuilhermeRosini/mario-party-trinity-recomp-online")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
@@ -107,6 +107,18 @@ set(minigame_costumes [=[{
     ],
     "defaults": { "minigame_costumes": "\"Off\"" }
 }]=])
+set(language [=[{
+    "id": "language",
+    "label": "Language",
+    "help": "The language of this program's own menus: the launcher, the settings and Multiplayer Online. The games' own texts stay in English, as they are in their ROMs.",
+    "in": "general",
+    "group": "General",
+    "choices": [
+        { "label": "English", "set": { "language": "\"English\"" } },
+        { "label": "Português (Brasil)", "set": { "language": "\"Portuguese\"" } }
+    ],
+    "defaults": { "language": "\"English\"" }
+}]=])
 set(button_icons [=[{
     "id": "button_icons",
     "label": "Button Icons",
@@ -141,6 +153,8 @@ foreach(i RANGE ${last})
     elseif(setting STREQUAL last_general)
         math(EXPR at "${at} + 1")
         string(JSON settings SET "${settings}" ${at} "${button_icons}")
+        math(EXPR at "${at} + 1")
+        string(JSON settings SET "${settings}" ${at} "${language}")
     endif()
 endforeach()
 string(JSON launcher SET "${launcher}" settings "${settings}")
@@ -189,7 +203,8 @@ function(combined_add_guest)
     # releases, and an update to one. src/update_page.cpp: the launcher's button and page for them. src/extra_guests.cpp:
     # Party Extras' characters' bodies, and the guests' movements made over for them. src/key_icons.cpp: the keyboard's
     # keys in place of the games' button pictures. src/online_theme.cpp: the look of the Multiplayer Online pages.
-    # src/menu_mouse.cpp: the mouse in the games' own menus.
+    # src/menu_mouse.cpp: the mouse in the games' own menus. src/language.cpp: the menus in Portuguese, and
+    # src/language_button.cpp: the launcher's button for it.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -200,7 +215,8 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/key_icons.cpp"
-        "${COMBINED_SOURCE_DIR}/src/online_theme.cpp" "${COMBINED_SOURCE_DIR}/src/menu_mouse.cpp")
+        "${COMBINED_SOURCE_DIR}/src/online_theme.cpp" "${COMBINED_SOURCE_DIR}/src/menu_mouse.cpp"
+        "${COMBINED_SOURCE_DIR}/src/language.cpp" "${COMBINED_SOURCE_DIR}/src/language_button.cpp")
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/menu.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
         "${COMBINED_SOURCE_DIR}/src")
     # The keys' letters are drawn with RT64's copy of stb.

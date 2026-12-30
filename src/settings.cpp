@@ -28,6 +28,9 @@
 // Button Icons, there too: whether the games' button pictures are the keyboard's keys or a PlayStation controller's
 // buttons (src/key_icons.cpp). Also in
 // cmake/inject.cmake.
+//
+// Language, there too, first of the program's own: the menus' (src/language.h). The launcher has a button for it as well
+// (src/language_button.cpp). Also in cmake/inject.cmake.
 #include <atomic>
 #include <cstdlib>
 #include <string>
@@ -38,6 +41,7 @@
 #include "recompui/config.h"
 
 #include "key_icons.h"
+#include "language.h"
 
 namespace {
     enum class SeeThroughModels : uint32_t {
@@ -115,6 +119,13 @@ namespace {
         {key_icons::Show::Buttons, "N64", "N64"},
     };
     const std::string button_icons_option = "button_icons";
+
+    // Each in its own language, whichever the menus are in. In capitals, as an option's value is shown (portuguese.h).
+    const std::vector<recomp::config::ConfigOptionEnumOption> language_options = {
+        {language::Tongue::English, "English", "English"},
+        {language::Tongue::Portuguese, "Portuguese", "PORTUGUÊS (BRASIL)"},
+    };
+    const std::string language_option = "language";
 }
 
 // MP2's switch (tools/guest_settings.txt): 1 when See-Through Models is Smooth.
@@ -143,6 +154,24 @@ bool combined_check_for_updates() {
 }
 
 void combined_general_options(recomp::config::Config& general) {
+    general.add_enum_option(
+        language_option,
+        "Language",
+        "The language of this program's own menus: the launcher, these settings and Multiplayer Online."
+        "<br/>"
+        "The games' own texts stay in English, as they are in their ROMs. In an online room, each player may have their "
+        "own language.",
+        language_options,
+        language::Tongue::English
+    );
+    language::set(language::Tongue::English); // a first start loads no file, and calls no callback
+    general.add_option_change_callback(language_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
+           recomp::config::OptionChangeContext change_context) {
+            if (change_context != recomp::config::OptionChangeContext::Temporary) {
+                language::set(static_cast<language::Tongue>(std::get<uint32_t>(cur_value)));
+            }
+        });
     const char* launcher = std::getenv("RECOMPLAUNCHER_DATA");
     general.add_enum_option(
         check_for_updates_option,

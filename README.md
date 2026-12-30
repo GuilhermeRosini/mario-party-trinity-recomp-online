@@ -4,7 +4,7 @@ Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 peo
 and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
 > **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.5)
-> for Linux and Windows. Two homes, one on Windows and one on Linux, have connected with it, but it is little tried yet, so expect problems.
+> for Linux and Windows. Friends in different homes have played together with it, but it is little tried yet, so expect problems.
 
 ## How to play online
 
@@ -53,6 +53,12 @@ Nintendo 64's.
 If Steam or another program makes your DualShock 4 look like an Xbox controller, choose *PlayStation* in *Button Icons*,
 on the *General* tab.
 
+### Menus in English or Brazilian Portuguese
+
+From v0.9.6 on, the button at the bottom right of the first screen changes the language of the program's own menus at
+once: the first screen, the settings and *Multiplayer Online*. The same choice is *Language*, on the *General* tab. The
+games' own texts stay in English, and the players in a room can each use their own language.
+
 ### Good to know
 
 You don't need four people. The game's own computer players take every place nobody has, and the room shows which ones,
@@ -82,7 +88,7 @@ so you can start with one, two or three.
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |
 | A slow or unreliable connection | Works with one simulated on one PC: up to 0.3 s there and back and 8% of the data lost |
 | Players with different versions | Refused before the match starts, with a message saying whose game differs |
-| A match between two homes | With v0.9.5, a player on Windows joined the room of one on Linux in another home, by its code. A whole match between them is not confirmed yet |
+| A match between two homes | With v0.9.5, players in different homes joined a room by its code, Windows and Linux together, and played a session. That is one group's report: other homes and networks may differ |
 | The mouse in the games' menus | Works in the menus from the title to a board, alone and in an online match, on Linux and on Windows through Wine. Choosing items on a board, the results and a duel's setup are not tested yet |
 
 The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its

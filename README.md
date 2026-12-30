@@ -82,7 +82,7 @@ so you can start with one, two or three.
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |
 | A slow or unreliable connection | Works with one simulated on one PC: up to 0.3 s there and back and 8% of the data lost |
 | Players with different versions | Refused before the match starts, with a message saying whose game differs |
-| A match between two homes | The one try, with v0.9.2, did not connect. v0.9.3 works on that against emulated home routers, and is not tried between two homes yet |
+| A match between two homes | The tries with v0.9.2 and v0.9.3 did not connect. v0.9.4 fixes the cause found in the game, against an emulation of two homes on one provider, and is not tried between two real homes yet |
 | The mouse in the games' menus | Works in the menus from the title to a board, alone and in an online match, on Linux and on Windows through Wine. Choosing items on a board, the results and a duel's setup are not tested yet |
 
 The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its

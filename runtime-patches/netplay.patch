@@ -1236,7 +1236,7 @@ index 60115d2..cf464d2 100644
      int seats() const;
      // This copy's input delay now: the report frame() took at frame t is for t + delay(), read right after it. It
 diff --git a/src/netplay/punch.cpp b/src/netplay/punch.cpp
-index fc44ce6..7c7c94f 100644
+index fc44ce6..8d88765 100644
 --- a/src/netplay/punch.cpp
 +++ b/src/netplay/punch.cpp
 @@ -67,8 +67,8 @@ std::string why_failed(const Candidates& mine, const Candidates& theirs) {
@@ -1245,8 +1245,8 @@ index fc44ce6..7c7c94f 100644
                 " could not reach a STUN server, so its public address is unknown. Join by address and port instead.";
 -    return "No reply got through the routers in time. Join by address and port instead, with the host's port "
 -           "forwarded (or opened by UPnP).";
-+    return "No reply got through the routers in time. Try again; if it stays so, have another player create the room, "
-+           "or join by address and port.";
++    return "No reply got through in time. A firewall may be in the way: let UDP port 7100 in on both PCs and try again. "
++           "If it stays so, have another player create the room.";
  }
  
  } // namespace
@@ -1288,6 +1288,65 @@ index fc44ce6..7c7c94f 100644
  
      std::vector<Addr> seen;
      for (Addr server : servers) {
+@@ -172,12 +179,31 @@ bool is_theirs(const uint8_t* p, size_t n, const Candidates& mine, const Candida
+ // Whether a probe came from one of the peer's own addresses (its IP: a router may give the probe another port). Every
+ // holder of the room code reads every line, nonces included, so the nonces alone would let one of them answer a
+ // guest's punch as the host from its own address, and have the guest's match go through it.
++//
++// But two customers of one carrier, both behind its own router (CGNAT), may reach each other by the addresses it gave
++// their homes (100.64.0.0/10, RFC 6598), which no STUN server sees and so no line names. Those are taken too: only
++// another customer of the same carrier has one to send from.
+ bool from_theirs(const Candidates& theirs, Addr from) {
++    if (from.ip >> 22 == 0x64400000u >> 22) return true;
+     for (const Addr& a : theirs.addrs)
+         if (a.ip == from.ip) return true;
+     return false;
+ }
+ 
++// One round of probes. The address they were heard from gets the ones that say so, being the one the match would use;
++// the others still get plain ones, which open this side's router and tell the peer where we are, as the way they came
++// by may not be one back.
++void send_probes(UdpSocket& sock, const Candidates& mine, const Candidates& theirs, const Addr* heard_at) {
++    uint8_t probe[kProbeSize];
++    if (heard_at) {
++        make_probe(probe, mine, theirs, true);
++        sock.send_to(*heard_at, probe, sizeof probe);
++    }
++    make_probe(probe, mine, theirs, false);
++    for (Addr a : theirs.addrs)
++        if (!heard_at || !(a == *heard_at)) sock.send_to(a, probe, sizeof probe);
++}
++
+ } // namespace
+ 
+ bool punch_answer_late(UdpSocket& sock, const uint8_t* p, size_t n, Addr from, const Candidates& mine,
+@@ -206,10 +232,7 @@ PunchResult punch(UdpSocket& sock, const Candidates& mine, const Candidates& the
+             return res;
+         }
+         if (now >= next_round) {
+-            make_probe(probe, mine, theirs, heard);
+-            if (heard) sock.send_to(peer, probe, sizeof probe);
+-            else if (opt.probe)
+-                for (Addr a : theirs.addrs) sock.send_to(a, probe, sizeof probe);
++            if (heard || opt.probe) send_probes(sock, mine, theirs, heard ? &peer : nullptr);
+             next_round = now + opt.interval_ms;
+         }
+         uint8_t buf[64];
+@@ -256,13 +279,9 @@ void PunchHost::add(const Candidates& theirs) {
+ void PunchHost::tick(UdpSocket& sock) {
+     std::lock_guard<std::mutex> lock(m_);
+     const int64_t now = now_ms();
+-    uint8_t probe[kProbeSize];
+     for (Peer& p : peers_) {
+         if (p.done || now >= p.until || now < p.next) continue;
+-        make_probe(probe, mine_, p.c, p.heard);
+-        if (p.heard) sock.send_to(p.at, probe, sizeof probe);
+-        else if (opt_.probe)
+-            for (Addr a : p.c.addrs) sock.send_to(a, probe, sizeof probe);
++        if (p.heard || opt_.probe) send_probes(sock, mine_, p.c, p.heard ? &p.at : nullptr);
+         p.next = now + opt_.interval_ms;
+     }
+     // a guest's late probe is still answered for a minute after its punch's time is up
 diff --git a/src/netplay/punch.h b/src/netplay/punch.h
 index 946447a..09f6229 100644
 --- a/src/netplay/punch.h
@@ -1345,7 +1404,7 @@ index 1585837..10d2f36 100644
  int wait_child(int64_t child);
  
 diff --git a/src/netplay/room_code.cpp b/src/netplay/room_code.cpp
-index d466b41..a8586a2 100644
+index d466b41..a20b1f9 100644
 --- a/src/netplay/room_code.cpp
 +++ b/src/netplay/room_code.cpp
 @@ -1,9 +1,12 @@
@@ -1361,7 +1420,7 @@ index d466b41..a8586a2 100644
  #include "webrtc.h"
  
  #include <cstdlib>
-@@ -42,13 +45,76 @@ std::string mailbox_why(const std::string& server, const std::string& detail) {
+@@ -42,13 +45,78 @@ std::string mailbox_why(const std::string& server, const std::string& detail) {
  }
  
  // The room code's side of the host's room: the mailbox, read on the room's thread, and the punches to each guest.
@@ -1427,7 +1486,9 @@ index d466b41..a8586a2 100644
 +    }
 +    Candidates c = gather(sock, opt);
 +    if (upnp.joinable()) upnp.join();
-+    if (forward && !forward->behind_another_router() && forward->external_ip()) {
++    // (behind the carrier's own router too: another customer of it may reach that address, punch.cpp's from_theirs)
++    const bool shared = forward && forward->external_ip() >> 22 == 0x64400000u >> 22;
++    if (forward && forward->external_ip() && (shared || !forward->behind_another_router())) {
 +        const Addr a{forward->external_ip(), forward->external_port()};
 +        if (std::find(c.addrs.begin(), c.addrs.end(), a) == c.addrs.end() && c.addrs.size() < kMaxCandidates)
 +            c.addrs.insert(c.addrs.begin(), a);
@@ -1439,7 +1500,7 @@ index d466b41..a8586a2 100644
  }  // namespace
  
  RoomSecret new_room_secret() {
-@@ -97,6 +163,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
+@@ -97,6 +165,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
      return "\"" + std::string(text) + "\" isn't a room code: one is 12 letters and digits, like K7PM-4XQ2-HT9C.";
  }
  
@@ -1474,7 +1535,7 @@ index d466b41..a8586a2 100644
  uint64_t room_code_key(const RoomSecret& secret) {
      auto h = derive(secret, "mpnet-key");
      uint64_t k = 0;
-@@ -238,28 +332,40 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -238,28 +334,40 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
      return Lobby::join(std::move(sock), rtc::peer_addr(peer), std::move(options));
  }
  
@@ -1519,7 +1580,7 @@ index d466b41..a8586a2 100644
      options.key = room_code_key(secret);
      options.tick = [side](UdpSocket& s) {
          std::string text;
-@@ -267,8 +373,16 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
+@@ -267,8 +375,16 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
          while (side->mailbox.take(text, 0))
              if (read_note(text, 'g', guest)) side->punches.add(guest);
          side->punches.tick(s);
@@ -1537,7 +1598,7 @@ index d466b41..a8586a2 100644
      return Lobby::host(std::move(sock), std::move(options));
  }
  
-@@ -285,11 +399,11 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -285,11 +401,11 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
          return nullptr;
      }
      UdpSocket sock;
@@ -1551,7 +1612,7 @@ index d466b41..a8586a2 100644
      Mailbox mailbox(secret.data(), secret.size(), opt.mailbox);
      std::string detail;
      if (!mailbox.post(note('g', mine), detail)) {
-@@ -302,6 +416,14 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -302,6 +418,14 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
          std::string text;
          if (mailbox.take(text, 250)) found = read_note(text, 'h', host);
      }

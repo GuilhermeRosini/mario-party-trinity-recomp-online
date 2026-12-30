@@ -149,6 +149,8 @@ group.
 
 96. On MP1's boards where the Star travels (DK's, Wario's, Luigi's, Magma Mountain), a Star's place is a blue space until the Star has been there and a Chance Time space after, as MP1 has it (#572, elcanadiano's; 22, 28, 34). (`docs/boards.md`, What the patch does with it, Spaces)
 
+119. A room by code takes a player from an address of a carrier's own (100.64.0.0/10) though the player's line doesn't name it: two customers of one carrier may reach each other only that way, and neither can know the address beforehand. Any other address still has to be one the line names. It gives up a little: someone who has the room code and is on the same carrier could answer for another player. (`runtime-patches/netplay.patch`, punch.cpp's from_theirs)
+
 ## Open questions
 
 - The larger ones, about playing alone, progress, online play and where the game is going, are in `docs/vision.md`, To be

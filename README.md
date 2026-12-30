@@ -67,7 +67,7 @@ so you can start with one, two or three.
 - The PCs connect directly to each other, so players in a room may see each other's IP address. The game asks each
   router to let the match in (UPnP). Some networks block this kind of connection all the same: if joining fails, let
   another player create the room, turn UPnP on in a router you can change, and let UDP port 7100 in through your PC's
-  firewall.
+  firewall (on Linux with ufw, `sudo ufw allow 7100/udp`; on Windows, allow the game when Windows asks).
 
 ## Status
 

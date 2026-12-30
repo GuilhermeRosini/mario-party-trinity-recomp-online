@@ -167,6 +167,12 @@ set(RT64_RDP_DECAL_TOLERANCE ON)
 # RT64_DROP_CPU_WRITTEN_FRAMEBUFFERS on for the same: a framebuffer is dropped once the CPU has changed a quarter of its
 # bytes.
 set(RT64_DROP_CPU_WRITTEN_FRAMEBUFFERS ON)
+# RT64 puts what RDRAM holds of a framebuffer over its picture where that differs from the hash it last took of it, as a
+# write by the CPU, and takes that hash only as the framebuffer is shown. RDRAM never holds the picture (render to RAM is
+# off), so anything that changed there since showed for a frame in the 4:3 middle, with the wide sides as drawn: black on
+# MP3's results screen, back from MP1's Tug o' War. MP3 and MP1 clear a framebuffer by a fill before they draw it,
+# and RT64_HASH_FILLED_FRAMEBUFFERS takes the hash again as such a list ends.
+set(RT64_HASH_FILLED_FRAMEBUFFERS ON)
 
 function(combined_add_guest)
     set_target_properties(MarioParty3Recompiled PROPERTIES OUTPUT_NAME "${COMBINED_PROGRAM_ID}")

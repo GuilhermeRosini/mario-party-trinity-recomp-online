@@ -175,7 +175,7 @@ index 0000000..68699ca
 +
 +} // namespace netplay
 diff --git a/src/netplay/engine_native.cpp b/src/netplay/engine_native.cpp
-index cd00f03..1918609 100644
+index cd00f03..d496dcb 100644
 --- a/src/netplay/engine_native.cpp
 +++ b/src/netplay/engine_native.cpp
 @@ -46,6 +46,9 @@
@@ -188,7 +188,7 @@ index cd00f03..1918609 100644
  #include "webrtc.h"
  
  namespace mp_display_list {
-@@ -66,6 +69,9 @@ std::mutex pending_mutex;
+@@ -66,8 +69,12 @@ std::mutex pending_mutex;
  std::unique_ptr<netplay::Lobby::Match> pending;  // from the menu's room, for the first flush
  std::shared_ptr<netplay::PortForward> forward;   // the room's router forward (UPnP), removed when the match ends
  bool new_save = false;                           // the room's: the match plays on a new save
@@ -197,8 +197,11 @@ index cd00f03..1918609 100644
 +bool going_back = false;   // the party the match takes up isn't on yet
  std::atomic<bool> start_over_asked = false;      // restart_into_match, until the next flush
  std::atomic<bool> restarts_kept = false;         // the runtime keeps the boot (allow_restarts)
++std::atomic<bool> set_or_on = false;             // ... or set to start (match_set)
  std::atomic<bool> match_on = false;              // a match is on, for other threads
-@@ -77,6 +83,7 @@ int64_t fast_us = 0;      // MPNET_FAST_US: test, this copy's clock runs this mu
+ uint32_t flushes = 0;                            // since the boot
+ uint32_t repairs_seen = 0;
+@@ -77,6 +84,7 @@ int64_t fast_us = 0;      // MPNET_FAST_US: test, this copy's clock runs this mu
  bool paced = true;        // MPNET_NO_PACE=1: test, the pace is not taken (the numbers before it was)
  std::function<std::vector<uint8_t>()> extra_take;  // set_extra_save
  std::function<void(const std::vector<uint8_t>&)> extra_use;
@@ -206,7 +209,7 @@ index cd00f03..1918609 100644
  
  // The pace (Session::pace_us) moves the runtime's VI clock, which paces the game's frames: a copy ahead of the others
  // has its next frames come that much later. A sleep here would not: the VIs stay on their times, and the game just
-@@ -94,7 +101,11 @@ void move_clock(int64_t us) {
+@@ -94,7 +102,11 @@ void move_clock(int64_t us) {
  // This program into the hash: its file, or in a page the build id its linker stamped it with (webrtc.h). False when it
  // can't be read: the game check then has the version alone.
  bool add_own_program(netplay::Sha256& hash) {
@@ -219,7 +222,7 @@ index cd00f03..1918609 100644
      std::vector<uint8_t> id = netplay::page_build_id();
      hash.add(id.data(), id.size());
      return !id.empty();
-@@ -129,6 +140,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
+@@ -129,6 +141,9 @@ netplay::GameSet identity_of(const std::string& mod_game_id, bool with_rom) {
      netplay::GameItem program;
      program.kind = netplay::ItemKind::Program;
      program.version = recomp::get_project_version().to_string();
@@ -229,7 +232,7 @@ index cd00f03..1918609 100644
      netplay::Sha256 exe;
      if (add_own_program(exe)) {
          program.code = first16(exe.finish());
-@@ -209,7 +223,10 @@ size_t save_size() {
+@@ -209,7 +224,10 @@ size_t save_size() {
  // With set_extra_save, the program's own bytes go after the game's (netplay::join_save; none on a new save), and the
  // game's part is exactly the game's save's size, so that they can be taken apart again.
  std::vector<uint8_t> own_save() {
@@ -241,7 +244,7 @@ index cd00f03..1918609 100644
      if (bytes.size() < save_size()) bytes.resize(save_size(), 0);
      if (extra_take) {
          if (save_size()) bytes.resize(save_size());
-@@ -282,12 +299,14 @@ netplay::Game make_game() {
+@@ -282,12 +300,14 @@ netplay::Game make_game() {
      g.use_save = play_on_save;
      g.turn_save = h.turn_save;
      g.restart = h.restart;
@@ -256,7 +259,7 @@ index cd00f03..1918609 100644
      g.show_message = [show = h.show_message](const std::string& title, const std::string& text) {
          mp_netplay_menu::message(title, text);
          if (show) show(title, text);
-@@ -315,7 +334,11 @@ bool start() {
+@@ -315,7 +335,11 @@ bool start() {
          }
      }
      if (match) {
@@ -269,7 +272,16 @@ index cd00f03..1918609 100644
          current = std::make_unique<netplay::Session>(make_game(), match->config);
          current->use_socket(std::move(match->socket), std::move(match->drop));
          forward = std::move(match->forward);
-@@ -383,6 +406,25 @@ bool relaunch_into(netplay::Lobby::Match match, std::string& why) {
+@@ -364,7 +388,7 @@ bool start_over([[maybe_unused]] uint8_t* rdram) {
+         repairs_seen = 0;
+         agreed_age = 0;
+         flushes = 0;
+-        match_on = false;
++        match_on = set_or_on = false;
+         phase = Phase::Unset;
+     });
+ #else
+@@ -383,6 +407,25 @@ bool relaunch_into(netplay::Lobby::Match match, std::string& why) {
      return true;
  }
  
@@ -295,7 +307,18 @@ index cd00f03..1918609 100644
  // The match start_over couldn't take the game back for: a new copy plays it, or the player hears why not.
  void relaunch_pending() {
      std::unique_ptr<netplay::Lobby::Match> match;
-@@ -463,7 +505,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
+@@ -451,6 +494,10 @@ bool match_on_now() {
+     return match_on;
+ }
+ 
++bool match_set() {
++    return set_or_on;
++}
++
+ bool playing() {
+ #ifdef MP_ROLLBACK_PROOF
+     if (mp_rollback::on()) return true;
+@@ -463,7 +510,13 @@ uint32_t facts_age() { return phase == Phase::On && current ? agreed_age : 0; }
  void register_game() {
      is_registered = true;
  #ifdef LIBRECOMP_RESTART_GAME
@@ -309,7 +332,7 @@ index cd00f03..1918609 100644
          recomp::allow_restarts();  // before the game starts: the runtime keeps its boot
          restarts_kept = true;
      }
-@@ -471,11 +519,28 @@ void register_game() {
+@@ -471,16 +524,34 @@ void register_game() {
  }
  bool registered() { return is_registered; }
  
@@ -338,7 +361,22 @@ index cd00f03..1918609 100644
  netplay::GameSet identity_before_start(const std::string& mod_game_id) { return identity_of(mod_game_id, false); }
  
  void play_match(netplay::Lobby::Match match) {
-@@ -551,6 +616,11 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+     std::lock_guard<std::mutex> lock(pending_mutex);
+     pending = std::make_unique<netplay::Lobby::Match>(std::move(match));
++    set_or_on = true;
+     mp_rewind::not_this_game();
+ }
+ 
+@@ -529,7 +600,7 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+ #endif
+     if (phase == Phase::Unset) {
+         phase = start() ? Phase::On : Phase::Off;
+-        match_on = phase == Phase::On;
++        match_on = set_or_on = phase == Phase::On;
+     }
+     if (phase != Phase::On || !current) {
+         mp_rewind::frame(rdram);
+@@ -551,13 +622,19 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
      netplay::Result result = current->frame(rdram, local, agreed);
      move_clock((paced ? current->pace_us() : 0) - fast_us);
      if (result == netplay::Result::Ended) {
@@ -348,9 +386,10 @@ index cd00f03..1918609 100644
 +            mp_netplay_menu::match_over();
 +        }
          phase = Phase::Off;  // the game plays on alone
-         match_on = false;
+-        match_on = false;
++        match_on = set_or_on = false;
          mp_rewind::match_over();
-@@ -558,6 +628,7 @@ extern "C" void mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
+         forward.reset();     // the router stops forwarding the port
          _return<uint32_t>(ctx, 0);
          return;
      }
@@ -359,10 +398,21 @@ index cd00f03..1918609 100644
          mp_netplay_menu::note("The games differed, so the match went back to the start of the turn.");
      }
 diff --git a/src/netplay/engine_native.h b/src/netplay/engine_native.h
-index 4c7ca92..a5edef5 100644
+index 4c7ca92..76bcaee 100644
 --- a/src/netplay/engine_native.h
 +++ b/src/netplay/engine_native.h
-@@ -89,6 +89,16 @@ bool registered();
+@@ -73,6 +73,10 @@ bool playing();
+ // Whether a match is on, connected and not ended, from any thread.
+ bool match_on_now();
+ 
++// The same from the moment a room starts one: true while the game boots into it too, before its first frame connects it.
++// What the boot asks of this PC alone (which controllers are plugged in) must then be answered alike on every copy.
++bool match_set();
++
+ // How many frames before this one the agreed facts mp_netplay_flush last gave were taken (netplay::Inputs::age): the
+ // same on every copy. A game's patch that asks whether something started after the facts were taken counts back by
+ // this, not by Session::delay (this copy's own). 0 with no match.
+@@ -89,6 +93,16 @@ bool registered();
  // Hooks member, so that a game built against an older engine's Hooks still links with this one.
  void set_extra_save(std::function<std::vector<uint8_t>()> take, std::function<void(const std::vector<uint8_t>&)> use);
  
@@ -380,10 +430,26 @@ index 4c7ca92..a5edef5 100644
  // mod_game_id, the settings and the options. Not the ROM, which isn't loaded yet (its hash is the program's, and the
  // match checks it again at connect).
 diff --git a/src/netplay/lobby.cpp b/src/netplay/lobby.cpp
-index 17750ac..135d937 100644
+index 17750ac..db4e0bf 100644
 --- a/src/netplay/lobby.cpp
 +++ b/src/netplay/lobby.cpp
-@@ -236,7 +236,9 @@ struct Lobby::State {
+@@ -143,6 +143,7 @@ struct Lobby::State {
+         std::vector<std::string> lines;  // what differs, for it
+         int match_seat = -1;      // once started
+         int64_t since = 0;        // in the room since
++        int people = 1;           // who play at it (set_people)
+         uint8_t hears = 0;        // the other guests whose LINK it heard in the last second (bits by seat)
+     };
+     Guest guests[MAX_SEATS];
+@@ -192,6 +193,7 @@ struct Lobby::State {
+     uint32_t set_have = 0;        // how much of my set the host has
+     uint32_t last_ping = 0;
+     bool ready = false;
++    int people = 1;               // who play at this copy, the host's too
+ 
+     bool done = false;  // the match was taken
+     Lobby::Match match;
+@@ -236,7 +238,9 @@ struct Lobby::State {
              if (parse_port(port, s, c) && s != 0 && !guests[s].in) port = "-";
          }
          v.not_yet.clear();
@@ -393,9 +459,27 @@ index 17750ac..135d937 100644
          for (auto& p : v.players) {
              if (!v.not_yet.empty()) break;
              if (p.check == Check::Waiting) v.not_yet = "Checking " + p.name + "'s game.";
-@@ -266,13 +268,14 @@ struct Lobby::State {
+@@ -265,14 +269,32 @@ struct Lobby::State {
+         }
      }
  
++    // Seat s has `now` people, and had `before`: those who came get the first free ports, and those who went leave theirs.
++    // A match come back to has its ports already.
++    void seat_people(int s, int before, int now) {
++        if (opt.back_seats || go) return;
++        for (int c = now; c < before; c++) {
++            for (auto& port : v.ports) {
++                if (port == std::to_string(s) + "." + std::to_string(c)) port = "-";
++            }
++        }
++        for (int c = before; c < now; c++) {
++            std::string who = std::to_string(s) + "." + std::to_string(c);
++            if (std::find(std::begin(v.ports), std::end(v.ports), who) != std::end(v.ports)) continue;
++            auto free = std::find(std::begin(v.ports), std::end(v.ports), "-");
++            if (free != std::end(v.ports)) *free = who;
++        }
++    }
++
      // The seat a new guest gets (-1: none); it takes the first free port.
 -    int seat_for(uint64_t id, Addr from) {
 +    int seat_for(uint64_t id, Addr from, int had) {
@@ -410,7 +494,7 @@ index 17750ac..135d937 100644
              guests[s] = Guest{};
              guests[s].in = true;
              guests[s].id = id;
-@@ -327,10 +330,15 @@ struct Lobby::State {
+@@ -327,10 +349,15 @@ struct Lobby::State {
                  send(from, w);
                  return;
              }
@@ -428,15 +512,46 @@ index 17750ac..135d937 100644
                  return;
              }
          }
-@@ -567,6 +575,7 @@ struct Lobby::State {
+@@ -346,6 +373,12 @@ struct Lobby::State {
+             r.u64();  // the cookie, said already
+             uint8_t hears = r.u8();
+             if (r.bad) return;
++            r.u8();  // the seat it had, said already
++            int people = std::clamp<int>(r.u8(), 1, PORTS);
++            if (people != g.people) {
++                seat_people(s, g.people, people);
++                g.people = people;
++            }
+             g.hears = uint8_t(hears & ~(1u << s) & ~1u & ((1u << MAX_SEATS) - 1));
+             g.clock = clock;
+             g.clock_at = now;
+@@ -567,6 +600,8 @@ struct Lobby::State {
              if (o.heard && now - o.heard < LINK_HEARD_MS) hears |= uint8_t(1u << o.seat);
          }
          w.u8(hears);
 +        w.u8(uint8_t(opt.back_seat));
++        w.u8(uint8_t(people));
          send(host_addr, w);
          // each other guest's LINK: 26 bytes to each of at most 3, every 100 ms
          if (my_seat > 0) {
-@@ -856,6 +865,7 @@ Lobby::Match Lobby::take_match() {
+@@ -790,6 +825,16 @@ void Lobby::set_port(int port, const std::string& who) {
+     s_->host_refresh();
+ }
+ 
++void Lobby::set_people(int n) {
++    std::lock_guard<std::mutex> lock(s_->m);
++    n = std::clamp(n, 1, PORTS);
++    if (s_->host && n != s_->people) {
++        s_->seat_people(0, s_->people, n);
++        s_->host_refresh();
++    }
++    s_->people = n;
++}
++
+ void Lobby::set_delay(int frames) {
+     std::lock_guard<std::mutex> lock(s_->m);
+     if (s_->host && !s_->go) s_->v.delay = std::clamp(frames, 0, 20);
+@@ -856,6 +901,7 @@ Lobby::Match Lobby::take_match() {
      m.config = s_->match.config;
      m.new_save = s_->match.new_save;
      m.socket = std::move(s_->sock);
@@ -445,7 +560,7 @@ index 17750ac..135d937 100644
      m.drop = [s](UdpSocket& sock, const uint8_t* p, size_t n) { return s->drop(sock, p, n); };
      return m;
 diff --git a/src/netplay/lobby.h b/src/netplay/lobby.h
-index 47e2181..6b14e69 100644
+index 47e2181..86b197d 100644
 --- a/src/netplay/lobby.h
 +++ b/src/netplay/lobby.h
 @@ -91,10 +91,17 @@ struct LobbyOptions {
@@ -466,7 +581,17 @@ index 47e2181..6b14e69 100644
  };
  
  class Lobby {
-@@ -132,7 +139,7 @@ public:
+@@ -118,6 +125,9 @@ public:
+     void set_delay(int frames);
+     void set_new_save(bool on);
+     void remove(int seat);
++    // How many people play at this copy (its players 1 to n): each gets a port of its own while there is a free one. The
++    // host still puts anyone on any port. Either side's, at any time; 1 until it is said.
++    void set_people(int n);
+     bool start();  // false when it can't yet (view().not_yet)
+     // A guest's.
+     void set_ready(bool ready);
+@@ -132,7 +142,7 @@ public:
          std::function<bool(UdpSocket&, const uint8_t*, size_t)> drop;
          bool new_save = false;
          // The router's forward of the room's port (upnp.h), when UPnP opened it: kept until the match ends. The menu
@@ -476,7 +601,7 @@ index 47e2181..6b14e69 100644
      };
      Match take_match();
 diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
-index 73a4127..8b3b2c5 100644
+index 73a4127..6ea0c41 100644
 --- a/src/netplay/menu.cpp
 +++ b/src/netplay/menu.cpp
 @@ -7,10 +7,13 @@
@@ -493,15 +618,16 @@ index 73a4127..8b3b2c5 100644
  
  #include "recompui/recompui.h"
  #include "base/ui_launcher.h"
-@@ -29,6 +32,7 @@
+@@ -29,6 +32,8 @@
  
  #include "engine_native.h"
  #include "mailbox.h"
++#include "local_players.h"
 +#include "online_theme.h"  // Trinity's: how these pages look
  #include "room_code.h"
  #include "room_open.h"
  #include "room_pages.h"
-@@ -75,6 +79,60 @@ void store_saved(const Saved& s) {
+@@ -75,6 +80,60 @@ void store_saved(const Saved& s) {
      f << "name=" << s.name << "\nport=" << s.port << "\naddress=" << s.address << "\n";
  }
  
@@ -562,7 +688,7 @@ index 73a4127..8b3b2c5 100644
  // ---- the page ----
  
  struct Page {
-@@ -98,16 +156,26 @@ struct Page {
+@@ -98,16 +157,30 @@ struct Page {
      std::string address_line;  // the host's: where players join
      std::string room_code;
      std::string shape;         // what the room page was built from: rebuilt when it changes
@@ -577,6 +703,9 @@ index 73a4127..8b3b2c5 100644
 +    int home = 0;      // which home page shows (Home)
 +    int go_to = -1;    // the one a button asked for, built on the next tick
      bool ready = false;
++    bool who = false;              // the page shows who plays on this PC (local_players.h)
++    bool ask_who = false;          // its button was pressed
++    std::function<void()> play;    // ... for a party without a room: what starts it
      bool leaving = false;  // Leave was pressed: the page is rebuilt on the next tick, not under the button
  
      netplay::RoomOpener opener;  // opening or joining a room, without holding the UI
@@ -586,11 +715,12 @@ index 73a4127..8b3b2c5 100644
 +    Last back_to;
 +    int64_t back_until = 0;
 +    bool back_ports = false;  // the host has put the match's ports back
++    bool players_back = false;  // this PC's players have their keyboard and controllers again
 +    std::vector<online_theme::Card> back_cards;
  };
  
  Page& page() {
-@@ -129,20 +197,17 @@ Element* row(Element* parent) {
+@@ -129,20 +202,17 @@ Element* row(Element* parent) {
      return c;
  }
  
@@ -618,7 +748,7 @@ index 73a4127..8b3b2c5 100644
  }
  
  void close_page() {
-@@ -205,6 +270,7 @@ netplay::OpenedRoom host_with_code(const RoomCodes& codes, netplay::LobbyOptions
+@@ -205,6 +275,7 @@ netplay::OpenedRoom host_with_code(const RoomCodes& codes, netplay::LobbyOptions
  netplay::OpenedRoom join_with_code(const RoomCodes& codes, const std::string& code, netplay::LobbyOptions o) {
      netplay::OpenedRoom room;
      room.lobby = codes.join(code, std::move(o), room.why);
@@ -626,7 +756,7 @@ index 73a4127..8b3b2c5 100644
      return room;
  }
  
-@@ -221,77 +287,126 @@ void code_join_pressed() {
+@@ -221,77 +292,126 @@ void code_join_pressed() {
                    [codes = p.codes, code, o = options()] { return join_with_code(codes, code, o); });
  }
  
@@ -696,7 +826,7 @@ index 73a4127..8b3b2c5 100644
 +    if (which == Home::Choose) {
 +        online_theme::title(p.body, "Multiplayer Online");
 +        w = online_theme::window(p.body);
-+        line(w, "Play with up to 3 friends, each on their own computer. Everyone needs the same version of the game.");
++        line(w, "Up to 4 people in all, and more than one can play on the same PC. Everyone needs the same version of the game.");
 +        p.name_in = field(w, "Your name", p.saved.name, 320.0f);
 +        if (Last l; p.codes.host && load_last(l, BACK_OFFERED_S)) {
 +            first = wide(online_theme::button(w, "Return to your match", Colour::Yellow, Picture::OneUp,
@@ -796,7 +926,8 @@ index 73a4127..8b3b2c5 100644
 +    if (std::sscanf(who.c_str(), "%d.%d", &seat, &controller) != 2) return BOT;
      for (auto& pl : v.players) {
          if (pl.seat == seat) {
-             return controller == 0 ? pl.name : pl.name + ", controller " + std::to_string(controller + 1);
+-            return controller == 0 ? pl.name : pl.name + ", controller " + std::to_string(controller + 1);
++            return controller == 0 ? pl.name : pl.name + " (" + std::to_string(controller + 1) + ")";
          }
      }
 -    return "Nobody";
@@ -804,7 +935,23 @@ index 73a4127..8b3b2c5 100644
  }
  
  // Before the start: which two guests can't reach each other straight, so their pads go through the host.
-@@ -323,42 +438,85 @@ std::string shape_of(const netplay::LobbyView& v) {
+@@ -320,45 +440,109 @@ std::string shape_of(const netplay::LobbyView& v) {
+     return s;
+ }
+ 
++// Who plays on this PC: over the room, which goes on meanwhile, or alone before a party without one.
++void show_who() {
++    Page& p = page();
++    p.who = true;
++    p.body->clear_children();
++    p.player_cards.clear();
++    p.status = p.not_yet = p.differences = p.links = nullptr;
++    p.start_button = p.ready_button = p.copy_button = nullptr;
++    p.name_in = p.port_in = p.address_in = p.code_in = nullptr;
++    p.shape.clear();
++    local_players::build(p.body, p.play ? "Play" : "Done");
++}
++
  void build_room(const netplay::LobbyView& v) {
      Page& p = page();
      p.body->clear_children();
@@ -854,11 +1001,18 @@ index 73a4127..8b3b2c5 100644
                  if (page().lobby) page().lobby->remove(seat);
              });
          }
-     }
--    p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
++        // whoever plays beside them, at the same PC, has a card of their own in their colour
++        for (auto& port : v.ports) {
++            int seat = 0, controller = 0;
++            if (std::sscanf(port.c_str(), "%d.%d", &seat, &controller) == 2 && seat == pl.seat && controller > 0) {
++                online_theme::card(cards, seat, false, port_name(v, port), "", "On the same PC");
++            }
++        }
++    }
 +    for (auto& port : v.ports) {
 +        if (port == "-") online_theme::card(cards, 0, true, "Bot", "", "Played by the game");
-+    }
+     }
+-    p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
  
 -    text(p.body, "Controller ports", theme::Typography::Header3);
 +    p.links = line(w, links_text(v), theme::Typography::Body);
@@ -878,6 +1032,7 @@ index 73a4127..8b3b2c5 100644
 +            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
 +        });
 +    }
++    online_theme::button(b, "Players on this PC", Colour::Blue, Picture::Controller, [] { page().ask_who = true; });
 +    online_theme::button(b, v.host ? "Close" : "Leave", Colour::Red, Picture::None, [] { page().leaving = true; });
 +
 +    // The match's settings: a window of their own, the host's to change.
@@ -897,7 +1052,7 @@ index 73a4127..8b3b2c5 100644
 -        Label* l = text(r, "Port " + std::to_string(port + 1), theme::Typography::LabelMD);
 -        l->set_width(160.0f);
 +        if (port % 2 == 0) two = row(o);  // two on a line, so that the room fits the screen
-+        Element* r = setting("Controller " + std::to_string(port + 1), two);
++        Element* r = setting("Player " + std::to_string(port + 1), two);
          if (!v.host) {
              text(r, port_name(v, v.ports[port]), theme::Typography::Body);
              continue;
@@ -908,7 +1063,7 @@ index 73a4127..8b3b2c5 100644
          for (auto& pl : v.players) {
              for (int c = 0; c < netplay::PORTS; c++) {
                  std::string who = std::to_string(pl.seat) + "." + std::to_string(c);
-@@ -371,9 +529,7 @@ void build_room(const netplay::LobbyView& v) {
+@@ -371,9 +555,7 @@ void build_room(const netplay::LobbyView& v) {
          });
      }
  
@@ -919,7 +1074,7 @@ index 73a4127..8b3b2c5 100644
      if (v.host) {
          std::vector<SelectOption> delays;
          delays.emplace_back("Auto, the least that doesn't stall", "0");
-@@ -389,9 +545,7 @@ void build_room(const netplay::LobbyView& v) {
+@@ -389,9 +571,7 @@ void build_room(const netplay::LobbyView& v) {
               theme::Typography::Body);
      }
  
@@ -930,7 +1085,7 @@ index 73a4127..8b3b2c5 100644
      if (v.host) {
          std::vector<SelectOption> saves;
          saves.emplace_back("Your save (every player plays on a copy of it)", "host");
-@@ -404,31 +558,14 @@ void build_room(const netplay::LobbyView& v) {
+@@ -404,31 +584,14 @@ void build_room(const netplay::LobbyView& v) {
          text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
      }
  
@@ -964,7 +1119,7 @@ index 73a4127..8b3b2c5 100644
      }
      if (p.differences) {
          std::string d;
-@@ -437,15 +574,46 @@ void update_room(const netplay::LobbyView& v) {
+@@ -437,15 +600,47 @@ void update_room(const netplay::LobbyView& v) {
          p.differences->set_text(d);
      }
      if (p.links) p.links->set_text(links_text(v));
@@ -1008,12 +1163,13 @@ index 73a4127..8b3b2c5 100644
      netplay::Lobby::Match m = p.lobby->take_match();
 -    m.forward = std::move(p.forward);
 +    keep_match(m);
++    local_players::save();
 +    p.back = false;
 +    if (p.forward) m.forward = std::move(p.forward);
      p.lobby.reset();
      mp_netplay::play_match(std::move(m));
      later([game_id = p.game_id, mod_game_id = p.mod_game_id] {
-@@ -455,8 +623,160 @@ void start_match() {
+@@ -455,8 +650,182 @@ void start_match() {
      });
  }
  
@@ -1076,6 +1232,7 @@ index 73a4127..8b3b2c5 100644
 +    }
 +    p.back = true;
 +    p.back_ports = false;
++    p.players_back = false;
 +    p.back_until = netplay::now_ms() + BACK_MS;
 +    build_back();
 +    open_back(say);
@@ -1092,6 +1249,7 @@ index 73a4127..8b3b2c5 100644
 +void tick_back() {
 +    Page& p = page();
 +    int64_t left = p.back_until - netplay::now_ms();
++    if (!p.players_back) p.players_back = local_players::restore();  // again until their controllers are there
 +    if (p.leaving) {
 +        p.leaving = false;
 +        end_back("");
@@ -1171,13 +1329,35 @@ index 73a4127..8b3b2c5 100644
 +        tick_back();
 +        return;
 +    }
++    if (p.who) {
++        netplay::LobbyStage stage = p.lobby ? p.lobby->view().stage : netplay::LobbyStage::InRoom;
++        if (stage == netplay::LobbyStage::Closed || stage == netplay::LobbyStage::Started) {
++            local_players::leave();
++            p.who = false;
++        } else {
++            local_players::Answer answer = local_players::tick();
++            if (answer == local_players::Answer::None) return;
++            p.who = false;
++            if (p.play) {
++                std::function<void()> play = std::move(p.play);
++                p.play = nullptr;
++                later([play, go = answer == local_players::Answer::Done] {
++                    if (go) play();
++                    else close_page();
++                });
++                return;
++            }
++        }
++    }
      if (p.opener.working()) {
          netplay::OpenedRoom room;
          if (!p.opener.take(room)) return;
-@@ -471,6 +791,19 @@ void tick() {
+@@ -470,6 +839,20 @@ void tick() {
+         p.room_code = room.code;
          p.ready = false;
          p.shape.clear();
-     }
++        p.ask_who = false;
++    }
 +    if (p.go_to == BACK || p.go_to == BACK_TOLD) {
 +        bool say = p.go_to == BACK;
 +        p.go_to = -1;
@@ -1190,11 +1370,25 @@ index 73a4127..8b3b2c5 100644
 +        p.go_to = -1;
 +        if (!p.lobby) show_home("", to);
 +        return;
-+    }
+     }
      if (p.leaving) {
          p.leaving = false;
-         p.lobby.reset();  // says goodbye
-@@ -512,11 +845,15 @@ void build_page() {
+@@ -490,6 +873,14 @@ void tick() {
+         start_match();
+         return;
+     }
++    if (p.ask_who) {
++        p.ask_who = false;
++        p.ready = false;
++        p.lobby->set_ready(false);  // the match doesn't start under a guest who is choosing
++        show_who();
++        return;
++    }
++    p.lobby->set_people(local_players::count());
+     std::string shape = shape_of(v);
+     if (shape != p.shape) {
+         p.shape = shape;
+@@ -512,11 +903,15 @@ void build_page() {
      p.root->set_height(100.0f, Unit::Percent);
      p.root->set_align_items(AlignItems::Center);
      p.root->set_background_color(theme::color::Background1);
@@ -1213,7 +1407,17 @@ index 73a4127..8b3b2c5 100644
      p.body->set_overflow_y(Overflow::Auto);
      Ticker* t = p.ctx.create_element<Ticker>(p.root);
      t->tick = tick;
-@@ -546,6 +883,7 @@ struct Overlay {
+@@ -531,7 +926,8 @@ void open_page() {
+     p.saved = load_saved();
+     ContextId prev = try_close_current_context();
+     p.ctx.open();
+-    show_home("");
++    if (p.play) show_who();
++    else show_home("");
+     p.ctx.close();
+     if (prev != ContextId::null()) prev.open();
+     hide_context(get_launcher_context_id());
+@@ -546,6 +942,7 @@ struct Overlay {
      ContextId ctx = ContextId::null();
      Label* label = nullptr;
      bool waiting = false;
@@ -1221,7 +1425,7 @@ index 73a4127..8b3b2c5 100644
      std::string note;
      int64_t note_until = 0;
      bool hiding = false;
-@@ -557,7 +895,7 @@ Overlay& overlay() {
+@@ -557,7 +954,7 @@ Overlay& overlay() {
  }
  
  std::string overlay_line(Overlay& o) {
@@ -1230,7 +1434,7 @@ index 73a4127..8b3b2c5 100644
      if (netplay::now_ms() < o.note_until) return o.note;
      return "";
  }
-@@ -604,9 +942,11 @@ void overlay_show() {
+@@ -604,9 +1001,11 @@ void overlay_show() {
          box->set_top(24.0f);
          box->set_left(50.0f, Unit::Percent);
          box->set_translate_2D(-50.0f, 0.0f, Unit::Percent);
@@ -1245,7 +1449,7 @@ index 73a4127..8b3b2c5 100644
          Label* label = ctx.create_element<Label>(box, "", theme::Typography::LabelMD);
          Ticker* t = ctx.create_element<Ticker>(box);
          t->tick = overlay_tick;
-@@ -623,7 +963,13 @@ void overlay_show() {
+@@ -623,7 +1022,20 @@ void overlay_show() {
  }  // namespace
  
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id) {
@@ -1255,12 +1459,19 @@ index 73a4127..8b3b2c5 100644
 +
 +void open() { open_page(); }
 +
++void open_local(std::function<void()> play) {
++    page().play = std::move(play);
++    open_page();
++}
++
++void close() { close_page(); }
++
 +bool prepare(std::u8string game_id, std::string mod_game_id) {
 +    if (!mp_netplay::registered() || !netplay::online_menu_on()) return false;
      Page& p = page();
      p.game_id = std::move(game_id);
      p.mod_game_id = std::move(mod_game_id);
-@@ -636,9 +982,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
+@@ -636,9 +1048,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
          };
      }
  #ifdef __EMSCRIPTEN__
@@ -1272,7 +1483,7 @@ index 73a4127..8b3b2c5 100644
  }
  
  void set_room_codes(RoomCodes codes) { page().codes = std::move(codes); }
-@@ -647,6 +993,11 @@ bool game_pages_on() {
+@@ -647,6 +1059,11 @@ bool game_pages_on() {
  #ifdef __EMSCRIPTEN__
      return false;  // a page can't start the game again into the match (relaunch.h)
  #else
@@ -1284,7 +1495,7 @@ index 73a4127..8b3b2c5 100644
      return mp_netplay::registered() && netplay::online_menu_on() && page().codes.host && page().codes.join;
  #endif
  }
-@@ -689,6 +1040,51 @@ netplay::RoomPages& game_pages() {
+@@ -689,6 +1106,51 @@ netplay::RoomPages& game_pages() {
      return pages;
  }
  
@@ -1337,10 +1548,10 @@ index 73a4127..8b3b2c5 100644
      {
          std::lock_guard<std::mutex> lock(overlay().m);
 diff --git a/src/netplay/menu.h b/src/netplay/menu.h
-index b7682c8..6412031 100644
+index b7682c8..7c00500 100644
 --- a/src/netplay/menu.h
 +++ b/src/netplay/menu.h
-@@ -36,6 +36,20 @@ namespace mp_netplay_menu {
+@@ -36,6 +36,25 @@ namespace mp_netplay_menu {
  // set MPNET_ONLINE=1 (netplay::online_menu_on).
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id);
  
@@ -1348,6 +1559,11 @@ index b7682c8..6412031 100644
 +// first): false when there is no online play to show, and the page itself, once prepare() was true.
 +bool prepare(std::u8string game_id, std::string mod_game_id);
 +void open();
++// The page of who plays on this PC (Trinity's src/local_players.cpp) alone, for a party without a room. play is called
++// off the UI's frame, the page still up, once they are chosen.
++void open_local(std::function<void()> play);
++// Puts the online page away: the start menu shows again.
++void close();
 +
 +// Coming back to a match (room_code.h). The match being played by a room code is kept in online_match.txt, with its
 +// players' seats: match_alive writes it again now and then, saying whether the party has a turn's save to go on from,
@@ -1361,7 +1577,7 @@ index b7682c8..6412031 100644
  // Room codes (the hole punch through a mailbox): when set, the page offers "Host with a room code" and a Room code
  // field. Each runs on a thread of its own and may take seconds; null with why when it fails. add_option sets
  // room_code.h's (host_by_code, join_by_code) unless MPNET_MAILBOX=off; set_room_codes replaces them.
-@@ -57,6 +71,7 @@ bool game_pages_on();
+@@ -57,6 +76,7 @@ bool game_pages_on();
  netplay::RoomPages& game_pages();
  
  // The match's boxes over the game (engine_native.cpp calls these; any thread).

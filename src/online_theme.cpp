@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -206,6 +207,44 @@ namespace {
         c.paint([](float x, float y) { return line(x, y, 0.38f, 0.77f, 0.62f, 0.77f, 0.025f); }, ink(0x141428));
     }
 
+    void draw_keyboard(Canvas& c) {
+        c.paint([](float x, float y) { return box(x, y, 0.5f, 0.52f, 0.49f, 0.31f, 0.08f); }, ink(0x141428));
+        c.paint([](float x, float y) { return box(x, y, 0.5f, 0.52f, 0.44f, 0.26f, 0.05f); },
+            [](float, float y) { return mix(ink(0xDDE6F2), ink(0x8492AC), (y - 0.26f) / 0.52f); });
+        const auto key = [&c](float cx, float cy, float half_w, Ink face) {
+            c.paint([=](float x, float y) { return box(x, y, cx, cy, half_w, 0.062f, 0.02f); }, ink(0x141428));
+            c.paint([=](float x, float y) { return box(x, y, cx, cy - 0.008f, half_w - 0.014f, 0.044f, 0.015f); }, face);
+        };
+        for (int row = 0; row < 2; row++) {
+            for (int i = 0; i < 5; i++) {
+                key(0.18f + 0.16f * float(i), 0.36f + 0.155f * float(row), 0.068f, ink(row == 0 && i == 1 ? 0xFFD630 : 0xFFFFFF));
+            }
+        }
+        key(0.18f, 0.67f, 0.068f, ink(0x5CD642));
+        key(0.5f, 0.67f, 0.228f, ink(0x4AA6FF));
+        key(0.82f, 0.67f, 0.068f, ink(0xFF5A48));
+    }
+
+    void draw_controller(Canvas& c) {
+        const auto body = [](float x, float y, float grow) {
+            return std::min({ box(x, y, 0.5f, 0.42f, 0.34f + grow, 0.17f + grow, 0.15f),
+                line(x, y, 0.22f, 0.45f, 0.13f, 0.72f, 0.105f + grow), line(x, y, 0.78f, 0.45f, 0.87f, 0.72f, 0.105f + grow) });
+        };
+        c.paint([body](float x, float y) { return body(x, y, 0.045f); }, ink(0x141428));
+        c.paint([body](float x, float y) { return body(x, y, 0.0f); },
+            [](float, float y) { return mix(ink(0xF4F7FC), ink(0x8E9BB4), (y - 0.25f) / 0.55f); });
+        c.paint([](float x, float y) { return std::min(box(x, y, 0.27f, 0.39f, 0.085f, 0.03f, 0.01f),
+            box(x, y, 0.27f, 0.39f, 0.03f, 0.085f, 0.01f)); }, ink(0x141428));
+        for (const auto& [px, py, colour] : { std::tuple{ 0.73f, 0.325f, 0x5CD642u }, { 0.795f, 0.39f, 0xFF5A48u },
+                 { 0.73f, 0.455f, 0x4AA6FFu }, { 0.665f, 0.39f, 0xFFD630u } }) {
+            c.paint([px, py](float x, float y) { return ellipse(x, y, px, py, 0.036f, 0.036f); }, ink(colour));
+        }
+        for (float px : { 0.39f, 0.61f }) {
+            c.paint([px](float x, float y) { return ellipse(x, y, px, 0.53f, 0.068f, 0.068f); }, ink(0x141428));
+            c.paint([px](float x, float y) { return ellipse(x, y, px, 0.52f, 0.042f, 0.042f); }, ink(0x5C6688));
+        }
+    }
+
     // A name starting with '?' reaches the queued images as it is (the engine's src/launcher_background.cpp).
     std::string source(Picture which) { return "?/online/" + std::to_string(int(which)); }
 
@@ -233,6 +272,8 @@ namespace {
         add(Picture::Player2, mushroom(0x54A8FF, 0x1546C8));
         add(Picture::Player3, mushroom(0x6BE04B, 0x178A2A));
         add(Picture::Player4, mushroom(0xFFE04A, 0xE09000));
+        add(Picture::Keyboard, draw_keyboard);
+        add(Picture::Controller, draw_controller);
     }
 
     // ---- the pages' styles ----
@@ -422,7 +463,13 @@ Element* online_theme::cards(Element* parent) {
 online_theme::Card online_theme::card(Element* cards, int seat, bool bot, const std::string& name, const std::string& tag,
                                       const std::string& state) {
     static constexpr std::array<Colour, 4> colours = { Colour::Red, Colour::Blue, Colour::Green, Colour::Yellow };
-    const Shades s = shades(bot ? Colour::Grey : colours[size_t(seat) % 4]);
+    return card(cards, bot ? Colour::Grey : colours[size_t(seat) % 4],
+        bot ? Picture::Bot : Picture(int(Picture::Player1) + seat % 4), bot ? name : language::as_is(name), tag, state);
+}
+
+online_theme::Card online_theme::card(Element* cards, Colour colour, Picture which, const std::string& name,
+                                      const std::string& tag, const std::string& state) {
+    const Shades s = shades(colour);
     Container* c = get_current_context().create_element<Container>(cards, FlexDirection::Column, JustifyContent::FlexStart);
     c->set_flex(1.0f, 1.0f, 0.0f);
     c->set_max_width(270.0f);
@@ -431,13 +478,13 @@ online_theme::Card online_theme::card(Element* cards, int seat, bool bot, const 
     c->set_gap(4.0f);
     c->set_border_width(4.0f);
     c->set_border_radius(20.0f);
-    c->set_border_color(bot ? Color{ 170, 180, 205, 255 } : WHITE);
+    c->set_border_color(colour == Colour::Grey ? Color{ 170, 180, 205, 255 } : WHITE);
     c->set_background_color(s.face);
     c->set_position(Position::Relative);
     c->set_overflow(Overflow::Hidden);
     gloss(c, 52.0f, 14.0f);
-    picture(c, bot ? Picture::Bot : Picture(int(Picture::Player1) + seat % 4), 88.0f)->set_position(Position::Relative);
-    label(c, bot ? name : language::as_is(name), 28.0f, WHITE)->set_text_align(TextAlign::Center);
+    picture(c, which, 88.0f)->set_position(Position::Relative);
+    label(c, name, 28.0f, WHITE)->set_text_align(TextAlign::Center);
     if (!tag.empty()) {
         label(c, tag, 20.0f, YELLOW);
     }

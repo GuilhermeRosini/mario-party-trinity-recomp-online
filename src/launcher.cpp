@@ -25,6 +25,7 @@
 #include "xxHash/xxhash.h"
 
 #include "language_button.h"
+#include "local_players.h"
 #include "roms.h"
 #include "update_page.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
@@ -297,10 +298,30 @@ namespace combined_roms {
                 }
             }
 
+            // Two to four people at this PC: who plays with what, then the game.
+            void local() {
+                check();
+                show();
+                if (!all_in()) {
+                    say("Load the three ROMs first.");
+                    return;
+                }
+                mp_netplay_menu::open_local([this] {
+                    mp_netplay_menu::close();
+                    recompui::ContextId context = recompui::get_launcher_context_id();
+                    const bool opened = context.open_if_not_already();
+                    start();
+                    if (opened) {
+                        context.close();
+                    }
+                });
+            }
+
             void pressed() {
                 // Checked again: a ROM can have gone from the folder since the launcher opened.
                 check();
                 if (all_in()) {
+                    local_players::forget_page(); // alone: the keyboard and a controller are both player 1 again
                     start();
                     return;
                 }
@@ -333,16 +354,18 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.thumbnail = game.thumbnail_bytes;
 
     recompui::ContextId context = recompui::get_current_context();
+    // An option more than the menu was laid out for: down by its height, or the first would stand on the title.
+    menu->set_bottom(18.0f, recompui::Unit::Percent);
     // The ROMs' rows and the message under them stand below the picture's red circle, clear of its shadow. The menu ends
-    // a quarter up from the window's bottom, inside the circle, which ends at 81% of the window's height in any window:
-    // the picture is as high as the window, and so are the 1080 dp the margin is measured in. Part of the menu, so they
+    // 18% up from the window's bottom, about where the circle does, at 81% of the window's height in any window: the
+    // picture is as high as the window, and so are the 1080 dp the margin is measured in. Part of the menu, so they
     // go when it does, but out of its flow, so the options stay where they are.
     recompui::Element* roms = context.create_element<recompui::Element>(menu, 0, "div", false);
     roms->set_position(recompui::Position::Absolute);
     roms->set_top(100.0f, recompui::Unit::Percent);
     roms->set_left(0.0f);
     roms->set_width(100.0f, recompui::Unit::Percent);
-    roms->set_margin_top(104.0f);
+    roms->set_margin_top(28.0f);
     roms->set_display(recompui::Display::Flex);
     roms->set_flex_direction(recompui::FlexDirection::Column);
     roms->set_align_items(recompui::AlignItems::Center);
@@ -357,6 +380,7 @@ void combined_launcher_options(recompui::GameOptionsMenu* menu, const recomp::Ga
     l.primary = menu->add_option("Load ROMs", [] { launcher.pressed(); });
     l.primary->set_as_primary_focus(true);
     context.set_autofocus_element(l.primary);
+    menu->add_option("Local Multiplayer", [] { launcher.local(); });
     // Online play's page (runtime-patches/netplay.patch, the engine's menu.cpp), for a player with all three ROMs: a room
     // compares them. src/online.cpp first gives the engine every game's hooks. MPNET_ONLINE=0 hides it.
     combined_online_init();

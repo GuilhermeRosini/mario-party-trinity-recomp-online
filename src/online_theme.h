@@ -11,7 +11,8 @@
 #include "elements/ui_text_input.h"
 
 namespace online_theme {
-    enum class Picture { None, QuestionBlock, Pipe, Star, OneUp, Brick, Coin, Bot, Player1, Player2, Player3, Player4 };
+    enum class Picture { None, QuestionBlock, Pipe, Star, OneUp, Brick, Coin, Bot, Player1, Player2, Player3, Player4,
+        Keyboard, Controller };
     enum class Colour { Red, Green, Blue, Yellow, Grey };
 
     // The launcher's picture behind the page, and black outlines on the page's texts.
@@ -33,6 +34,9 @@ namespace online_theme {
     };
     recompui::Element* cards(recompui::Element* parent);
     Card card(recompui::Element* cards, int seat, bool bot, const std::string& name, const std::string& tag,
+              const std::string& state);
+    // Any other card: its colour (grey for a place nobody has), picture and texts, as they are given.
+    Card card(recompui::Element* cards, Colour colour, Picture which, const std::string& name, const std::string& tag,
               const std::string& state);
     // The state's colour: good is green, else yellow.
     void set_state(const Card& card, const std::string& state, bool good);

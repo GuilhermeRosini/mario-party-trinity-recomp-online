@@ -16,6 +16,15 @@ and Windows in the same match. It is a native game: no emulator and no screen st
 4. **The others join**: *Multiplayer Online*, then *Join room*, type the code and press *Ready*.
 5. **Whoever created the room starts the match**, and each person plays with their own keyboard or controller.
 
+### Two people on one PC
+
+Online, two couples can play from two homes: one keyboard and one controller on each PC, say. In the room, on each PC,
+press *Players on this PC*; each person then presses a key, or a button on their controller, and *Done*. Everyone gets a
+place in the match, up to 4 in all, and bots take the rest. *(From v0.9.8.)*
+
+Without the internet, *Local Multiplayer* on the first screen asks the same and starts the game. One person can have the
+keyboard, everyone else needs a controller.
+
 ### Playing with the keyboard
 
 No controller is needed, online or offline. While you play with the keyboard, the games show **your keys** in place of
@@ -229,8 +238,8 @@ Spaces there, off at first too, makes three or four of its spaces MP2's and MP3'
 - Widescreen, high resolutions and high frame rates, in all three games' parts.
 - One set of settings for the three, in the menu (Esc), Character Models and 2D Backgrounds among them.
 - A gamepad for each player, up to four, or the keyboard for player 1, with its keys shown in place of the games' button
-  pictures (Button Icons, on the General tab). To choose who plays which, press Assign players
-  on the menu's Controls tab.
+  pictures (Button Icons, on the General tab). To choose who plays which, start with Local
+  Multiplayer, or press Assign players on the menu's Controls tab.
 - Fast-Forward: hold the right bumper, or Tab, to play the game three times as fast, for the computer players' turns or
   an event seen before. The music and sounds keep their normal speed. The General tab sets its speed (2x to 5x),
   whether it is held or pressed on and off, and how loud the game is meanwhile, down to silent.

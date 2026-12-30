@@ -11,7 +11,7 @@ set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity Online")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.9.7")
+set(COMBINED_VERSION "0.9.8")
 # Where the launcher looks for newer releases: this repository, as the original project's have no online play like it.
 set(COMBINED_REPO "GuilhermeRosini/mario-party-trinity-recomp-online")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
@@ -204,7 +204,7 @@ function(combined_add_guest)
     # Party Extras' characters' bodies, and the guests' movements made over for them. src/key_icons.cpp: the keyboard's
     # keys in place of the games' button pictures. src/online_theme.cpp: the look of the Multiplayer Online pages.
     # src/menu_mouse.cpp: the mouse in the games' own menus. src/language.cpp: the menus in Portuguese, and
-    # src/language_button.cpp: the launcher's button for it.
+    # src/language_button.cpp: the launcher's button for it. src/local_players.cpp: the page of who plays on this PC.
     target_sources(MarioParty3Recompiled PRIVATE "${COMBINED_SOURCE_DIR}/src/combined.cpp"
         "${COMBINED_SOURCE_DIR}/src/boards.cpp" "${COMBINED_SOURCE_DIR}/src/launcher.cpp"
         "${COMBINED_SOURCE_DIR}/src/logos.cpp" "${COMBINED_SOURCE_DIR}/src/settings.cpp"
@@ -217,7 +217,7 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/key_icons.cpp"
         "${COMBINED_SOURCE_DIR}/src/online_theme.cpp" "${COMBINED_SOURCE_DIR}/src/menu_mouse.cpp"
         "${COMBINED_SOURCE_DIR}/src/language.cpp" "${COMBINED_SOURCE_DIR}/src/game_text.cpp"
-        "${COMBINED_SOURCE_DIR}/src/language_button.cpp")
+        "${COMBINED_SOURCE_DIR}/src/language_button.cpp" "${COMBINED_SOURCE_DIR}/src/local_players.cpp")
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/lib/mario-party-engine/src/netplay/menu.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
         "${COMBINED_SOURCE_DIR}/src")
     # The keys' letters are drawn with RT64's copy of stb.

@@ -1,3 +1,179 @@
+diff --git a/src/netplay/carrier.cpp b/src/netplay/carrier.cpp
+new file mode 100644
+index 0000000..7cab1aa
+--- /dev/null
++++ b/src/netplay/carrier.cpp
+@@ -0,0 +1,146 @@
++// carrier.h says what this is.
++
++#include "carrier.h"
++
++#include "udp.h"
++
++#include <cstring>
++
++#ifdef _WIN32
++#include <winsock2.h>
++#include <ws2tcpip.h>
++#include <iphlpapi.h>
++#include <icmpapi.h>
++#elif defined(__linux__)
++#include <arpa/inet.h>
++#include <linux/errqueue.h>
++#include <netinet/in.h>
++#include <netinet/ip_icmp.h>
++#include <poll.h>
++#include <sys/socket.h>
++#include <unistd.h>
++#endif
++
++namespace netplay {
++
++bool carrier_address(uint32_t ip) { return ip >> 22 == 0x64400000u >> 22; }
++
++namespace {
++
++constexpr uint32_t kFar = 0x01010101;  // any address past the carrier: the ping toward it stops at the second hop
++constexpr uint8_t kRecordRoute = 7;
++constexpr int kRouteBytes = 39;        // the option's head and nine addresses
++
++// The second address of a Record Route option: the first is this PC's own, the second its router's outer one.
++[[maybe_unused]] uint32_t second_hop_out(const uint8_t* o, size_t n) {
++    for (size_t i = 0; i < n;) {
++        if (o[i] == 0) return 0;
++        if (o[i] == 1) {
++            i++;
++            continue;
++        }
++        if (i + 2 > n || o[i + 1] < 2 || i + o[i + 1] > n) return 0;
++        // o[i + 2] is where the next address would go, counted from 1: past the second one, both are there
++        if (o[i] == kRecordRoute && o[i + 1] >= 11 && o[i + 2] >= 12) {
++            const uint8_t* p = o + i + 7;
++            return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
++        }
++        i += o[i + 1];
++    }
++    return 0;
++}
++
++} // namespace
++
++#ifdef _WIN32
++
++uint32_t own_carrier_ip(int timeout_ms) {
++    HMODULE dll = LoadLibraryA("iphlpapi.dll");
++    if (!dll) return 0;
++    auto create = reinterpret_cast<decltype(&IcmpCreateFile)>(reinterpret_cast<void*>(GetProcAddress(dll, "IcmpCreateFile")));
++    auto echo = reinterpret_cast<decltype(&IcmpSendEcho)>(reinterpret_cast<void*>(GetProcAddress(dll, "IcmpSendEcho")));
++    auto done = reinterpret_cast<decltype(&IcmpCloseHandle)>(reinterpret_cast<void*>(GetProcAddress(dll, "IcmpCloseHandle")));
++    uint32_t found = 0;
++    HANDLE h = create && echo && done ? create() : INVALID_HANDLE_VALUE;
++    if (h != INVALID_HANDLE_VALUE) {
++        char data[8] = {};
++        alignas(16) uint8_t buf[512] = {};
++        auto* reply = reinterpret_cast<ICMP_ECHO_REPLY*>(buf);
++        IP_OPTION_INFORMATION opt{};
++        opt.Ttl = 2;
++        // (what it returns for a ping that ran out on the way isn't written down: the reply's status is)
++        echo(h, htonl(kFar), data, sizeof data, &opt, buf, sizeof buf, DWORD(timeout_ms));
++        if (reply->Status == IP_TTL_EXPIRED_TRANSIT) {
++            const IPAddr hop = reply->Address;
++            uint8_t route[kRouteBytes + 1] = {kRecordRoute, kRouteBytes, 4};
++            opt.Ttl = 64;
++            opt.OptionsData = route;
++            opt.OptionsSize = sizeof route;
++            if (echo(h, hop, data, sizeof data, &opt, buf, sizeof buf, DWORD(timeout_ms)) &&
++                reply->Status == IP_SUCCESS && reply->Options.OptionsData)
++                found = second_hop_out(reply->Options.OptionsData, reply->Options.OptionsSize);
++        }
++        done(h);
++    }
++    FreeLibrary(dll);
++    return carrier_address(found) ? found : 0;
++}
++
++#elif defined(__linux__)
++
++uint32_t own_carrier_ip(int timeout_ms) {
++    const int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
++    if (s < 0) return 0;
++    uint32_t found = 0;
++    const int on = 1, near = 2, far = 64;
++    icmphdr ping{};
++    ping.type = ICMP_ECHO;
++    sockaddr_in to{};
++    to.sin_family = AF_INET;
++    to.sin_addr.s_addr = htonl(kFar);
++    uint8_t data[256];
++    alignas(cmsghdr) uint8_t control[512];
++    iovec iov{data, sizeof data};
++    auto take = [&](msghdr& m, int flags) {
++        pollfd p{s, POLLIN, 0};
++        m = {};
++        m.msg_iov = &iov;
++        m.msg_iovlen = 1;
++        m.msg_control = control;
++        m.msg_controllen = sizeof control;
++        return poll(&p, 1, timeout_ms) > 0 && recvmsg(s, &m, flags | MSG_DONTWAIT) >= 0;
++    };
++    setsockopt(s, IPPROTO_IP, IP_RECVERR, &on, sizeof on);
++    setsockopt(s, IPPROTO_IP, IP_TTL, &near, sizeof near);
++    uint32_t hop = 0;
++    msghdr m;
++    if (sendto(s, &ping, sizeof ping, 0, reinterpret_cast<sockaddr*>(&to), sizeof to) > 0 && take(m, MSG_ERRQUEUE)) {
++        for (cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
++            if (c->cmsg_level != IPPROTO_IP || c->cmsg_type != IP_RECVERR) continue;
++            auto* e = reinterpret_cast<sock_extended_err*>(CMSG_DATA(c));
++            if (e->ee_origin != SO_EE_ORIGIN_ICMP || e->ee_type != ICMP_TIME_EXCEEDED) continue;
++            hop = reinterpret_cast<const sockaddr_in*>(SO_EE_OFFENDER(e))->sin_addr.s_addr;
++        }
++    }
++    uint8_t route[kRouteBytes + 1] = {kRecordRoute, kRouteBytes, 4};
++    setsockopt(s, IPPROTO_IP, IP_TTL, &far, sizeof far);
++    ping.un.echo.sequence = htons(1);
++    to.sin_addr.s_addr = hop;
++    if (hop && setsockopt(s, IPPROTO_IP, IP_OPTIONS, route, sizeof route) == 0 &&
++        setsockopt(s, IPPROTO_IP, IP_RECVOPTS, &on, sizeof on) == 0 &&
++        sendto(s, &ping, sizeof ping, 0, reinterpret_cast<sockaddr*>(&to), sizeof to) > 0 && take(m, 0)) {
++        for (cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c))
++            if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_RECVOPTS)
++                found = second_hop_out(CMSG_DATA(c), c->cmsg_len - CMSG_LEN(0));
++    }
++    ::close(s);
++    return carrier_address(found) ? found : 0;
++}
++
++#else
++
++uint32_t own_carrier_ip(int) { return 0; }
++
++#endif
++
++} // namespace netplay
+diff --git a/src/netplay/carrier.h b/src/netplay/carrier.h
+new file mode 100644
+index 0000000..68699ca
+--- /dev/null
++++ b/src/netplay/carrier.h
+@@ -0,0 +1,18 @@
++// The address a carrier gave this home's router, for two customers of one carrier behind its own router (CGNAT): no
++// STUN server sees it, and UPnP, which could tell, is off in many routers. Each side naming its own lets both home
++// routers open toward the other, as between any two homes, inside the carrier's network.
++//
++// It is read with two pings any program may send: one that may go no further than the hop after the home router, whose
++// "time exceeded" says who that hop is, and one to that hop with IPv4's Record Route option (RFC 791), in which every
++// router on the way writes the address it sends from. Many networks drop such pings: then there is just no answer.
++
++#pragma once
++
++#include <cstdint>
++
++namespace netplay {
++
++bool carrier_address(uint32_t ip);      // in 100.64.0.0/10 (RFC 6598), what carriers number homes from; host order
++uint32_t own_carrier_ip(int timeout_ms); // for each ping; 0 when it isn't one of those, or nobody told
++
++} // namespace netplay
 diff --git a/src/netplay/engine_native.cpp b/src/netplay/engine_native.cpp
 index cd00f03..1918609 100644
 --- a/src/netplay/engine_native.cpp
@@ -1236,21 +1412,60 @@ index 60115d2..cf464d2 100644
      int seats() const;
      // This copy's input delay now: the report frame() took at frame t is for t + delay(), read right after it. It
 diff --git a/src/netplay/punch.cpp b/src/netplay/punch.cpp
-index fc44ce6..8d88765 100644
+index fc44ce6..9acb443 100644
 --- a/src/netplay/punch.cpp
 +++ b/src/netplay/punch.cpp
-@@ -67,8 +67,8 @@ std::string why_failed(const Candidates& mine, const Candidates& theirs) {
+@@ -2,8 +2,10 @@
+ 
+ #include "punch.h"
+ 
++#include "carrier.h"
+ #include "stun.h"
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+@@ -39,7 +41,7 @@ uint64_t get64(const uint8_t* p) {
+ // from the mailbox could otherwise aim this side's probes at.
+ void add_unique(std::vector<Addr>& v, Addr a) {
+     uint32_t top = a.ip >> 24;
+-    if (top == 0 || top >= 224 || a.port == 0 || v.size() >= kMaxCandidates) return;
++    if ((top == 0 && !is_ip6(a)) || top >= 224 || a.port == 0 || v.size() >= kMaxCandidates) return;
+     for (const Addr& x : v)
+         if (x == a) return;
+     v.push_back(a);
+@@ -55,7 +57,17 @@ bool split_host_port(const char* spec, std::string& host, uint16_t& port) {
+     return true;
+ }
+ 
+-std::string why_failed(const Candidates& mine, const Candidates& theirs) {
++// The ways both sides had, and whether anything came: what tells one failure from another in a player's screenshot.
++std::string ways_tried(const Candidates& mine, const Candidates& theirs, bool heard) {
++    auto has = [](const Candidates& c, bool (*is)(Addr)) { return std::any_of(c.addrs.begin(), c.addrs.end(), is); };
++    auto both = [&](bool (*is)(Addr)) { return has(mine, is) && has(theirs, is); };
++    std::string s = " (Tried: internet";
++    if (both([](Addr a) { return carrier_address(a.ip); })) s += ", provider";
++    if (both(is_ip6)) s += ", IPv6";
++    return s + (heard ? "; they reach this PC, but it doesn't reach them.)" : "; nothing came.)");
++}
++
++std::string why_failed(const Candidates& mine, const Candidates& theirs, bool heard) {
+     std::string who;
+     if (mine.nat == NatKind::Symmetric && theirs.nat == NatKind::Symmetric) who = "Both routers";
+     else if (mine.nat == NatKind::Symmetric) who = "Your router";
+@@ -67,8 +79,8 @@ std::string why_failed(const Candidates& mine, const Candidates& theirs) {
      if (mine.nat == NatKind::NoStun || theirs.nat == NatKind::NoStun)
          return std::string(mine.nat == NatKind::NoStun ? "This PC" : "The other player's PC") +
                 " could not reach a STUN server, so its public address is unknown. Join by address and port instead.";
 -    return "No reply got through the routers in time. Join by address and port instead, with the host's port "
 -           "forwarded (or opened by UPnP).";
-+    return "No reply got through in time. A firewall may be in the way: let UDP port 7100 in on both PCs and try again. "
-+           "If it stays so, have another player create the room.";
++    return std::string("No reply got through in time. A firewall may be in the way: let UDP port 7100 in on both PCs and try again. "
++           "If it stays so, have another player create the room.") + ways_tried(mine, theirs, heard);
  }
  
  } // namespace
-@@ -114,21 +114,28 @@ bool decode(std::string_view line, Candidates& out) {
+@@ -114,21 +126,28 @@ bool decode(std::string_view line, Candidates& out) {
      return true;
  }
  
@@ -1288,7 +1503,15 @@ index fc44ce6..8d88765 100644
  
      std::vector<Addr> seen;
      for (Addr server : servers) {
-@@ -172,12 +179,31 @@ bool is_theirs(const uint8_t* p, size_t n, const Candidates& mine, const Candida
+@@ -148,6 +167,7 @@ Candidates gather(UdpSocket& sock, const GatherOptions& opt) {
+ 
+     for (Addr a : seen) add_unique(c.addrs, a);
+     add_unique(c.addrs, lan);
++    if (const Addr six = sock.local_addr6(); six.ip) add_unique(c.addrs, six);
+     return c;
+ }
+ 
+@@ -172,12 +192,37 @@ bool is_theirs(const uint8_t* p, size_t n, const Candidates& mine, const Candida
  // Whether a probe came from one of the peer's own addresses (its IP: a router may give the probe another port). Every
  // holder of the room code reads every line, nonces included, so the nonces alone would let one of them answer a
  // guest's punch as the host from its own address, and have the guest's match go through it.
@@ -1297,30 +1520,50 @@ index fc44ce6..8d88765 100644
 +// their homes (100.64.0.0/10, RFC 6598), which no STUN server sees and so no line names. Those are taken too: only
 +// another customer of the same carrier has one to send from.
  bool from_theirs(const Candidates& theirs, Addr from) {
-+    if (from.ip >> 22 == 0x64400000u >> 22) return true;
++    if (carrier_address(from.ip)) return true;
      for (const Addr& a : theirs.addrs)
          if (a.ip == from.ip) return true;
      return false;
  }
  
-+// One round of probes. The address they were heard from gets the ones that say so, being the one the match would use;
-+// the others still get plain ones, which open this side's router and tell the peer where we are, as the way they came
-+// by may not be one back.
-+void send_probes(UdpSocket& sock, const Candidates& mine, const Candidates& theirs, const Addr* heard_at) {
++// One round of probes. Every address they were heard from gets the ones that say so; the others still get plain ones,
++// which open this side's router and tell the peer where we are. The first way they came by may not be one back (a
++// carrier can turn a packet around with an address the peer's router lets nothing in from), so none is settled on
++// until a probe that says so comes in: that one's way works both ways.
++void send_probes(UdpSocket& sock, const Candidates& mine, const Candidates& theirs, const std::vector<Addr>& heard) {
 +    uint8_t probe[kProbeSize];
-+    if (heard_at) {
-+        make_probe(probe, mine, theirs, true);
-+        sock.send_to(*heard_at, probe, sizeof probe);
-+    }
++    make_probe(probe, mine, theirs, true);
++    for (Addr a : heard) sock.send_to(a, probe, sizeof probe);
 +    make_probe(probe, mine, theirs, false);
 +    for (Addr a : theirs.addrs)
-+        if (!heard_at || !(a == *heard_at)) sock.send_to(a, probe, sizeof probe);
++        if (std::find(heard.begin(), heard.end(), a) == heard.end()) sock.send_to(a, probe, sizeof probe);
++}
++
++// Adds an address they were heard from; false when it was there, or there are too many to believe.
++bool add_heard(std::vector<Addr>& heard, Addr from) {
++    if (heard.size() >= kMaxCandidates || std::find(heard.begin(), heard.end(), from) != heard.end()) return false;
++    heard.push_back(from);
++    return true;
 +}
 +
  } // namespace
  
  bool punch_answer_late(UdpSocket& sock, const uint8_t* p, size_t n, Addr from, const Candidates& mine,
-@@ -206,10 +232,7 @@ PunchResult punch(UdpSocket& sock, const Candidates& mine, const Candidates& the
+@@ -194,7 +239,7 @@ bool punch_answer_late(UdpSocket& sock, const uint8_t* p, size_t n, Addr from, c
+ PunchResult punch(UdpSocket& sock, const Candidates& mine, const Candidates& theirs, const PunchOptions& opt) {
+     PunchResult res;
+     uint8_t probe[kProbeSize];
+-    bool heard = false; // a probe of theirs reached us: we know where they are
++    std::vector<Addr> heard; // where probes of theirs reached us from
+     Addr peer;
+     const int64_t start = now_ms();
+     int64_t next_round = start;
+@@ -202,14 +247,11 @@ PunchResult punch(UdpSocket& sock, const Candidates& mine, const Candidates& the
+     for (;;) {
+         const int64_t now = now_ms();
+         if (now - start >= opt.timeout_ms) {
+-            res.why = why_failed(mine, theirs);
++            res.why = why_failed(mine, theirs, !heard.empty());
              return res;
          }
          if (now >= next_round) {
@@ -1328,11 +1571,27 @@ index fc44ce6..8d88765 100644
 -            if (heard) sock.send_to(peer, probe, sizeof probe);
 -            else if (opt.probe)
 -                for (Addr a : theirs.addrs) sock.send_to(a, probe, sizeof probe);
-+            if (heard || opt.probe) send_probes(sock, mine, theirs, heard ? &peer : nullptr);
++            if (!heard.empty() || opt.probe) send_probes(sock, mine, theirs, heard);
              next_round = now + opt.interval_ms;
          }
          uint8_t buf[64];
-@@ -256,13 +279,9 @@ void PunchHost::add(const Candidates& theirs) {
+@@ -220,12 +262,11 @@ PunchResult punch(UdpSocket& sock, const Candidates& mine, const Candidates& the
+             return res;
+         }
+         if (n == 0 || !is_theirs(buf, (size_t)n, mine, theirs) || !from_theirs(theirs, from)) continue;
+-        if (!heard) {
+-            heard = true;
++        if (add_heard(heard, from)) next_round = now; // answer at once, saying we hear them
++        if (buf[5] & kFlagHeard) { // they hear us too
+             peer = from;
+-            next_round = now; // answer at once, saying we hear them
++            break;
+         }
+-        if (buf[5] & kFlagHeard) break; // they hear us too
+     }
+ 
+     // Our last probes said we hear them; send that twice more, so they are done without waiting on punch_answer_late.
+@@ -256,13 +297,9 @@ void PunchHost::add(const Candidates& theirs) {
  void PunchHost::tick(UdpSocket& sock) {
      std::lock_guard<std::mutex> lock(m_);
      const int64_t now = now_ms();
@@ -1343,15 +1602,43 @@ index fc44ce6..8d88765 100644
 -        if (p.heard) sock.send_to(p.at, probe, sizeof probe);
 -        else if (opt_.probe)
 -            for (Addr a : p.c.addrs) sock.send_to(a, probe, sizeof probe);
-+        if (p.heard || opt_.probe) send_probes(sock, mine_, p.c, p.heard ? &p.at : nullptr);
++        if (!p.heard.empty() || opt_.probe) send_probes(sock, mine_, p.c, p.heard);
          p.next = now + opt_.interval_ms;
      }
      // a guest's late probe is still answered for a minute after its punch's time is up
+@@ -277,10 +314,7 @@ bool PunchHost::take(UdpSocket& sock, const uint8_t* p, size_t n, Addr from) {
+     std::lock_guard<std::mutex> lock(m_);
+     for (Peer& peer : peers_) {
+         if (!is_theirs(p, n, mine_, peer.c) || !from_theirs(peer.c, from)) continue;
+-        if (!peer.heard) {
+-            peer.heard = true;
+-            peer.at = from;
+-        }
++        add_heard(peer.heard, from);
+         if (p[5] & kFlagHeard) peer.done = true;
+         uint8_t probe[kProbeSize];
+         make_probe(probe, mine_, peer.c, true);
 diff --git a/src/netplay/punch.h b/src/netplay/punch.h
-index 946447a..09f6229 100644
+index 946447a..b0650c4 100644
 --- a/src/netplay/punch.h
 +++ b/src/netplay/punch.h
-@@ -60,12 +60,16 @@ struct GatherOptions {
+@@ -5,12 +5,13 @@
+ // 1. gather(): each side opens one UDP socket and asks STUN servers which public address and port it leaves its router
+ //    from. Asking two servers tells whether the router keeps one port for every destination (most do: the punch works)
+ //    or gives each destination its own (a symmetric NAT: the punch cannot guess the port). Its own LAN address goes in
+-//    too, for two players behind the same router.
++//    too, for two players behind the same router, and its IPv6 address, which has no router's port to guess. (A room
++//    adds what the carrier gave its router, carrier.h.)
+ // 2. The two exchange what gather() found, encode()d as one line, through the room's mailbox (encrypted; that part is
+ //    the mailbox's, not this file's). The line carries a random nonce of each side's, which is what makes a probe theirs.
+ // 3. punch(): both send probes to every address of the other's, every interval_ms, at once. A side's own probe out
+ //    through its router opens it for answers from that address; once both have sent, a probe gets through each way. A
+-//    side is done when the other says it has heard it, and the address the peer's probes came from is its address: the
++//    side is done when the other says it has heard it, and the address the probe saying so came from is its address: the
+ //    socket (not connect()ed: a guest's also hears the other guests of a 3-4 player match) is the UDP link the netplay
+ //    core runs on.
+ //
+@@ -60,12 +61,16 @@ struct GatherOptions {
      int per_server_ms = 1500;
  };
  
@@ -1369,6 +1656,17 @@ index 946447a..09f6229 100644
      int interval_ms = 50;   // between rounds of probes (RFC 8445's Ta)
      bool probe = true;      // false: only answer what comes in (the router test's check that nothing gets in unasked)
  };
+@@ -106,8 +111,8 @@ private:
+     struct Peer {
+         Candidates c;
+         int64_t until = 0, next = 0;
+-        bool heard = false, done = false; // heard: a probe of theirs came (from `at`); done: they hear us too
+-        Addr at;
++        std::vector<Addr> heard; // where probes of theirs came from
++        bool done = false;       // they hear us too
+     };
+     static constexpr size_t kMaxPeers = 16, kMaxSeen = 256;
+     Candidates mine_;
 diff --git a/src/netplay/relaunch.cpp b/src/netplay/relaunch.cpp
 index ea5660d..1ac2f9f 100644
 --- a/src/netplay/relaunch.cpp
@@ -1404,15 +1702,16 @@ index 1585837..10d2f36 100644
  int wait_child(int64_t child);
  
 diff --git a/src/netplay/room_code.cpp b/src/netplay/room_code.cpp
-index d466b41..a20b1f9 100644
+index d466b41..5a2b0a7 100644
 --- a/src/netplay/room_code.cpp
 +++ b/src/netplay/room_code.cpp
-@@ -1,9 +1,12 @@
+@@ -1,9 +1,13 @@
  // room_code.h says what this is.
  #include "room_code.h"
  
 +#include <algorithm>
 +
++#include "carrier.h"
  #include "mailbox.h"
  #include "sha256.h"
  #include "stun.h"  // random_bytes
@@ -1420,7 +1719,7 @@ index d466b41..a20b1f9 100644
  #include "webrtc.h"
  
  #include <cstdlib>
-@@ -42,13 +45,78 @@ std::string mailbox_why(const std::string& server, const std::string& detail) {
+@@ -42,13 +46,83 @@ std::string mailbox_why(const std::string& server, const std::string& detail) {
  }
  
  // The room code's side of the host's room: the mailbox, read on the room's thread, and the punches to each guest.
@@ -1484,10 +1783,15 @@ index d466b41..a20b1f9 100644
 +            forward = PortForward::open(port, why);
 +        });
 +    }
++    uint32_t home = 0;  // what the carrier gave this home, when it is behind the carrier's own router
++    std::thread carrier([&] { home = own_carrier_ip(1000); });
 +    Candidates c = gather(sock, opt);
++    carrier.join();
 +    if (upnp.joinable()) upnp.join();
++    // Most routers keep the port, when it is free. One that doesn't is not found this way.
++    if (home && c.addrs.size() < kMaxCandidates) c.addrs.push_back(Addr{home, sock.local_addr().port});
 +    // (behind the carrier's own router too: another customer of it may reach that address, punch.cpp's from_theirs)
-+    const bool shared = forward && forward->external_ip() >> 22 == 0x64400000u >> 22;
++    const bool shared = forward && carrier_address(forward->external_ip());
 +    if (forward && forward->external_ip() && (shared || !forward->behind_another_router())) {
 +        const Addr a{forward->external_ip(), forward->external_port()};
 +        if (std::find(c.addrs.begin(), c.addrs.end(), a) == c.addrs.end() && c.addrs.size() < kMaxCandidates)
@@ -1500,7 +1804,7 @@ index d466b41..a20b1f9 100644
  }  // namespace
  
  RoomSecret new_room_secret() {
-@@ -97,6 +165,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
+@@ -97,6 +171,34 @@ std::string code_read_why(CodeRead r, std::string_view text) {
      return "\"" + std::string(text) + "\" isn't a room code: one is 12 letters and digits, like K7PM-4XQ2-HT9C.";
  }
  
@@ -1535,7 +1839,7 @@ index d466b41..a20b1f9 100644
  uint64_t room_code_key(const RoomSecret& secret) {
      auto h = derive(secret, "mpnet-key");
      uint64_t k = 0;
-@@ -238,28 +334,40 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -238,28 +340,40 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
      return Lobby::join(std::move(sock), rtc::peer_addr(peer), std::move(options));
  }
  
@@ -1580,7 +1884,7 @@ index d466b41..a20b1f9 100644
      options.key = room_code_key(secret);
      options.tick = [side](UdpSocket& s) {
          std::string text;
-@@ -267,8 +375,16 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
+@@ -267,8 +381,16 @@ std::unique_ptr<Lobby> host_by_code(LobbyOptions options, std::string& code, std
          while (side->mailbox.take(text, 0))
              if (read_note(text, 'g', guest)) side->punches.add(guest);
          side->punches.tick(s);
@@ -1598,7 +1902,7 @@ index d466b41..a20b1f9 100644
      return Lobby::host(std::move(sock), std::move(options));
  }
  
-@@ -285,11 +401,11 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -285,11 +407,11 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
          return nullptr;
      }
      UdpSocket sock;
@@ -1612,7 +1916,7 @@ index d466b41..a20b1f9 100644
      Mailbox mailbox(secret.data(), secret.size(), opt.mailbox);
      std::string detail;
      if (!mailbox.post(note('g', mine), detail)) {
-@@ -302,6 +418,14 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
+@@ -302,6 +424,14 @@ std::unique_ptr<Lobby> join_by_code(const std::string& code, LobbyOptions option
          std::string text;
          if (mailbox.take(text, 250)) found = read_note(text, 'h', host);
      }
@@ -1897,3 +2201,331 @@ index 82f61aa..7e1db76 100644
  
  // ---- a save with a program's own files after it ----
  
+diff --git a/src/netplay/sources.cmake b/src/netplay/sources.cmake
+index 43ff1e5..3aea992 100644
+--- a/src/netplay/sources.cmake
++++ b/src/netplay/sources.cmake
+@@ -7,6 +7,7 @@
+ # MP_NETPLAY_CORE_SOURCES need no game (CMakeLists.txt beside this builds them alone, with the tests); the rest include
+ # recompui, librecomp and ultramodern.
+ set(MP_NETPLAY_CORE_SOURCES
++    carrier.cpp
+     digest.cpp
+     game_set.cpp
+     lobby.cpp
+diff --git a/src/netplay/udp.cpp b/src/netplay/udp.cpp
+index 90f3dc2..3243d29 100644
+--- a/src/netplay/udp.cpp
++++ b/src/netplay/udp.cpp
+@@ -4,7 +4,10 @@
+ 
+ #include <chrono>
+ #include <cstdio>
++#include <array>
+ #include <cstring>
++#include <mutex>
++#include <vector>
+ 
+ #ifdef _WIN32
+ #include <winsock2.h>
+@@ -55,9 +58,46 @@ sockaddr_in to_sockaddr(Addr a) {
+ 
+ Addr from_sockaddr(const sockaddr_in& sa) { return Addr{ntohl(sa.sin_addr.s_addr), ntohs(sa.sin_port)}; }
+ 
++// The IPv6 addresses met, each numbered from kFirst6 on. No more than kMax6 (anyone may send from as many as they
++// like): past it, one not met before is not heard.
++constexpr uint32_t kFirst6 = 0x00010000;
++constexpr size_t kMax6 = 4096;
++std::mutex met6_mutex;
++std::vector<std::array<uint8_t, 16>> met6;
++
++Addr number6(const in6_addr& ip, uint16_t port) {
++    std::array<uint8_t, 16> b;
++    memcpy(b.data(), &ip, 16);
++    std::lock_guard<std::mutex> lock(met6_mutex);
++    for (size_t i = 0; i < met6.size(); i++)
++        if (met6[i] == b) return Addr{kFirst6 + (uint32_t)i, port};
++    if (met6.size() >= kMax6) return {};
++    met6.push_back(b);
++    return Addr{kFirst6 + (uint32_t)met6.size() - 1, port};
++}
++
++bool to_sockaddr6(Addr a, sockaddr_in6& sa) {
++    std::lock_guard<std::mutex> lock(met6_mutex);
++    if (a.ip < kFirst6 || a.ip - kFirst6 >= met6.size()) return false;
++    sa = {};
++    sa.sin6_family = AF_INET6;
++    memcpy(&sa.sin6_addr, met6[a.ip - kFirst6].data(), 16);
++    sa.sin6_port = htons(a.port);
++    return true;
++}
++
++bool internet6(const in6_addr& ip) { return (reinterpret_cast<const uint8_t*>(&ip)[0] & 0xE0) == 0x20; }
++
+ } // namespace
+ 
++bool is_ip6(Addr a) { return a.ip >= kFirst6 && a.ip < kFirst6 + kMax6; }
++
+ std::string to_string(Addr a) {
++    if (sockaddr_in6 sa; is_ip6(a) && to_sockaddr6(a, sa)) {
++        char ip[64] = {};
++        inet_ntop(AF_INET6, &sa.sin6_addr, ip, sizeof ip);
++        return "[" + std::string(ip) + "]:" + std::to_string(a.port);
++    }
+     char buf[32];
+     snprintf(buf, sizeof buf, "%u.%u.%u.%u:%u", (a.ip >> 24) & 255, (a.ip >> 16) & 255, (a.ip >> 8) & 255, a.ip & 255,
+              a.port);
+@@ -65,6 +105,24 @@ std::string to_string(Addr a) {
+ }
+ 
+ bool parse_addr(std::string_view text, Addr& out) {
++    if (!text.empty() && text[0] == '[') {
++        const size_t end = text.find("]:");
++        if (end == std::string_view::npos || end > 46 || !net_ready()) return false;
++        uint32_t port = 0;
++        const std::string_view digits6 = text.substr(end + 2);
++        if (digits6.empty() || digits6.size() > 5) return false;
++        for (char c : digits6) {
++            if (c < '0' || c > '9') return false;
++            port = port * 10 + (uint32_t)(c - '0');
++        }
++        in6_addr ip;
++        if (port == 0 || port > 65535 || inet_pton(AF_INET6, std::string(text.substr(1, end - 1)).c_str(), &ip) != 1 ||
++            !internet6(ip))
++            return false;
++        const Addr a = number6(ip, (uint16_t)port);
++        if (a.ip) out = a;
++        return a.ip != 0;
++    }
+     uint32_t parts[5];
+     size_t n = 0;
+     uint32_t cur = 0;
+@@ -107,13 +165,14 @@ bool resolve(const char* host, uint16_t port, Addr& out) {
+ 
+ UdpSocket::~UdpSocket() { close(); }
+ 
+-UdpSocket::UdpSocket(UdpSocket&& o) noexcept : fd_(o.fd_) { o.fd_ = kNoSocket; }
++UdpSocket::UdpSocket(UdpSocket&& o) noexcept : fd_(o.fd_), fd6_(o.fd6_) { o.fd_ = o.fd6_ = kNoSocket; }
+ 
+ UdpSocket& UdpSocket::operator=(UdpSocket&& o) noexcept {
+     if (this != &o) {
+         close();
+         fd_ = o.fd_;
+-        o.fd_ = kNoSocket;
++        fd6_ = o.fd6_;
++        o.fd_ = o.fd6_ = kNoSocket;
+     }
+     return *this;
+ }
+@@ -136,6 +195,23 @@ bool UdpSocket::open(uint16_t port) {
+         close();
+         return false;
+     }
++    sock_t six = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
++    if ((intptr_t)six == kNoSocket) return true;
++    fd6_ = (intptr_t)six;
++#ifdef _WIN32
++    WSAIoctl(six, _WSAIOW(IOC_VENDOR, 12), &off, sizeof off, nullptr, 0, &ret, nullptr, nullptr);
++    DWORD only = 1;
++#else
++    int only = 1;
++#endif
++    sockaddr_in6 sa6{};
++    sa6.sin6_family = AF_INET6;
++    sa6.sin6_port = htons(local_addr().port);
++    if (setsockopt(six, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&only), sizeof only) != 0 ||
++        bind(six, reinterpret_cast<sockaddr*>(&sa6), sizeof sa6) != 0) {
++        close_native(fd6_);
++        fd6_ = kNoSocket;
++    }
+     return true;
+ }
+ 
+@@ -143,10 +219,17 @@ bool UdpSocket::is_open() const { return fd_ != kNoSocket; }
+ 
+ void UdpSocket::close() {
+     if (fd_ != kNoSocket) close_native(fd_);
+-    fd_ = kNoSocket;
++    if (fd6_ != kNoSocket) close_native(fd6_);
++    fd_ = fd6_ = kNoSocket;
+ }
+ 
+ bool UdpSocket::send_to(Addr to, const void* data, size_t size) {
++    if (is_ip6(to)) {
++        sockaddr_in6 sa6;
++        return fd6_ != kNoSocket && to_sockaddr6(to, sa6) &&
++               sendto((sock_t)fd6_, static_cast<const char*>(data), (int)size, 0, reinterpret_cast<sockaddr*>(&sa6),
++                      sizeof sa6) == (int)size;
++    }
+     sockaddr_in sa = to_sockaddr(to);
+     return sendto((sock_t)fd_, static_cast<const char*>(data), (int)size, 0, reinterpret_cast<sockaddr*>(&sa),
+                   sizeof sa) == (int)size;
+@@ -154,38 +237,49 @@ bool UdpSocket::send_to(Addr to, const void* data, size_t size) {
+ 
+ int UdpSocket::recv_from(void* buf, size_t cap, Addr& from, int timeout_ms) {
+     if (fd_ == kNoSocket) return -1;
++    const bool two = fd6_ != kNoSocket;
+ #ifdef _WIN32
+-    WSAPOLLFD p{};
+-    p.fd = (SOCKET)fd_;
+-    p.events = POLLRDNORM;
+-    int r = WSAPoll(&p, 1, timeout_ms);
++    WSAPOLLFD p[2] = {};
++    p[0].fd = (SOCKET)fd_;
++    p[1].fd = (SOCKET)fd6_;
++    p[0].events = p[1].events = POLLRDNORM;
++    int r = WSAPoll(p, two ? 2 : 1, timeout_ms);
+ #else
+-    pollfd p{};
+-    p.fd = (int)fd_;
+-    p.events = POLLIN;
+-    int r = poll(&p, 1, timeout_ms);
++    pollfd p[2] = {};
++    p[0].fd = (int)fd_;
++    p[1].fd = (int)fd6_;
++    p[0].events = p[1].events = POLLIN;
++    int r = poll(p, two ? 2 : 1, timeout_ms);
+     if (r < 0 && errno == EINTR) return 0;
+ #endif
+     if (r < 0) return -1;
+     if (r == 0) return 0;
+-    sockaddr_in sa{};
+-    socklen_t len = sizeof sa;
+-    int n = (int)recvfrom((sock_t)fd_, static_cast<char*>(buf), (int)cap, 0, reinterpret_cast<sockaddr*>(&sa), &len);
++    const bool six = two && p[1].revents && (six_first_ || !p[0].revents);
++    six_first_ = !six;
++    sockaddr_storage any{};
++    socklen_t len = sizeof any;
++    int n = (int)recvfrom((sock_t)(six ? fd6_ : fd_), static_cast<char*>(buf), (int)cap, 0,
++                          reinterpret_cast<sockaddr*>(&any), &len);
++    auto sender = [&]() -> Addr {
++        if (!six) return from_sockaddr(reinterpret_cast<const sockaddr_in&>(any));
++        const auto& sa6 = reinterpret_cast<const sockaddr_in6&>(any);
++        return internet6(sa6.sin6_addr) ? number6(sa6.sin6_addr, ntohs(sa6.sin6_port)) : Addr{};
++    };
+     if (n < 0) {
+ #ifdef _WIN32
+         int e = WSAGetLastError();
+         if (e == WSAEMSGSIZE) { // cut to cap, as POSIX does; the sender is filled in all the same
+-            from = from_sockaddr(sa);
+-            return (int)cap;
++            from = sender();
++            return from.ip ? (int)cap : 0;
+         }
+         if (e == WSAECONNRESET || e == WSAEWOULDBLOCK) return 0;
+ #else
+         if (errno == ECONNREFUSED || errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return 0;
+ #endif
+-        return -1;
++        return six ? 0 : -1;
+     }
+-    from = from_sockaddr(sa);
+-    return n;
++    from = sender();
++    return six && !from.ip ? 0 : n;
+ }
+ 
+ bool UdpSocket::connect(Addr to) {
+@@ -204,9 +298,30 @@ Addr UdpSocket::local_addr() const {
+     return from_sockaddr(sa);
+ }
+ 
++Addr UdpSocket::local_addr6() const {
++    sockaddr_in6 sa{};
++    socklen_t len = sizeof sa;
++    if (fd6_ == kNoSocket || getsockname((sock_t)fd6_, reinterpret_cast<sockaddr*>(&sa), &len) != 0) return {};
++    const uint16_t port = ntohs(sa.sin6_port);
++    // the address this machine's own traffic to the internet leaves from (no packet is sent)
++    sock_t s = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
++    if ((intptr_t)s == kNoSocket) return {};
++    sockaddr_in6 out{};
++    out.sin6_family = AF_INET6;
++    out.sin6_port = htons(53);
++    inet_pton(AF_INET6, "2001:4860:4860::8888", &out.sin6_addr);
++    sa = {};
++    len = sizeof sa;
++    const bool ok = ::connect(s, reinterpret_cast<sockaddr*>(&out), sizeof out) == 0 &&
++                    getsockname(s, reinterpret_cast<sockaddr*>(&sa), &len) == 0 && internet6(sa.sin6_addr);
++    close_native((intptr_t)s);
++    return ok ? number6(sa.sin6_addr, port) : Addr{};
++}
++
+ intptr_t UdpSocket::release() {
+     intptr_t fd = fd_;
+-    fd_ = kNoSocket;
++    if (fd6_ != kNoSocket) close_native(fd6_);
++    fd_ = fd6_ = kNoSocket;
+     return fd;
+ }
+ 
+diff --git a/src/netplay/udp.h b/src/netplay/udp.h
+index 95df78d..978797e 100644
+--- a/src/netplay/udp.h
++++ b/src/netplay/udp.h
+@@ -11,7 +11,9 @@
+ 
+ namespace netplay {
+ 
+-// An IPv4 address and port, both in host order. ip 0 is "none".
++// An IPv4 address and port, both in host order. ip 0 is "none". An IPv6 address stands here as 0.1.0.0 and up, a number
++// this process gives each one it meets (is_ip6()): those are nobody's in IPv4, and everything that holds, compares or
++// writes down an Addr then carries it as it is. The number means nothing to another process: only the text goes there.
+ struct Addr {
+     uint32_t ip = 0;
+     uint16_t port = 0;
+@@ -19,8 +21,9 @@ struct Addr {
+     bool operator!=(const Addr& o) const { return !(*this == o); }
+ };
+ 
+-std::string to_string(Addr a);                     // "a.b.c.d:port"
+-bool parse_addr(std::string_view text, Addr& out); // "a.b.c.d:port" only, no names
++std::string to_string(Addr a);                     // "a.b.c.d:port", or "[IPv6]:port"
++bool parse_addr(std::string_view text, Addr& out); // those only, no names; of IPv6, only the internet's (2000::/3)
++bool is_ip6(Addr a);
+ // A name or dotted address, looked up for IPv4.
+ bool resolve(const char* host, uint16_t port, Addr& out);
+ 
+@@ -33,7 +36,8 @@ public:
+     UdpSocket(const UdpSocket&) = delete;
+     UdpSocket& operator=(const UdpSocket&) = delete;
+ 
+-    // Binds to every local address at `port` (0: the system picks one).
++    // Binds to every local address at `port` (0: the system picks one), IPv6's too where the machine has it and that
++    // port is free there.
+     bool open(uint16_t port = 0);
+     bool is_open() const;
+     void close();
+@@ -43,10 +47,11 @@ public:
+     // -1 on an error. A datagram larger than `cap` is cut. ICMP "port unreachable" (an error on Windows) reads as
+     // nothing came: a probe sent where nobody listens must not end the punch.
+     int recv_from(void* buf, size_t cap, Addr& from, int timeout_ms);
+-    // From here on the socket sends only to `to` and takes datagrams only from it (send/recv on the native handle).
++    // IPv4 only. From here on the socket sends only to `to` and takes datagrams only from it (send/recv on the native handle).
+     bool connect(Addr to);
+     bool send(const void* data, size_t size); // to the address connect()ed to
+     Addr local_addr() const;
++    Addr local_addr6() const; // this machine's IPv6 internet address and this socket's port on it; ip 0: none
+ 
+     // The native handle (a SOCKET on Windows, an fd elsewhere), given up: the caller closes it.
+     intptr_t release();
+@@ -54,6 +59,8 @@ public:
+ 
+ private:
+     intptr_t fd_ = -1;
++    intptr_t fd6_ = -1;
++    bool six_first_ = false;  // both have something: each goes first in turn
+ };
+ 
+ // A TCP connection: plain HTTP to the home router for its port forwarding (upnp.h), nothing else. Blocking, each call
+diff --git a/src/netplay/webrtc.cpp b/src/netplay/webrtc.cpp
+index be5030f..394b20f 100644
+--- a/src/netplay/webrtc.cpp
++++ b/src/netplay/webrtc.cpp
+@@ -320,6 +320,7 @@ bool UdpSocket::connect(Addr) { return false; }  // nothing here uses it
+ bool UdpSocket::send(const void*, size_t) { return false; }
+ 
+ Addr UdpSocket::local_addr() const { return Addr{0, 1}; }
++Addr UdpSocket::local_addr6() const { return {}; }
+ 
+ intptr_t UdpSocket::release() {
+     intptr_t fd = fd_;

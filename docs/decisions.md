@@ -151,6 +151,8 @@ group.
 
 119. A room by code takes a player from an address of a carrier's own (100.64.0.0/10) though the player's line doesn't name it: two customers of one carrier may reach each other only that way, and neither can know the address beforehand. Any other address still has to be one the line names. It gives up a little: someone who has the room code and is on the same carrier could answer for another player. (`runtime-patches/netplay.patch`, punch.cpp's from_theirs)
 
+120. A room by code finds the address a carrier gave the home's router (CGNAT) with two pings, the second with IPv4's Record Route, to an address of the carrier's own router, and gives it to the players of the room with the others. The first ping goes toward 1.1.1.1 but ends at the second hop. Where a network drops them, the room does without. IPv6 is tried beside IPv4, by the same probes, and the first way that works both ways is the one kept. (`runtime-patches/netplay.patch`, carrier.h, udp.h, punch.cpp)
+
 ## Open questions
 
 - The larger ones, about playing alone, progress, online play and where the game is going, are in `docs/vision.md`, To be

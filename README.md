@@ -64,7 +64,7 @@ so you can start with one, two or three.
   press *Return to your match*: no code to type, everyone keeps their place, and the party goes on from the start of the
   latest turn (in the first turn, it starts again). This also works for whoever created the room. If they don't come
   back, the match ends for everyone.
-- The PCs connect directly to each other, so players in a room may see each other's IP address. The game asks each
+- The PCs connect directly to each other, so players in a room may see each other's IP address, over IPv6 where both have it. The game asks each
   router to let the match in (UPnP). Some networks block this kind of connection all the same: if joining fails, let
   another player create the room, turn UPnP on in a router you can change, and let UDP port 7100 in through your PC's
   firewall (on Linux with ufw, `sudo ufw allow 7100/udp`; on Windows, allow the game when Windows asks).
@@ -82,7 +82,7 @@ so you can start with one, two or three.
 | Coming back to a match after closing the game | Works on one PC, with up to four copies, Linux and Windows through Wine: on a board, in a minigame and in the first turn, for a guest and for whoever created the room |
 | A slow or unreliable connection | Works with one simulated on one PC: up to 0.3 s there and back and 8% of the data lost |
 | Players with different versions | Refused before the match starts, with a message saying whose game differs |
-| A match between two homes | The tries with v0.9.2 and v0.9.3 did not connect. v0.9.4 fixes the cause found in the game, against an emulation of two homes on one provider, and is not tried between two real homes yet |
+| A match between two homes | The tries up to v0.9.4 did not connect. v0.9.5 adds two more ways to connect (IPv6, and inside a shared provider's network), working against an emulation of two such homes, and is not tried between two real homes yet |
 | The mouse in the games' menus | Works in the menus from the title to a board, alone and in an online match, on Linux and on Windows through Wine. Choosing items on a board, the results and a duel's setup are not tested yet |
 
 The game is [Mario Party Trinity: Recompiled](https://github.com/n64hub/mario-party-trinity-recomp), by n64hub. Its

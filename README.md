@@ -4,7 +4,7 @@ Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 peo
 and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
 > **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.5)
-> for Linux and Windows. It has not been tried on a real Windows PC or between two homes yet, so expect problems.
+> for Linux and Windows. Two homes, one on Windows and one on Linux, have connected with it, but it is little tried yet, so expect problems.
 
 ## How to play online
 

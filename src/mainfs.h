@@ -2,7 +2,7 @@
 // pictures and src/logos.cpp's logos, and the sprite files MP3's code makes sprites of from them.
 //
 // Its form: u32 dirs, u32 offsets from its start; a dir u32 files, u32 offsets from the dir's start; a file u32 size,
-// u32 compression (0 none, 1 LZSS: the board pictures' and the logos'), its data.
+// u32 compression (0 none, 1 LZSS: the board pictures' and the logos', 2 to 4 slide: most of MP3's models), its data.
 
 #pragma once
 
@@ -60,6 +60,40 @@ inline std::vector<uint8_t> file(const Reader& read, uint32_t fs, uint32_t dir, 
     }
     if (compression == 0) {
         std::vector<uint8_t> out = read(at + 8, size);
+        return out.size() == size ? out : std::vector<uint8_t>{};
+    }
+    if (compression >= 2 && compression <= 4) { // slide: 4 bytes skipped, then 32 flags at a time, a set one a literal
+        const std::vector<uint8_t> src = read(at + 8, size + size / 8 + 16); // its most
+        std::vector<uint8_t> out;
+        out.reserve(size);
+        size_t i = 4;
+        uint32_t flags = 0;
+        for (int bits = 0; out.size() < size && i < src.size(); flags <<= 1, bits--) {
+            if (bits == 0) {
+                flags = be32(src, i);
+                bits = 32;
+                i += 4;
+            }
+            if (i + 1 > src.size() || (!(flags & 0x80000000u) && i + 2 > src.size())) {
+                return {};
+            }
+            if (flags & 0x80000000u) {
+                out.push_back(src[i++]);
+                continue;
+            }
+            const size_t back = ((src[i] & 15) << 8 | src[i + 1]) + 1;
+            size_t n = src[i] >> 4;
+            i += 2;
+            if (n == 0) {
+                if (i >= src.size()) {
+                    return {};
+                }
+                n = src[i++] + 16;
+            }
+            for (n += 2; n > 0 && out.size() < size; n--) {
+                out.push_back(out.size() >= back ? out[out.size() - back] : 0);
+            }
+        }
         return out.size() == size ? out : std::vector<uint8_t>{};
     }
     if (compression != 1) {

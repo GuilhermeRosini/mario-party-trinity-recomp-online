@@ -12,6 +12,10 @@
 // picture over as it is drawn (rt64_set_picture_editor, runtime-patches/written-buttons.patch), and the buttons in it are
 // found by the pixels of the game's own font and changed in the renderer's copy.
 //
+// Some minigames have a button painted on something: the wall over a door, a log, a drum, a speech balloon (`scenes`).
+// Those pictures are read from the player's own ROM and drawn again with the key over the button, so all the rest of the
+// thing stays as it was, and are replaced the same way.
+//
 // The hashes are of the pictures as the games draw them, taken with COMBINED_DUMP_TEXTURES=<folder>, which has the
 // renderer write each texture it draws there. The pictures themselves are drawn here, from shapes and the program's own
 // font: none is the games'.
@@ -31,6 +35,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -43,6 +48,8 @@
 #include "recompinput/profiles.h"
 #include "recompui/renderer.h"
 #include "util/file.h"
+#define XXH_INLINE_ALL
+#include "xxHash/xxhash.h"
 
 #include "game_text.h"
 #include "mainfs.h"
@@ -106,8 +113,12 @@ namespace {
         { 0x9e843d05cae0d5c7ULL, 10, 12, START },
         { 0x3ddc88248bb71959ULL, 10, 12, R },
         // Mario Party 2's instructions and minigames.
+        { 0x2d655940ac5e75fbULL, 12, 14, A },
+        { 0x2960bb125b9f1ba5ULL, 12, 14, B },
+        { 0xd90e416c4c29a85aULL, 12, 14, Z },
         { 0xb627ff5dfa8836c9ULL, 20, 20, A },
         { 0x8ec11a70741f8fb0ULL, 20, 20, B },
+        { 0x2d88f9b08f26a8d0ULL, 20, 20, Z },
         { 0xf15e6a5d7bb45c4eULL, 36, 32, START, On::Press },
         { 0x6258ff1854cee10dULL, 12, 12, RIGHT },
         { 0x0d9d03049725a647ULL, 12, 12, UP },
@@ -142,10 +153,106 @@ namespace {
         { 0x8388152b5f471b41ULL, 36, 36, A },
         { 0xfdb877035c1026e5ULL, 36, 36, B },
         { 0x2034e1182284cb10ULL, 36, 36, Z },
+        { 0x054bae91db9fcb1bULL, 18, 18, A },
+        { 0xb140ee0616da5d5cULL, 18, 18, A },
         // The L and R at the ends of the pages' tabs, which are this program's own (src/logos.cpp, page_tab).
         { 0xe43edc4595ffb010ULL, 32, 30, L },
         { 0xe4e3bc70f089ebf6ULL, 32, 30, R },
     };
+
+    // ---- buttons painted on things ----
+
+    // What is done to the old button before the key is drawn, so that none of it shows past a round one.
+    enum class Under {
+        Across, // painted over with what is at its two sides, row by row
+        Down,   // with what is above and below it (a log's grain)
+        White,  // a white disc
+        Plate,  // a dark plate
+        Flat,   // the colour of the picture's corner
+    };
+
+    struct Spot { // in the picture's pixels
+        GameInput input;
+        int16_t x0, y0, x1, y1;     // the key's place
+        int16_t ox0, oy0, ox1, oy1; // the old button's
+        Under under = Under::Across;
+        bool round = false; // the old button is a disc
+    };
+
+    struct Scene {
+        combined_roms::Game game;
+        uint16_t dir, file, image; // in the game's data files: a sprite file's picture, or a model's texture
+        std::vector<Spot> spots;
+        uint8_t step = 0;      // drawn by its minigame in strips this many rows apart, each a column wider
+        bool mirrored = false; // drawn turned left to right
+        uint8_t over = 1;      // the rows more of each of those strips
+        bool narrow = false;   // drawn without its last column too, by some of its model's triangles
+    };
+
+    constexpr GameInput PUSH_UP = GameInput::Y_AXIS_POS, PUSH_DOWN = GameInput::Y_AXIS_NEG;
+
+    const std::vector<Scene>& scenes() {
+        using combined_roms::MP1, combined_roms::MP2, combined_roms::MP3;
+        static const std::vector<Scene> all = [] {
+            std::vector<Scene> out = {
+                // Mario Party 1's and 2's flags of Shy Guy Says.
+                { MP1, 0x3C, 6, 0, { { A, 3, 4, 29, 28, 0, 0, 32, 32, Under::Flat } }, 0, true, 1, true },
+                { MP1, 0x3C, 6, 1, { { B, 3, 4, 29, 28, 0, 0, 32, 32, Under::Flat } }, 0, true },
+                { MP2, 0x41, 26, 1, { { B, 3, 4, 29, 28, 0, 0, 32, 32, Under::Flat } } },
+                // Mario Party 2's: "QUIT PRACTICE", the bursts with A and B, the panel of three and the three mushrooms.
+                { MP2, 0x09, 251, 0, { { R, 143, 0, 164, 16, 142, 0, 164, 16 } } },
+                { MP2, 0x0A, 504, 0, { { A, 12, 18, 52, 47, 15, 15, 48, 49, Under::Across, true } } },
+                { MP2, 0x0A, 505, 0, { { B, 12, 18, 52, 47, 15, 15, 48, 49, Under::Across, true } } },
+                { MP2, 0x0A, 545, 0, { { B, 7, 21, 27, 39, 9, 22, 26, 39, Under::Plate },
+                    { Z, 74, 21, 94, 39, 75, 22, 93, 39, Under::Plate }, { A, 40, 61, 61, 79, 42, 61, 60, 79, Under::Plate } } },
+                { MP2, 0x0A, 569, 0, { { A, 12, 36, 38, 57, 14, 35, 37, 57, Under::Across, true } } },
+                { MP2, 0x0A, 570, 0, { { B, 12, 36, 38, 57, 14, 35, 37, 57, Under::Across, true } } },
+                { MP2, 0x0A, 571, 0, { { Z, 12, 36, 38, 57, 15, 36, 35, 56, Under::Across } } },
+                // Mario Party 3's: "QUIT PRACTICE", Ridiculous Relay, Thwomp Pull, Log Jam, The Beat Goes On.
+                { MP3, 0x11, 17, 0, { { R, 143, 0, 164, 16, 142, 0, 164, 16 } } },
+                { MP3, 0x28, 19, 0, { { A, 11, 14, 38, 36, 14, 14, 36, 36, Under::White } } },
+                { MP3, 0x28, 20, 0, { { B, 11, 13, 38, 35, 14, 13, 37, 36, Under::White } } },
+                { MP3, 0x28, 21, 0, { { PUSH_UP, 16, 13, 39, 36, 16, 11, 39, 38, Under::White }, { A, 49, 14, 73, 36, 49, 13, 73, 37, Under::White } }, 17, false, 3 },
+                { MP3, 0x28, 22, 0, { { PUSH_DOWN, 8, 15, 31, 38, 8, 13, 31, 40, Under::White }, { A, 41, 15, 65, 37, 42, 15, 64, 37, Under::White } }, 17, false, 3 },
+                { MP3, 0x28, 23, 0, { { PUSH_UP, 16, 13, 39, 36, 16, 11, 39, 38, Under::White }, { B, 49, 14, 73, 37, 50, 14, 73, 37, Under::White } }, 17, false, 3 },
+                { MP3, 0x28, 24, 0, { { PUSH_DOWN, 8, 15, 31, 38, 8, 13, 31, 40, Under::White }, { B, 41, 15, 64, 38, 41, 15, 64, 38, Under::White } }, 17, false, 3 },
+                { MP3, 0x29, 11, 0, { { A, 6, 6, 28, 26, 6, 5, 28, 27, Under::White } } },
+                { MP3, 0x29, 12, 0, { { B, 6, 6, 28, 26, 6, 5, 28, 27, Under::White } } },
+                { MP3, 0x29, 13, 0, { { Z, 6, 6, 28, 26, 6, 5, 28, 27, Under::White } } },
+                { MP3, 0x34, 3, 0, { { A, 8, 11, 56, 54, 9, 9, 55, 56, Under::Down, true } } },
+                { MP3, 0x34, 6, 0, { { B, 8, 11, 56, 54, 9, 9, 55, 56, Under::Down, true } } },
+                { MP3, 0x34, 9, 1, { { Z, 8, 11, 56, 54, 13, 8, 53, 56, Under::Down } } },
+                { MP3, 0x41, 7, 1, { { Z, 4, 6, 28, 27, 4, 4, 29, 29, Under::White } }, 0, true },
+                { MP3, 0x41, 8, 1, { { B, 4, 6, 28, 27, 4, 4, 29, 29, Under::White } }, 0, true },
+                { MP3, 0x41, 9, 1, { { A, 4, 6, 28, 27, 3, 4, 28, 29, Under::White } }, 0, true },
+                // Three Door Monty's wall, Silly Screws, Crowd Cover's answers.
+                { MP3, 0x4C, 4, 0, { { Z, 66, 27, 93, 47, 70, 26, 91, 48 }, { B, 147, 27, 174, 47, 148, 26, 174, 48 },
+                    { A, 227, 27, 254, 47, 228, 26, 254, 48 } }, 4 },
+                { MP3, 0x4C, 7, 0, { { A, 1, 2, 15, 14, 0, 0, 16, 16, Under::Flat } }, 0, true }, // the sign each player holds up
+                { MP3, 0x4C, 8, 0, { { B, 1, 2, 15, 14, 0, 0, 16, 16, Under::Flat } }, 0, true },
+                { MP3, 0x4C, 9, 0, { { Z, 1, 2, 15, 14, 0, 0, 16, 16, Under::Flat } } },
+                { MP3, 0x58, 14, 0, { { A, 6, 6, 28, 26, 6, 5, 28, 27, Under::White } } },
+                { MP3, 0x59, 10, 0, { { Z, 13, 0, 33, 14, 16, 0, 30, 14 }, { B, 55, 0, 75, 14, 57, 0, 73, 14 },
+                    { A, 99, 0, 119, 14, 101, 0, 117, 14 } } },
+            };
+            // Pipe Cleaners' four views, the stick and a button at each corner of each.
+            Scene pipes{ MP3, 0x48, 10, 0, {} };
+            for (const int16_t x : { 0, 145 }) {
+                for (const auto& [stick, button, key, down] : { std::array<int16_t, 4>{ 18, 21, 18, 0 }, { 95, 92, 92, 1 }, { 133, 136, 133, 0 }, { 210, 207, 207, 1 } }) {
+                    for (const int16_t side : { 0, 87 }) {
+                        const int16_t at = int16_t(x + side);
+                        pipes.spots.push_back({ down ? PUSH_DOWN : PUSH_UP, int16_t(at + 29), key, int16_t(at + 43), int16_t(key + 14),
+                            int16_t(at + 33), stick, int16_t(at + 44), int16_t(stick + 12) });
+                        pipes.spots.push_back({ side ? A : B, int16_t(at + 44), key, int16_t(at + 62), int16_t(key + 14),
+                            int16_t(at + 44), button, int16_t(at + 55), int16_t(button + 12) });
+                    }
+                }
+            }
+            out.push_back(std::move(pipes));
+            return out;
+        }();
+        return all;
+    }
 
     std::atomic<key_icons::Show> wanted{ key_icons::Show::Auto };
     constexpr int64_t KEYBOARD = -1;
@@ -162,8 +269,9 @@ namespace {
         return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t };
     }
 
-    // Pixels a game's pixel gets on each side: enough for a 4K screen, with smaller copies for the others.
-    constexpr int SCALE = 12;
+    // Pixels a game's pixel gets on each side: enough for a 4K screen, with smaller copies for the others. A painted
+    // thing has fewer: it is large, and all but its keys is the games' own picture.
+    constexpr int SCALE = 12, SCENE_SCALE = 8;
 
     struct Point {
         float x, y;
@@ -171,10 +279,10 @@ namespace {
 
     // A picture, drawn in the games' pixels.
     struct Picture {
-        int w, h;
+        int w, h, scale;
         std::vector<float> rgba;
 
-        Picture(int gw, int gh) : w(gw * SCALE), h(gh * SCALE), rgba(size_t(w) * h * 4, 0.0f) {
+        Picture(int gw, int gh, int by = SCALE) : w(gw * by), h(gh * by), scale(by), rgba(size_t(w) * h * 4, 0.0f) {
             // What is clear has the outline's colour too, or a filtered edge would have a fringe.
             for (size_t i = 0; i < rgba.size(); i += 4) {
                 rgba[i] = ink.r, rgba[i + 1] = ink.g, rgba[i + 2] = ink.b;
@@ -196,8 +304,8 @@ namespace {
         void shape(Distance distance, Paint paint) {
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
-                    const Point p{ (x + .5f) / SCALE, (y + .5f) / SCALE };
-                    const float cover = std::clamp(.5f - distance(p) * SCALE, 0.0f, 1.0f);
+                    const Point p{ (x + .5f) / float(scale), (y + .5f) / float(scale) };
+                    const float cover = std::clamp(.5f - distance(p) * float(scale), 0.0f, 1.0f);
                     if (cover > 0) {
                         dot(x, y, paint(p), cover);
                     }
@@ -293,13 +401,13 @@ namespace {
         }
         float sy = (y1 - y0) / (high - low), sx = std::min(sy, (x1 - x0) / width);
         sy = std::min(sy, sx * 1.6f);
-        float x = ((x0 + x1) / 2 - width * sx / 2) * SCALE;
-        const float line = ((y0 + y1) / 2 + (high + low) * sy / 2) * SCALE;
+        float x = ((x0 + x1) / 2 - width * sx / 2) * to.scale;
+        const float line = ((y0 + y1) / 2 + (high + low) * sy / 2) * to.scale;
         for (const int code : codes) {
             int advance, side, w, h, dx, dy;
             stbtt_GetCodepointHMetrics(&font.info, code, &advance, &side);
             const float ix = std::floor(x), iy = std::floor(line);
-            if (uint8_t* bits = stbtt_GetCodepointBitmapSubpixel(&font.info, sx * SCALE, sy * SCALE, x - ix, line - iy, code,
+            if (uint8_t* bits = stbtt_GetCodepointBitmapSubpixel(&font.info, sx * to.scale, sy * to.scale, x - ix, line - iy, code,
                                                                  &w, &h, &dx, &dy)) {
                 for (int row = 0; row < h; row++) {
                     for (int col = 0; col < w; col++) {
@@ -308,7 +416,7 @@ namespace {
                 }
                 stbtt_FreeBitmap(bits, nullptr);
             }
-            x += float(advance) * sx * SCALE;
+            x += float(advance) * sx * to.scale;
         }
     }
 
@@ -942,6 +1050,298 @@ namespace {
         return file.good();
     }
 
+    // ---- the painted things ----
+
+    // A picture of a game's as its file has it: rows of colour indices or colours, and the colours as RGBA5551.
+    struct Original {
+        int w = 0, h = 0, bits = 0; // a pixel: 4 or 8 of an index, 16 of a colour
+        size_t row = 0;             // bytes
+        std::vector<uint8_t> pixels;
+        std::vector<uint16_t> palette;
+    };
+
+    uint16_t be16(const std::vector<uint8_t>& d, size_t at) {
+        return at + 2 > d.size() ? 0 : uint16_t(d[at] << 8 | d[at + 1]);
+    }
+
+    // The picture `image` of a sprite file, or the texture `image` of a model (a FORM: its BMP1 and that one's PAL1).
+    Original original_of(const std::vector<uint8_t>& file, int image) {
+        Original out;
+        size_t pixels = 0;
+        if (file.size() > 12 && std::memcmp(file.data(), "FORM", 4) == 0) {
+            const auto chunks = [&](const char* tag, const auto& each) {
+                for (size_t at = 12; at + 8 <= file.size();) {
+                    const uint32_t size = mainfs::be32(file, at + 4);
+                    if (size > file.size() - at - 8) {
+                        return;
+                    }
+                    if (std::memcmp(&file[at], tag, 4) == 0) {
+                        each(at + 8);
+                    }
+                    at += 8 + size + (size & 1);
+                }
+            };
+            int id = -1, n = 0;
+            chunks("BMP1", [&](size_t at) {
+                if (n++ == image && at + 17 <= file.size() && file[at + 3] == 0x28) {
+                    out.w = be16(file, at + 5), out.h = be16(file, at + 7), id = be16(file, at + 9);
+                    out.bits = out.w * out.h == 0 ? 0 : int(mainfs::be32(file, at + 13) * 8 / uint32_t(out.w * out.h));
+                    pixels = at + 17;
+                }
+            });
+            chunks("PAL1", [&](size_t at) {
+                for (int i = 0; id >= 0 && be16(file, at) == id && i < be16(file, at + 2) && at + 8 + 4 * i <= file.size(); i++) {
+                    const uint8_t* c = &file[at + 4 + 4 * i];
+                    out.palette.push_back(uint16_t((c[0] >> 3) << 11 | (c[1] >> 3) << 6 | (c[2] >> 3) << 1 | c[3] >> 7));
+                }
+            });
+        } else {
+            const size_t images = mainfs::be32(file, 0), colours = mainfs::be32(file, 12), at = images + 12 * size_t(image);
+            out.bits = be16(file, 0x18) & 0xFF ? be16(file, 0x18) & 0xFF : be16(file, 0x1A);
+            pixels = mainfs::be32(file, at), out.w = be16(file, at + 4), out.h = be16(file, at + 6);
+            for (int i = 0; out.bits <= 8 && i < 1 << out.bits && colours + 2 * i + 2 <= file.size(); i++) {
+                out.palette.push_back(be16(file, colours + 2 * i));
+            }
+        }
+        out.row = out.bits == 4 ? size_t(out.w + 1) / 2 : size_t(out.w) * out.bits / 8;
+        if ((out.bits != 4 && out.bits != 8 && out.bits != 16) || out.w <= 0 || out.h <= 0 || out.w > 320 || out.h > 240 ||
+            pixels + out.row * out.h > file.size() || (out.bits <= 8 && out.palette.empty())) {
+            return {};
+        }
+        out.pixels.assign(file.begin() + pixels, file.begin() + pixels + out.row * out.h);
+        return out;
+    }
+
+    // RT64's hash (its fifth) of w x h of a picture's pixels from the row y on, loaded with nothing else: what
+    // COMBINED_DUMP_TEXTURES names a texture by. A column past the picture's last is the next row's first.
+    uint64_t rt64_hash(const Original& from, int y, int w, int h) {
+        const size_t row = size_t(w * from.bits) / 8, line = (row + 7) / 8;
+        std::vector<uint8_t> loaded(line * 8 * h, 0);
+        std::array<bool, 256> used{};
+        for (int i = 0; i < h; i++) {
+            for (size_t x = 0; x < line * 8; x++) {
+                const size_t at = size_t(y + i) * from.row + x;
+                const uint8_t v = at < from.pixels.size() ? from.pixels[at] : 0;
+                loaded[i * line * 8 + (i & 1 ? x ^ 4 : x)] = v; // an odd row's words are swapped
+            }
+        }
+        std::unique_ptr<XXH3_state_t, decltype(&XXH3_freeState)> state(XXH3_createState(), XXH3_freeState);
+        XXH3_64bits_reset(state.get());
+        const auto add = [&](const void* bytes, size_t n) { XXH3_64bits_update(state.get(), bytes, n); };
+        const bool indices = from.bits <= 8;
+        const auto pixels = [&](size_t at, size_t n) {
+            add(&loaded[at], n);
+            for (size_t i = at; indices && i < at + n; i++) {
+                if (from.bits == 4) {
+                    used[loaded[i] & 15] = used[loaded[i] >> 4] = true;
+                } else {
+                    used[loaded[i]] = true;
+                }
+            }
+        };
+        if (line * 8 > row) { // each row alone, without what is loaded past its end
+            for (int i = 0; i < h; i++) {
+                const size_t at = i * line * 8, whole = i & 1 ? row / 8 * 8 : row, rest = row - whole;
+                if (whole > 0) {
+                    pixels(at, whole);
+                }
+                if (rest > 4) {
+                    pixels(at + whole, rest - 4), pixels(at + whole + 4, 4);
+                } else if (rest > 0) {
+                    pixels(at + whole + 4, rest);
+                }
+            }
+        } else {
+            pixels(0, loaded.size());
+        }
+        for (size_t i = 0; indices && i < used.size(); i++) {
+            if (used[i]) {
+                const uint16_t c = i < from.palette.size() ? from.palette[i] : 0;
+                const uint8_t four[8] = { uint8_t(c >> 8), uint8_t(c), uint8_t(c >> 8), uint8_t(c), uint8_t(c >> 8), uint8_t(c), uint8_t(c >> 8), uint8_t(c) };
+                add(four, 8);
+            }
+        }
+        const uint16_t wide = uint16_t(w), high = uint16_t(h), lines = uint16_t(line);
+        const uint32_t tlut = indices ? 0x8000 : 0; // G_TT_RGBA16
+        const uint8_t size = from.bits == 4 ? 0 : from.bits == 8 ? 1 : 2, format = indices ? 2 : 0;
+        add(&wide, 2), add(&high, 2), add(&tlut, 4), add(&lines, 2), add(&size, 1), add(&format, 1);
+        return XXH3_64bits_digest(state.get());
+    }
+
+    struct Pixel {
+        float r = 0, g = 0, b = 0, a = 0; // the colours times a
+    };
+
+    // The picture's pixels with the old buttons gone.
+    std::vector<Pixel> cleaned(const Original& from, const Scene& scene) {
+        std::vector<Pixel> out(size_t(from.w) * from.h);
+        for (int y = 0; y < from.h; y++) {
+            for (int x = 0; x < from.w; x++) {
+                const size_t row = y * from.row;
+                uint16_t c;
+                if (from.bits == 16) {
+                    c = be16(from.pixels, row + 2 * x);
+                } else {
+                    const size_t i = from.bits == 8 ? from.pixels[row + x] : from.pixels[row + x / 2] >> (x & 1 ? 0 : 4) & 15;
+                    c = i < from.palette.size() ? from.palette[i] : 0;
+                }
+                if (c & 1) {
+                    out[size_t(y) * from.w + x] = { (c >> 11) / 31.0f, (c >> 6 & 31) / 31.0f, (c >> 1 & 31) / 31.0f, 1 };
+                }
+            }
+        }
+        for (const Spot& s : scene.spots) {
+            if (s.under == Under::Flat) {
+                std::fill(out.begin(), out.end(), Pixel(out[0]));
+                continue;
+            }
+            if (s.under != Under::Across && s.under != Under::Down) {
+                continue;
+            }
+            const bool down = s.under == Under::Down;
+            const int lines = down ? s.ox1 - s.ox0 : s.oy1 - s.oy0, along = down ? s.oy1 - s.oy0 : s.ox1 - s.ox0;
+            for (int i = 0; i < lines; i++) {
+                int first = 0, last = along;
+                if (s.round) {
+                    const float off = (i + .5f) / lines * 2 - 1, half = std::sqrt(std::max(1 - off * off, 0.0f)) * along / 2;
+                    first = std::max(int(std::floor(along / 2.0f - half)) - 1, 0), last = std::min(int(std::ceil(along / 2.0f + half)) + 1, along);
+                }
+                const auto at = [&](int k) -> Pixel* {
+                    const int x = down ? s.ox0 + i : s.ox0 + k, y = down ? s.oy0 + k : s.oy0 + i;
+                    return x < 0 || y < 0 || x >= from.w || y >= from.h ? nullptr : &out[size_t(y) * from.w + x];
+                };
+                const Pixel* before = at(first - 1);
+                const Pixel* after = at(last);
+                const Pixel l = before ? *before : after ? *after : Pixel{}, r = after ? *after : l;
+                for (int k = first; k < last; k++) {
+                    if (Pixel* p = at(k)) {
+                        const float t = (k - first + 1.0f) / (last - first + 1.0f);
+                        *p = { l.r + (r.r - l.r) * t, l.g + (r.g - l.g) * t, l.b + (r.b - l.b) * t, l.a + (r.a - l.a) * t };
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // w x h of the scene from the row top on, `keys` its spots' pictures.
+    Picture draw_scene(const Original& from, const std::vector<Pixel>& pixels, const Scene& scene, const std::vector<Picture>& keys,
+                       int top, int w, int h) {
+        Picture to(w, h, SCENE_SCALE);
+        for (int y = 0; y < to.h; y++) {
+            for (int x = 0; x < to.w; x++) {
+                // As the games' filter has it, between the four pixels around.
+                const float px = (x + .5f) / to.scale - .5f, py = top + (y + .5f) / to.scale - .5f;
+                const int x0 = int(std::floor(px)), y0 = int(std::floor(py));
+                Pixel c;
+                for (int k = 0; k < 4; k++) {
+                    const float part = (k & 1 ? px - x0 : 1 - px + x0) * (k & 2 ? py - y0 : 1 - py + y0);
+                    const Pixel& p = pixels[size_t(std::clamp(y0 + k / 2, 0, from.h - 1)) * from.w + std::clamp(x0 + k % 2, 0, from.w - 1)];
+                    c.r += p.r * part, c.g += p.g * part, c.b += p.b * part, c.a += p.a * part;
+                }
+                if (c.a > 0) {
+                    to.dot(x, y, { c.r / c.a, c.g / c.a, c.b / c.a }, c.a);
+                }
+            }
+        }
+        for (size_t i = 0; i < keys.size(); i++) {
+            const Picture& key = keys[i];
+            const int left = std::min(scene.spots[i].x0, scene.spots[i].ox0) * to.scale;
+            const int up = (std::min(scene.spots[i].y0, scene.spots[i].oy0) - top) * to.scale;
+            for (int y = std::max(-up, 0); y < key.h && y + up < to.h; y++) {
+                for (int x = 0; x < key.w; x++) {
+                    const float* p = &key.rgba[(size_t(y) * key.w + (scene.mirrored ? key.w - 1 - x : x)) * 4];
+                    to.dot(left + x, up + y, { p[0], p[1], p[2] }, p[3]);
+                }
+            }
+        }
+        return to;
+    }
+
+    // A spot's key, with what is under it, as large as the two together.
+    Picture draw_spot(const Spot& s, const Font& font, const Keys& keys) {
+        const int left = std::min(s.x0, s.ox0), top = std::min(s.y0, s.oy0);
+        Picture to(std::max(s.x1, s.ox1) - left, std::max(s.y1, s.oy1) - top, SCENE_SCALE);
+        const float ox0 = float(s.ox0 - left), oy0 = float(s.oy0 - top), ox1 = float(s.ox1 - left), oy1 = float(s.oy1 - top);
+        if (s.under == Under::White) {
+            to.box(ox0, oy0, ox1, oy1, std::min(ox1 - ox0, oy1 - oy0) / 2, white, white);
+        } else if (s.under == Under::Plate) {
+            to.box(ox0, oy0, ox1, oy1, 3, mix(pad_dark, white, .75f), mix(pad_dark, white, .6f));
+        }
+        const int32_t bound = keys[size_t(s.input)];
+        const float x0 = float(s.x0 - left), y0 = float(s.y0 - top), x1 = float(s.x1 - left), y1 = float(s.y1 - top);
+        if (on_pad(bound)) {
+            draw_pad(to, font, bound, x0, y0, x1, y1);
+        } else {
+            draw_key(to, font, label_of(bound), cap_of(s.input), x0, y0, x1, y1);
+        }
+        return to;
+    }
+
+    // Which of the games with painted buttons are there to read from: a game's ROM may be given only later.
+    int games_here() {
+        std::error_code error;
+        return (std::filesystem::exists(combined_roms::stored_path(combined_roms::MP2), error) ? 1 : 0)
+            | (std::filesystem::exists(combined_roms::stored_path(combined_roms::MP3), error) ? 2 : 0)
+            | (std::filesystem::exists(combined_roms::stored_path(combined_roms::MP1), error) ? 4 : 0);
+    }
+
+    // Each piece the games draw of a painted thing that has a bit of a button, made again: `each` its hash and picture.
+    template <typename Each>
+    bool draw_scenes(const Font& font, const Keys& keys, const Each& each) {
+        for (const combined_roms::Game game : { combined_roms::MP1, combined_roms::MP2, combined_roms::MP3 }) {
+            const uint32_t fs = game == combined_roms::MP1 ? 0x31C7E0 : game == combined_roms::MP2 ? 0x41DD30 : 0x557E20;
+            auto rom = std::make_shared<std::ifstream>(combined_roms::stored_path(game), std::ios::binary);
+            if (!*rom) {
+                continue;
+            }
+            const mainfs::Reader read = [rom](size_t at, size_t n) {
+                std::vector<uint8_t> out(n);
+                rom->clear();
+                rom->seekg(std::streamoff(at));
+                rom->read(reinterpret_cast<char*>(out.data()), std::streamsize(n));
+                out.resize(size_t(std::max<std::streamsize>(rom->gcount(), 0)));
+                return out;
+            };
+            for (const Scene& scene : scenes()) {
+                if (scene.game != game) {
+                    continue;
+                }
+                const Original from = original_of(mainfs::file(read, fs, scene.dir, scene.file), scene.image);
+                if (from.w == 0) {
+                    continue; // not the game's ROM
+                }
+                const std::vector<Pixel> pixels = cleaned(from, scene);
+                std::vector<Picture> spots;
+                for (const Spot& s : scene.spots) {
+                    spots.push_back(draw_spot(s, font, keys));
+                }
+                const auto piece = [&](int y, int w, int h) {
+                    for (const Spot& s : scene.spots) {
+                        if (std::min(s.y0, s.oy0) < y + h && std::max(s.y1, s.oy1) > y) {
+                            return each(rt64_hash(from, y, w, h), draw_scene(from, pixels, scene, spots, y, w, h));
+                        }
+                    }
+                    return true;
+                };
+                // A picture larger than the N64's texture memory is drawn in strips of what goes in, with five rows more
+                // over each seam.
+                const int line = int(from.row + 7) / 8 * 8, fit = (from.bits == 16 ? 4096 : 2048) / line;
+                const int step = scene.step ? scene.step : fit;
+                if (scene.narrow && !piece(0, from.w - 1, from.h)) {
+                    return false;
+                }
+                for (int y = 0; y < from.h; y += step) {
+                    if (scene.step ? !piece(y, from.w + 1, std::min(step + scene.over, from.h - y))
+                                   : !piece(y, from.w, std::min(step, from.h - y)) || (y > 0 && !piece(y - 2, from.w, std::min(5, from.h - y + 2)))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     // Keys, as the keyboard's layout names them.
     uint64_t code_of(const Keys& keys) {
         uint64_t code = 0xCBF29CE484222325ULL;
@@ -950,10 +1350,11 @@ namespace {
                 code = (code ^ uint8_t(c)) * 0x100000001B3ULL;
             }
         };
-        add("1"); // of the drawing: another when it changes
+        add("2"); // of the drawing: another when it changes
         for (const Art& art : arts) { // and of what is drawn, so an update that draws more doesn't go by the old folder
             add(std::to_string(art.hash));
         }
+        add(std::to_string(games_here()));
         for (const int32_t key : keys) {
             if (on_pad(key)) {
                 add("pad" + std::to_string(key));
@@ -987,13 +1388,26 @@ namespace {
         std::filesystem::create_directories(folder, error);
         const Font font;
         std::string list;
-        for (const Art& art : arts) {
+        std::set<uint64_t> had;
+        const auto add = [&](uint64_t of, const Picture& picture) {
             char hash[17];
-            std::snprintf(hash, sizeof hash, "%016llx", (unsigned long long)art.hash);
-            if (!save(draw(art, font, keys), folder / (std::string(hash) + ".dds"))) {
-                return {};
+            std::snprintf(hash, sizeof hash, "%016llx", (unsigned long long)of);
+            if (!had.insert(of).second) {
+                return true;
+            }
+            if (!save(picture, folder / (std::string(hash) + ".dds"))) {
+                return false;
             }
             list += std::string(list.empty() ? "" : ",\n") + "    { \"path\": \"" + hash + "\", \"hashes\": { \"rt64\": \"" + hash + "\" } }";
+            return true;
+        };
+        for (const Art& art : arts) {
+            if (!add(art.hash, draw(art, font, keys))) {
+                return {};
+            }
+        }
+        if (!draw_scenes(font, keys, add)) {
+            return {};
         }
         // Last: a folder has it only once it is whole.
         std::ofstream file(folder / "rt64.json");
@@ -1108,6 +1522,7 @@ namespace {
             bool watching = false, asked = false;
             Pictures shown = Pictures::Games;
             Keys keys{};
+            int games = 0;
             Font8 font8;
             std::unique_lock lock(mutex);
             while (!changed.wait_for(lock, std::chrono::milliseconds(250), [this] { return over; })) {
@@ -1133,7 +1548,8 @@ namespace {
                         font8.buttons.emplace_back(); // not the game's: not again
                     }
                 }
-                if (now_shown == shown && now == keys) {
+                const int now_games = games == 7 ? games : games_here();
+                if (now_shown == shown && now == keys && now_games == games) {
                     asked = false;
                     continue;
                 }
@@ -1141,7 +1557,7 @@ namespace {
                     asked = true;
                     continue;
                 }
-                asked = false, shown = now_shown, keys = now;
+                asked = false, shown = now_shown, keys = now, games = now_games;
                 recompui::renderer::set_button_pack(show ? pack_for(keys) : std::filesystem::path{});
                 if (show) {
                     put_written(font8, keys);

@@ -11,6 +11,8 @@
 #include "elements/ui_text_input.h"
 
 namespace online_theme {
+    // The other menus (the settings, the questions asked) in these pages' colours. From main(), before they are made.
+    void colour_menus();
     enum class Picture { None, QuestionBlock, Pipe, Star, OneUp, Brick, Coin, Bot, Player1, Player2, Player3, Player4,
         Keyboard, Controller };
     enum class Colour { Red, Green, Blue, Yellow, Grey };

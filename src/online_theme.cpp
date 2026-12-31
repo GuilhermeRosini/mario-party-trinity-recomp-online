@@ -12,6 +12,7 @@
 
 #include "RmlUi/Core/StyleSheetSpecification.h"
 #include "recompui/recompui.h"
+#include "ultramodern/ultramodern.hpp"
 #include "elements/ui_image.h"
 
 #include "language.h"
@@ -335,6 +336,25 @@ namespace {
         l->set_color(color);
         return l;
     }
+}
+
+void online_theme::colour_menus() {
+    using theme::color;
+    using theme::set_theme_color;
+    set_theme_color(color::Background1, Color{ 10, 20, 78, 255 });
+    set_theme_color(color::Background2, Color{ 14, 27, 96, 255 });
+    set_theme_color(color::Background3, Color{ 28, 48, 146, 255 });
+    set_theme_color(color::ModalOverlay, Color{ 20, 36, 118, 236 });
+    set_theme_color(color::BGShadow, Color{ 6, 12, 64, 96 });
+    set_theme_color(color::BGShadow2, Color{ 10, 20, 78, 184 });
+    set_theme_color(color::Primary, Color{ 128, 184, 255, 255 }); // to be read on the blue
+    set_theme_color(color::Secondary, Color{ 255, 214, 48, 255 });
+    set_theme_color(color::SecondaryD, Color{ 236, 162, 18, 255 });
+    set_theme_color(color::BorderSoft, Color{ 140, 170, 255, 90 });
+    set_theme_color(color::Border, Color{ 140, 170, 255, 150 });
+    set_theme_color(color::BGOverlay, Color{ 60, 96, 220, 60 });
+    // Over a running game a modal keeps showing the game.
+    register_modal_backdrop([]() -> const char* { return ultramodern::is_game_started() ? nullptr : launcher_art::background_name(); });
 }
 
 void online_theme::dress(Element* page) {

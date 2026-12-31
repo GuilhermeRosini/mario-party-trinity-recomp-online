@@ -14,6 +14,7 @@
 # that started it, so a stick resting slightly off centre stops repeating when released instead of staying latched.
 # runtime-patches/language.patch goes into MP3's RecompFrontend as well: every text of a menu is shown through the program's
 # translation (src/language.cpp), and all of them again when the language changes.
+# runtime-patches/modal-backdrop.patch goes there too: the settings stand on the launcher's picture (src/online_theme.cpp).
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/same-math.patch goes into MP3's retarget.cpp: where cmake/inject.cmake defines COMBINED_SAME_MATH, it takes
@@ -63,6 +64,7 @@ apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend stick-repeat.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend language.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend modal-backdrop.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||

@@ -397,6 +397,7 @@ Element* online_theme::window(Element* parent) {
 }
 
 Element* online_theme::picture(Element* parent, Picture which, float size) {
+    draw_pictures();
     Image* i = get_current_context().create_element<Image>(parent, source(which));
     i->set_width(size);
     i->set_height(size);

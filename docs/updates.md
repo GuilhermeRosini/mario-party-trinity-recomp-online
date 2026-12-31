@@ -6,6 +6,9 @@ its top what it takes and refuses, and how the files are swapped; `src/update_pa
 What a release has to have for it, or players of older versions can't update to it:
 
 - The tag `v<version>`, as a full release: a draft or a prerelease is passed over.
+- The list of changes last in its notes, after a line `**Since v<the one before>:**`, a change a line
+  (`- **What.** The rest.`): What's New shows what follows that line. The same list in Portuguese goes before it, between
+  `<!-- pt-BR` and `-->`.
 - The archives' usual names and their one top folder (`MarioPartyTrinityOnline-v<version>-windows-x64`), with the
   program under the name it has now.
 - Only files and folders in them, with plain ASCII names: an archive with a link is refused.

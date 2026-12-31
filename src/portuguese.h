@@ -514,9 +514,8 @@ namespace portuguese {
 
         // ---- What's New and updates (src/update_page.cpp, src/updater.cpp) ----
         { "What's New", "Novidades" },
-        { "Update to {}", "Atualizar para {1}" },
-        { "Version {} is out", "Saiu a versão {1}" },
-        { "Update and Restart", "Atualizar e reiniciar" },
+        { "Update to the latest version", "Atualizar para a última versão" },
+        { "Update and Restart", "Atualizar agora" },
         { "Open the Release Page", "Abrir a página da versão" },
         { "Looking for a newer version...", "Procurando uma versão mais nova..." },
         { "Could not look for a newer version: {}. You have version {}.",

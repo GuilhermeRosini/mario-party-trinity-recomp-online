@@ -1,7 +1,7 @@
 // The launcher's button over the version, and the page it opens. The button says "What's New", and once src/updater.cpp
-// has found a newer version a larger one in the launcher's main colour takes its place, "Update to 0.2.13". The page is
-// the same one for both: what each release changed, newest first, and over it Update and Restart when there is a newer
-// one, with how far it is.
+// has found a newer version a large green block takes its place, "Update to the latest version". The page is the same one
+// for both, in the online pages' look (src/online_theme.h): what the newest release changed, and over it Update and
+// Restart when that is newer than this one, with how far it is.
 //
 // The launcher looks at every start, with Check for Updates (src/settings.cpp) on. With it off, or started by a
 // launcher that updates the program itself, only opening the page looks.
@@ -30,6 +30,8 @@
 #endif
 
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/ui_ticker.h"
+#include "language.h"
+#include "online_theme.h"
 #include "updater.h"
 
 bool combined_check_for_updates(); // src/settings.cpp
@@ -86,6 +88,7 @@ namespace {
             set_width(100.0f, Unit::Percent);
             set_height(100.0f, Unit::Percent);
             set_background_color(theme::color::Background1);
+            online_theme::dress(this);
         }
 
     protected:
@@ -107,13 +110,13 @@ namespace {
         bool started = false;    // the launcher has drawn once, and looked if it was to
 
         ContextId ctx = ContextId::null();
-        Label* title = nullptr;
+        Element* title = nullptr;
         Label* status = nullptr;
         Button* update = nullptr;
         Button* web = nullptr;
         Button* back = nullptr;
         Element* notes = nullptr;
-        bool listed = false;  // notes has the releases
+        std::string listed;   // what notes has: a version, and the language it is in
         std::string shown;    // what update_page last showed, so that it only changes when that does
         Phase phase = Phase::Idle; // the one the focus was last placed for
         bool restarting = false;
@@ -136,6 +139,20 @@ namespace {
         }
         const size_t end = notes.find('\n', since);
         return end == std::string_view::npos ? std::string_view() : notes.substr(end + 1);
+    }
+
+    // The same in the menus' language: a release may hold its list in Portuguese too, in a comment, which GitHub's page
+    // doesn't show.
+    std::string_view changes_to_read(std::string_view notes) {
+        constexpr std::string_view OPEN = "<!-- pt-BR", CLOSE = "-->";
+        if (language::now() == language::Tongue::Portuguese) {
+            const size_t open = notes.find(OPEN);
+            const size_t close = open == std::string_view::npos ? open : notes.find(CLOSE, open);
+            if (close != std::string_view::npos) {
+                return notes.substr(open + OPEN.size(), close - open - OPEN.size());
+            }
+        }
+        return changes(notes);
     }
 
     // Markdown as plain words: no emphasis or code marks, and a link's text for the link.
@@ -168,8 +185,8 @@ namespace {
         }
         Label* head = p.ctx.create_element<Label>(parent, heading, theme::Typography::Header3);
         head->set_margin_top(12.0f);
-        head->set_color(r.newer ? theme::color::Primary : theme::color::Text);
-        std::string_view rest = changes(r.notes);
+        head->set_color(Color{ 255, 214, 48, 255 });
+        std::string_view rest = changes_to_read(r.notes);
         while (!rest.empty()) {
             const size_t end = std::min(rest.find('\n'), rest.size());
             std::string_view line = rest.substr(0, end);
@@ -197,7 +214,7 @@ namespace {
             }
             if (!line.empty()) {
                 Label* body = p.ctx.create_element<Label>(note, plain(line), theme::Typography::Body);
-                body->set_color(theme::color::TextDim);
+                body->set_color(Color{ 222, 230, 255, 255 });
             }
         }
     }
@@ -227,7 +244,8 @@ namespace {
         }
 
         const bool known = v.phase != Phase::Looking && v.phase != Phase::Idle && v.phase != Phase::NoAnswer;
-        const std::string key = std::to_string(int(v.phase)) + "/" + megabytes(v.got) + "/" + v.why;
+        const std::string tongue = std::to_string(int(language::now()));
+        const std::string key = tongue + "/" + std::to_string(int(v.phase)) + "/" + megabytes(v.got) + "/" + v.why;
         if (key == p.shown) {
             return;
         }
@@ -238,7 +256,8 @@ namespace {
         const bool can = next && updater::way() == Way::Here && !next->archive.empty();
         const bool busy = v.phase == Phase::Downloading || v.phase == Phase::Installing || v.phase == Phase::Installed;
 
-        p.title->set_text(next ? "Version " + next->version + " is out" : std::string("What's New"));
+        p.title->clear_children(); // its letters are apart, so it doesn't follow the language by itself
+        online_theme::title(p.title, "What's New");
         std::string status;
         switch (v.phase) {
             case Phase::Idle:
@@ -282,12 +301,10 @@ namespace {
         show(p.back, !busy || v.phase == Phase::Downloading);
         p.back->set_text(v.phase == Phase::Downloading ? "Cancel" : "Back");
 
-        if (known && !p.listed) {
-            p.listed = true;
+        if (known && !releases.empty() && p.listed != tongue + releases.front().version) {
+            p.listed = tongue + releases.front().version;
             p.notes->clear_children();
-            for (const updater::Release& r : releases) {
-                add_release(p.notes, r, mine);
-            }
+            add_release(p.notes, releases.front(), mine);
         }
         if (v.phase != p.phase && (!busy || v.phase == Phase::Downloading)) {
             // On Update as the page opens and after a failure; on Back after a cancel, and on Cancel, the same button.
@@ -311,12 +328,6 @@ namespace {
         }
     }
 
-    Button* button(Element* parent, const std::string& text, ButtonStyle style, std::function<void()> pressed) {
-        Button* b = page().ctx.create_element<Button>(parent, text, style, ButtonSize::Medium);
-        b->add_pressed_callback(std::move(pressed));
-        return b;
-    }
-
     void build_page() {
         Page& p = page();
         ContextId prev = try_close_current_context();
@@ -324,23 +335,33 @@ namespace {
         p.ctx.open();
         Sheet* root = p.ctx.create_element<Sheet>(p.ctx.get_root_element());
         Container* body = p.ctx.create_element<Container>(root, FlexDirection::Column, JustifyContent::FlexStart);
+        body->set_position(Position::Relative); // over the picture behind the page
         body->set_width(100.0f, Unit::Percent);
-        body->set_max_width(1100.0f);
+        body->set_max_width(1180.0f);
         body->set_height(100.0f, Unit::Percent);
         body->set_padding(32.0f);
         body->set_gap(16.0f);
 
-        p.title = p.ctx.create_element<Label>(body, std::string("What's New"), theme::Typography::Header2);
-        p.status = p.ctx.create_element<Label>(body, std::string(), theme::Typography::Body);
-        Container* row = p.ctx.create_element<Container>(body, FlexDirection::Row, JustifyContent::FlexStart);
+        using online_theme::Colour;
+        using online_theme::Picture;
+        p.title = p.ctx.create_element<Container>(body, FlexDirection::Column, JustifyContent::Center);
+        p.title->set_flex_shrink(0.0f);
+        Element* window = online_theme::window(body);
+        window->set_flex(1.0f, 1.0f, 0.0f);
+        window->set_min_height(0.0f);
+        window->set_align_items(AlignItems::Stretch);
+        p.status = p.ctx.create_element<Label>(window, std::string(), theme::Typography::Body);
+        p.status->set_flex_shrink(0.0f);
+        Container* row = p.ctx.create_element<Container>(window, FlexDirection::Row, JustifyContent::Center);
         row->set_gap(16.0f);
+        row->set_flex_shrink(0.0f);
         row->set_as_navigation_container(NavigationType::Horizontal);
-        p.update = button(row, "Update and Restart", ButtonStyle::Primary, [] { updater::install(); });
-        p.web = button(row, "Open the Release Page", ButtonStyle::Secondary, [] {
+        p.update = online_theme::button(row, "Update and Restart", Colour::Green, Picture::OneUp, [] { updater::install(); });
+        p.web = online_theme::button(row, "Open the Release Page", Colour::Blue, Picture::None, [] {
             SDL_OpenURL(updater::page().c_str());
         });
-        p.back = button(row, "Back", ButtonStyle::Tertiary, close_page);
-        p.notes = p.ctx.create_element<ScrollContainer>(body, ScrollDirection::Vertical);
+        p.back = online_theme::button(row, "Back", Colour::Grey, Picture::None, close_page);
+        p.notes = p.ctx.create_element<ScrollContainer>(window, ScrollDirection::Vertical);
         p.ctx.set_autofocus_element(p.back);
 
         auto* ticker = p.ctx.create_element<mp_netplay_menu::Ticker>(root);
@@ -365,24 +386,6 @@ namespace {
     }
 }
 
-namespace {
-    // One of the launcher's two, over the version (src/launcher.cpp). A button's own background is nearly clear, which
-    // is lost on the launcher's picture: these are solid, and the one with the focus or the mouse has a white edge.
-    Button* corner_button(Element* parent, ButtonStyle style, ButtonSize size, const Color& back, const Color& lit) {
-        Button* b = get_current_context().create_element<Button>(parent, "What's New", style, size);
-        b->set_position(Position::Absolute);
-        b->set_left(0.0f);
-        b->set_bottom(52.0f);
-        b->set_background_color(back);
-        for (Style* s : { b->get_hover_style(), b->get_focus_style() }) {
-            s->set_background_color(lit);
-            s->set_border_color(theme::color::Text);
-        }
-        b->add_pressed_callback(open_page);
-        return b;
-    }
-}
-
 void update_page::add(LauncherMenu* menu) {
     Page& p = page();
     Element* parent = menu->get_menu_container();
@@ -390,10 +393,22 @@ void update_page::add(LauncherMenu* menu) {
     // back, for a pad or the keys.
     parent->set_as_navigation_container(NavigationType::Horizontal);
     parent->set_nav_wrapping(true);
-    p.open = corner_button(parent, ButtonStyle::Secondary, ButtonSize::Medium, Color{ 0, 0, 0, 160 },
-        Color{ 0, 0, 0, 230 });
-    p.offer = corner_button(parent, ButtonStyle::Primary, ButtonSize::Large, Color{ 24, 78, 200, 255 },
-        Color{ 48, 110, 240, 255 });
+    // A button's own background is nearly clear, which is lost on the launcher's picture: this one's is dark, and with
+    // the focus or the mouse it has a white edge.
+    p.open = get_current_context().create_element<Button>(parent, "What's New", ButtonStyle::Secondary, ButtonSize::Medium);
+    p.open->set_background_color(Color{ 0, 0, 0, 160 });
+    for (Style* s : { p.open->get_hover_style(), p.open->get_focus_style() }) {
+        s->set_background_color(Color{ 0, 0, 0, 230 });
+        s->set_border_color(theme::color::Text);
+    }
+    p.open->add_pressed_callback(open_page);
+    p.offer = online_theme::button(parent, "Update to the latest version", online_theme::Colour::Green,
+        online_theme::Picture::OneUp, open_page);
+    for (Button* b : { p.open, p.offer }) {
+        b->set_position(Position::Absolute);
+        b->set_left(0.0f);
+        b->set_bottom(52.0f);
+    }
     p.offer->display_hide();
 }
 
@@ -410,7 +425,6 @@ void update_page::tick() {
         const updater::Release* next = newer(releases);
         if (next && updater::way() != Way::Launcher) {
             const bool focused = get_current_context().get_focused_element() == p.open;
-            p.offer->set_text("Update to " + next->version);
             p.offer->display_show();
             p.open->display_hide();
             if (focused) {

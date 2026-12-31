@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -40,6 +42,18 @@ inline Reader viewed(const std::vector<uint8_t>& bytes) {
             return std::vector<uint8_t>{};
         }
         return std::vector<uint8_t>(d->begin() + at, d->begin() + std::min(at + n, d->size()));
+    };
+}
+
+// A reader of a file on disk.
+inline Reader stored(std::filesystem::path path) {
+    return [path = std::move(path)](size_t at, size_t n) {
+        std::vector<uint8_t> out(n);
+        std::ifstream in(path, std::ios::binary);
+        in.seekg(std::streamoff(at));
+        in.read(reinterpret_cast<char*>(out.data()), std::streamsize(n));
+        out.resize(size_t(std::max<std::streamsize>(in.gcount(), 0)));
+        return out;
     };
 }
 

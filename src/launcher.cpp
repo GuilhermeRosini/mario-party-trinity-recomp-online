@@ -16,6 +16,7 @@
 
 #include "recompui/recompui.h"
 #include "base/ui_launcher.h"
+#include "elements/ui_image.h"
 #include "elements/ui_label.h"
 #include "util/file.h"
 #include "librecomp/game.hpp"
@@ -27,6 +28,7 @@
 #include "language_button.h"
 #include "local_players.h"
 #include "roms.h"
+#include "launcher_art.h"
 #include "shortcut.h"
 #include "update_page.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
@@ -267,6 +269,7 @@ namespace combined_roms {
                 }
                 shortcut::make(); // its icon is made from MP3's
                 check();
+                launcher_art::show(recompui::get_launcher_menu());
                 if (said.empty() && !all_in()) {
                     std::string missing;
                     for (Game g : reading_order) {
@@ -426,6 +429,74 @@ void combined_launcher_version(recompui::LauncherMenu* menu) {
     label->set_bottom(24.0f);
     update_page::add(menu);
     language_button::add(menu);
+}
+
+// The three games' picture over MP3's launcher's own, laid out as that is (the engine's src/launcher_background.cpp), and
+// the title's logo in place of the program's name, which is hard to read on it.
+std::vector<uint8_t> combined_title_logo_of(const mainfs::Reader& mp3, int& w, int& h); // src/logos.cpp's
+namespace {
+    // The '?' as in the engine's src/launcher_background.cpp.
+    constexpr const char* ART = "?/trinity/launcher_art";
+    constexpr const char* LOGO = "?/trinity/launcher_logo";
+    bool art_shown = false;
+}
+
+const char* launcher_art::background_name() {
+    return art_shown ? ART : "?/mp/launcher_background";
+}
+
+void launcher_art::show(recompui::LauncherMenu* menu) {
+    using namespace recompui;
+    using namespace combined_roms;
+    std::error_code ec;
+    if (art_shown || menu == nullptr) {
+        return;
+    }
+    for (Game g : reading_order) {
+        if (!std::filesystem::exists(stored_path(g), ec)) {
+            return;
+        }
+    }
+    const mainfs::Reader mp3 = mainfs::stored(stored_path(MP3));
+    const auto queue = [](const char* name, const Picture& p) {
+        queue_image_from_bytes_rgba32(name, std::vector<char>(p.rgba.begin(), p.rgba.end()), uint32_t(p.w), uint32_t(p.h));
+    };
+    const Picture back = background(mainfs::stored(stored_path(MP1)), mainfs::stored(stored_path(MP2)), mp3);
+    if (back.empty()) {
+        std::fprintf(stderr, "[launcher] the background could not be made from the ROMs\n");
+        return;
+    }
+    art_shown = true;
+    ContextId context = get_current_context();
+    queue(ART, back);
+    Image* image = context.create_element<Image>(menu->get_background_wrapper(), ART);
+    image->set_position(Position::Absolute);
+    image->set_top(50.0f, Unit::Percent);
+    image->set_left(50.0f, Unit::Percent);
+    image->set_height(100.0f, Unit::Percent);
+    image->set_width_auto();
+    image->set_min_width(100.0f, Unit::Percent);
+    image->set_translate_2D(-50.0f, -50.0f, Unit::Percent);
+
+    int w = 0, h = 0;
+    const std::vector<uint8_t> logo = combined_title_logo_of(mp3, w, h);
+    const Picture name = logo.empty() ? Picture{} : title(logo, w, h, 3);
+    if (name.empty()) {
+        return;
+    }
+    queue(LOGO, name);
+    menu->remove_default_title();
+    Image* top = context.create_element<Image>(menu, LOGO);
+    top->set_position(Position::Absolute);
+    top->set_top(19.0f, Unit::Percent);
+    top->set_left(50.0f, Unit::Percent);
+    top->set_width(620.0f);
+    top->set_height(620.0f * name.h / name.w);
+    top->set_translate_2D(-50.0f, -50.0f, Unit::Percent);
+}
+
+void combined_launcher_art(recompui::LauncherMenu* menu) {
+    launcher_art::show(menu);
 }
 
 void combined_launcher_update() {

@@ -4,9 +4,9 @@
 // ROM, once it is stored. It is the title as the program shows it: MP3's file 0x10/0, its picture, with src/logos.cpp's
 // logo over it. The smallest sizes, where that is a blur, have Mario's and Luigi's faces alone.
 //
-// The window gets it as it opens. A program's own file can't: an ELF has no icon, and the .exe's is icons/app.ico, the
-// same in every copy. So a shortcut has it, beside the program: a .desktop file on Linux, a .lnk on Windows. On Linux
-// one also goes among the desktop's applications, which is where the taskbar, and a Wayland window, find their icon.
+// The window gets it as it opens. On Windows the .exe then gets it too, over icons/app.ico's. An ELF has no icon, so on
+// Linux a .desktop file beside the program has it, and one among the desktop's applications, which is where the taskbar,
+// and a Wayland window, find their icon.
 //
 // On Linux the shortcut is made where the folder has none, or one for another place (the folder was moved), and
 // otherwise left alone: an entry taken out of the applications stays out. With portable.txt nothing is written outside
@@ -45,7 +45,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <objbase.h>
 #include <shlobj.h>
 #endif
 
@@ -82,14 +81,7 @@ namespace {
         Picture title, logo;
 
         explicit Art(const fs::path& rom) {
-            const mainfs::Reader read = [&rom](size_t at, size_t n) {
-                std::vector<uint8_t> out(n);
-                std::ifstream in(rom, std::ios::binary);
-                in.seekg(std::streamoff(at));
-                in.read(reinterpret_cast<char*>(out.data()), std::streamsize(n));
-                out.resize(size_t(std::max<std::streamsize>(in.gcount(), 0)));
-                return out;
-            };
+            const mainfs::Reader read = mainfs::stored(rom);
             constexpr uint32_t MP3_FS = 0x557E20;
             constexpr int W = 320, H = 240;
             const std::vector<uint8_t> file = mainfs::file(read, MP3_FS, 0x10, 0);
@@ -236,6 +228,26 @@ namespace {
         return out + '"';
     }
 
+    // One word of a shell's.
+    std::string in_shell(std::string_view s) {
+        std::string out = "'";
+        for (char c : s) {
+            out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        }
+        return out + "'";
+    }
+
+    // KDE's file manager starts the shortcut and leaves out what a folder's .hidden names, so there the folder shows one
+    // way in. GNOME's opens a .desktop file as text: there the program stays in sight.
+    void hide_program(const fs::path& dir) {
+        std::error_code ec;
+        const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");
+        const fs::path list = dir / ".hidden";
+        if (desktop && std::strstr(desktop, "KDE") && !fs::exists(list, ec)) {
+            write(list, program_file.filename().string() + "\n", false);
+        }
+    }
+
     fs::path applications() {
         const char* data = std::getenv("XDG_DATA_HOME");
         if (data && data[0] == '/') {
@@ -260,13 +272,22 @@ namespace {
                 return;
             }
         }
+        // The program where it was, or else beside the shortcut: the folder may have been moved, and the program be hidden
+        // in it (below).
+        const std::string script = "p=$0; [ -x \"$p\" ] || p=$(dirname \"$1\")/" + in_shell(program_file.filename().string()) +
+            "; cd \"$(dirname \"$p\")\" && exec \"$p\"";
         const std::string entry = std::string("[Desktop Entry]\nType=Application\nName=") + NAME +
-            "\nExec=" + value(in_quotes(at)) + "\nPath=" + value(dir.string()) + "\nIcon=" + value(picture) +
+            "\nExec=sh -c " + value(in_quotes(script) + " " + in_quotes(at)) + " %k\nIcon=" + value(picture) +
             "\nTerminal=false\nCategories=Game;\nStartupWMClass=" MP_PROGRAM_ID "\n";
         const fs::path beside = dir / (std::string(NAME) + ".desktop");
-        if (read(beside) == entry || !write(beside, entry, true)) {
+        if (read(beside) == entry) {
+            hide_program(dir);
             return;
         }
+        if (!write(beside, entry, true)) {
+            return;
+        }
+        hide_program(dir);
         const fs::path menu = applications();
         if (!menu.empty() && !fs::exists(dir / "portable.txt", ec)) {
             fs::create_directories(menu, ec);
@@ -274,56 +295,127 @@ namespace {
         }
     }
 #elif defined(_WIN32)
-    // An .ico of every size Explorer asks for, each a PNG.
-    std::string ico(const Art& art) {
-        constexpr int SIZES[] = { 16, 24, 32, 48, 64, 128, 256 };
-        std::string head, body;
-        const auto number = [&head](uint32_t v, int bytes) {
-            for (int i = 0; i < bytes; i++) {
-                head += char(v >> (8 * i));
+    // The picture's bytes in an .ico as tools/icon.py writes them: a header, the pixels from the bottom up, and an empty
+    // mask. The same number of them for the same size.
+    std::string icon_bytes(const Picture& p) {
+        BITMAPINFOHEADER head{};
+        head.biSize = sizeof(head);
+        head.biWidth = p.w;
+        head.biHeight = p.h * 2;
+        head.biPlanes = 1;
+        head.biBitCount = 32;
+        std::string out(reinterpret_cast<const char*>(&head), sizeof(head));
+        for (int y = p.h - 1; y >= 0; y--) {
+            for (int x = 0; x < p.w; x++) {
+                const uint8_t* q = &p.rgba[((size_t)y * p.w + x) * 4];
+                for (int c : { 2, 1, 0, 3 }) {
+                    out += char(q[c]);
+                }
             }
-        };
-        number(0, 2), number(1, 2), number((uint32_t)std::size(SIZES), 2);
-        for (int size : SIZES) {
-            const std::string image = png(art.icon(size, size <= 48));
-            if (image.empty()) {
-                return {};
-            }
-            number(size & 0xFF, 1), number(size & 0xFF, 1), number(0, 2), number(1, 2), number(32, 2);
-            number((uint32_t)image.size(), 4), number(uint32_t(6 + 16 * std::size(SIZES) + body.size()), 4);
-            body += image;
         }
-        return head + body;
+        out.append((size_t)(p.w + 31) / 32 * 4 * p.h, '\0');
+        return out;
     }
 
+    struct Change {
+        size_t at; // in the file
+        std::string was, now;
+    };
+
+    // Where in the program's file each size of its icon is, and what goes there. Empty if any isn't as tools/icon.py's.
+    std::vector<Change> icon_changes(const Art& art) {
+        HMODULE module = GetModuleHandleW(nullptr);
+        std::vector<HRSRC> icons;
+        EnumResourceNamesW(module, MAKEINTRESOURCEW(3), [](HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR to) -> BOOL { // RT_ICON
+            reinterpret_cast<std::vector<HRSRC>*>(to)->push_back(FindResourceW(m, name, type));
+            return TRUE;
+        }, reinterpret_cast<LONG_PTR>(&icons));
+        const char* base = reinterpret_cast<const char*>(module);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        std::vector<Change> out;
+        for (HRSRC icon : icons) {
+            const char* data = icon ? static_cast<const char*>(LockResource(LoadResource(module, icon))) : nullptr;
+            const size_t size = icon ? SizeofResource(module, icon) : 0;
+            BITMAPINFOHEADER head{};
+            if (!data || size < sizeof(head)) {
+                return {};
+            }
+            std::memcpy(&head, data, sizeof(head));
+            if (head.biSize != sizeof(head) || head.biBitCount != 32 || head.biWidth < 16 || head.biWidth > 256 ||
+                head.biHeight != head.biWidth * 2) {
+                return {};
+            }
+            const Picture picture = art.icon(head.biWidth, head.biWidth <= 48);
+            std::string now = picture.rgba.empty() ? std::string() : icon_bytes(picture);
+            if (now.size() != size) {
+                return {};
+            }
+            const size_t rva = size_t(data - base);
+            const IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(nt);
+            size_t at = 0;
+            for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, section++) {
+                if (rva >= section->VirtualAddress && rva + size <= (size_t)section->VirtualAddress + section->SizeOfRawData) {
+                    at = rva - section->VirtualAddress + section->PointerToRawData;
+                }
+            }
+            if (at == 0) {
+                return {};
+            }
+            out.push_back({ at, std::string(data, size), std::move(now) });
+        }
+        return out;
+    }
+
+    // The .exe's own icon. A running program's file can't be written, but it can be renamed: a copy with the icon takes
+    // its place, and the one that runs is deleted at the next start. The icon's bytes alone differ, one for one.
     void make_shortcut() {
         std::error_code ec;
-        const fs::path dir = program_file.parent_path(), icon = fs::absolute(recomp::get_config_path() / "icon.ico", ec);
-        if (!fs::exists(icon, ec)) {
-            const Art art(rom_file());
-            const std::string bytes = art.empty() ? std::string() : ico(art);
-            if (bytes.empty() || !write(icon, bytes, false)) {
+        fs::path aside = program_file, old = program_file;
+        aside += ".icon";
+        old += ".old-icon";
+        fs::remove(old, ec);
+        const Art art(rom_file());
+        const std::vector<Change> changes = art.empty() ? std::vector<Change>{} : icon_changes(art);
+        if (changes.empty()) {
+            return;
+        }
+        if (std::any_of(changes.begin(), changes.end(), [](const Change& c) { return c.was != c.now; })) {
+            // Fails where the folder can't be written, or another copy of the program is at it.
+            if (!CopyFileW(program_file.c_str(), aside.c_str(), TRUE)) {
                 return;
             }
-        }
-        const fs::path beside = dir / (std::string(NAME) + ".lnk");
-        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-        IShellLinkW* link = nullptr;
-        if (SUCCEEDED(CoCreateInstance(__uuidof(ShellLink), nullptr, CLSCTX_INPROC_SERVER, __uuidof(IShellLinkW),
-                reinterpret_cast<void**>(&link)))) {
-            IPersistFile* file = nullptr;
-            if (SUCCEEDED(link->QueryInterface(__uuidof(IPersistFile), reinterpret_cast<void**>(&file)))) {
-                link->SetPath(program_file.c_str());
-                link->SetWorkingDirectory(dir.c_str());
-                link->SetIconLocation(icon.c_str(), 0);
-                file->Save(beside.c_str(), TRUE);
-                file->Release();
+            bool good = true;
+            {
+                std::fstream file(aside, std::ios::binary | std::ios::in | std::ios::out);
+                for (const Change& c : changes) {
+                    std::string there(c.was.size(), '\0');
+                    file.seekg(std::streamoff(c.at));
+                    file.read(there.data(), std::streamsize(there.size()));
+                    if (!file || there != c.was) { // the file isn't the one that runs, or has the icon already
+                        good = false;
+                        break;
+                    }
+                    file.seekp(std::streamoff(c.at));
+                    file.write(c.now.data(), std::streamsize(c.now.size()));
+                }
+                file.close();
+                good = good && !file.fail();
             }
-            link->Release();
+            if (!good || !MoveFileExW(program_file.c_str(), old.c_str(), 0)) {
+                fs::remove(aside, ec);
+                return;
+            }
+            if (!MoveFileExW(aside.c_str(), program_file.c_str(), 0)) {
+                MoveFileExW(old.c_str(), program_file.c_str(), 0);
+                fs::remove(aside, ec);
+                return;
+            }
+            SetFileAttributesW(old.c_str(), FILE_ATTRIBUTE_HIDDEN);
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, program_file.c_str(), nullptr);
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr); // Explorer keeps an icon it has seen
         }
-        if (SUCCEEDED(com)) {
-            CoUninitialize();
-        }
+        // v0.9.10's shortcut, which had the icon before the program did.
+        fs::remove(program_file.parent_path() / (std::string(NAME) + ".lnk"), ec);
     }
 #else
     void make_shortcut() {}

@@ -1,5 +1,6 @@
 // The look of Multiplayer Online's pages (online_theme.h). The pictures are shapes, drawn once into small images as
 // the first page opens; the toolkit's own gradients, borders and labels make the rest.
+#include "launcher_art.h"
 #include "online_theme.h"
 
 #include <algorithm>
@@ -340,8 +341,8 @@ void online_theme::dress(Element* page) {
     draw_pictures();
     ContextId context = get_current_context();
     page->set_overflow(Overflow::Hidden);
-    // The launcher's own, as it lays it out (the engine's src/launcher_background.cpp).
-    Image* back = context.create_element<Image>(page, "?/mp/launcher_background");
+    // The launcher's, as it lays it out (src/launcher.cpp).
+    Image* back = context.create_element<Image>(page, launcher_art::background_name());
     back->set_position(Position::Absolute);
     back->set_top(50.0f, Unit::Percent);
     back->set_left(50.0f, Unit::Percent);

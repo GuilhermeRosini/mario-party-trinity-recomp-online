@@ -106,6 +106,13 @@ def pixels(data):
     return rows
 
 
+def bitmap(data, size):
+    """An .ico's image: a header, the pixels from the bottom up, and an empty mask."""
+    body = b"".join(bytes(row[i + k] for i in range(0, len(row), 4) for k in (2, 1, 0, 3))
+                    for row in reversed(pixels(data)))
+    return struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0) + body + bytes((size + 31) // 32 * 4 * size)
+
+
 def main():
     large, small = svg(False), svg(True)
     def write(name, data):
@@ -120,7 +127,9 @@ def main():
                          0xFF0000, 0xFF00, 0xFF, 0xFF000000).ljust(108, b"\0")
     write("icon.bmp", b"BM" + struct.pack("<IHHI", 122 + len(body), 0, 0, 122) + header + body)
     sizes = [16, 24, 32, 48, 64, 128, 256]
-    images = [png(small if size < 48 else large, size) for size in sizes]
+    # Bitmaps, not PNGs: each size then takes the same bytes whatever it shows, and src/shortcut.cpp writes the player's
+    # own over them.
+    images = [bitmap(png(small if size < 48 else large, size), size) for size in sizes]
     entries, at = b"", 6 + 16 * len(sizes)
     for size, image in zip(sizes, images):
         entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(image), at)

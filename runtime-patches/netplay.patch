@@ -601,7 +601,7 @@ index 47e2181..86b197d 100644
      };
      Match take_match();
 diff --git a/src/netplay/menu.cpp b/src/netplay/menu.cpp
-index 73a4127..6ea0c41 100644
+index 73a4127..9e81832 100644
 --- a/src/netplay/menu.cpp
 +++ b/src/netplay/menu.cpp
 @@ -7,10 +7,13 @@
@@ -935,7 +935,7 @@ index 73a4127..6ea0c41 100644
  }
  
  // Before the start: which two guests can't reach each other straight, so their pads go through the host.
-@@ -320,45 +440,109 @@ std::string shape_of(const netplay::LobbyView& v) {
+@@ -320,115 +440,96 @@ std::string shape_of(const netplay::LobbyView& v) {
      return s;
  }
  
@@ -1001,111 +1001,98 @@ index 73a4127..6ea0c41 100644
                  if (page().lobby) page().lobby->remove(seat);
              });
          }
+-    }
+-    p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
+-
+-    text(p.body, "Controller ports", theme::Typography::Header3);
+-    for (int port = 0; port < netplay::PORTS; port++) {
+-        Element* r = row(p.body);
+-        Label* l = text(r, "Port " + std::to_string(port + 1), theme::Typography::LabelMD);
+-        l->set_width(160.0f);
+-        if (!v.host) {
+-            text(r, port_name(v, v.ports[port]), theme::Typography::Body);
+-            continue;
+-        }
+-        std::vector<SelectOption> choices;
+-        choices.emplace_back("Nobody (the computer, or no one)", "-");
+-        for (auto& pl : v.players) {
+-            for (int c = 0; c < netplay::PORTS; c++) {
+-                std::string who = std::to_string(pl.seat) + "." + std::to_string(c);
+-                choices.emplace_back(port_name(v, who), who);
 +        // whoever plays beside them, at the same PC, has a card of their own in their colour
 +        for (auto& port : v.ports) {
 +            int seat = 0, controller = 0;
 +            if (std::sscanf(port.c_str(), "%d.%d", &seat, &controller) == 2 && seat == pl.seat && controller > 0) {
 +                online_theme::card(cards, seat, false, port_name(v, port), "", "On the same PC");
-+            }
-+        }
-+    }
-+    for (auto& port : v.ports) {
-+        if (port == "-") online_theme::card(cards, 0, true, "Bot", "", "Played by the game");
-     }
--    p.links = text(p.body, links_text(v), theme::Typography::LabelMD);
- 
--    text(p.body, "Controller ports", theme::Typography::Header3);
-+    p.links = line(w, links_text(v), theme::Typography::Body);
-+    p.differences = line(w, "", theme::Typography::Body);
-+    p.not_yet = line(w, "", theme::Typography::Body);
-+    Element* b = row(w);
-+    Button* first = nullptr;
-+    if (v.host) {
-+        first = p.start_button = online_theme::button(b, "Start", Colour::Green, Picture::Star, [] {
-+            if (page().lobby) page().lobby->start();
-+        });
-+    } else {
-+        first = p.ready_button = online_theme::button(b, p.ready ? "Not ready" : "Ready", Colour::Green, Picture::Star, [] {
-+            Page& q = page();
-+            q.ready = !q.ready;
-+            if (q.lobby) q.lobby->set_ready(q.ready);
-+            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
-+        });
-+    }
-+    online_theme::button(b, "Players on this PC", Colour::Blue, Picture::Controller, [] { page().ask_who = true; });
-+    online_theme::button(b, v.host ? "Close" : "Leave", Colour::Red, Picture::None, [] { page().leaving = true; });
-+
-+    // The match's settings: a window of their own, the host's to change.
-+    Element* o = online_theme::window(p.body);
-+    o->set_align_items(AlignItems::Stretch);
-+    auto setting = [&](const std::string& name, Element* parent) {
-+        Element* r = row(parent);
-+        r->set_flex(1.0f, 1.0f, 0.0f);
-+        Label* l = text(r, name, theme::Typography::LabelSM);
-+        l->set_width(180.0f);
-+        l->set_flex_shrink(0.0f);
-+        return r;
-+    };
-+    Element* two = nullptr;
-     for (int port = 0; port < netplay::PORTS; port++) {
--        Element* r = row(p.body);
--        Label* l = text(r, "Port " + std::to_string(port + 1), theme::Typography::LabelMD);
--        l->set_width(160.0f);
-+        if (port % 2 == 0) two = row(o);  // two on a line, so that the room fits the screen
-+        Element* r = setting("Player " + std::to_string(port + 1), two);
-         if (!v.host) {
-             text(r, port_name(v, v.ports[port]), theme::Typography::Body);
-             continue;
+             }
          }
-         std::vector<SelectOption> choices;
--        choices.emplace_back("Nobody (the computer, or no one)", "-");
-+        choices.emplace_back(BOT, "-");
-         for (auto& pl : v.players) {
-             for (int c = 0; c < netplay::PORTS; c++) {
-                 std::string who = std::to_string(pl.seat) + "." + std::to_string(c);
-@@ -371,9 +555,7 @@ void build_room(const netplay::LobbyView& v) {
-         });
-     }
- 
+-        Select* s = p.ctx.create_element<Select>(r, choices, v.ports[port]);
+-        s->add_change_callback([port](SelectOption& o, int) {
+-            if (page().lobby) page().lobby->set_port(port, o.value);
+-        });
+-    }
+-
 -    Element* d = row(p.body);
 -    Label* dl = text(d, "Input delay", theme::Typography::LabelMD);
 -    dl->set_width(160.0f);
-+    Element* d = setting("Input delay", row(o));
-     if (v.host) {
-         std::vector<SelectOption> delays;
-         delays.emplace_back("Auto, the least that doesn't stall", "0");
-@@ -389,9 +571,7 @@ void build_room(const netplay::LobbyView& v) {
-              theme::Typography::Body);
+-    if (v.host) {
+-        std::vector<SelectOption> delays;
+-        delays.emplace_back("Auto, the least that doesn't stall", "0");
+-        for (int f = 1; f <= 10; f++) {
+-            delays.emplace_back("At least " + std::to_string(f) + (f == 1 ? " frame" : " frames"), std::to_string(f));
+-        }
+-        Select* s = p.ctx.create_element<Select>(d, delays, std::to_string(v.delay));
+-        s->add_change_callback([](SelectOption& o, int) {
+-            if (page().lobby) page().lobby->set_delay(std::atoi(o.value.c_str()));
+-        });
+-    } else {
+-        text(d, v.delay == 0 ? "Auto, the least that doesn't stall" : "At least " + std::to_string(v.delay) + " frames",
+-             theme::Typography::Body);
      }
- 
+-
 -    Element* sv = row(p.body);
 -    Label* sl = text(sv, "Save", theme::Typography::LabelMD);
 -    sl->set_width(160.0f);
-+    Element* sv = setting("Save", row(o));
-     if (v.host) {
-         std::vector<SelectOption> saves;
-         saves.emplace_back("Your save (every player plays on a copy of it)", "host");
-@@ -404,31 +584,14 @@ void build_room(const netplay::LobbyView& v) {
-         text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
+-    if (v.host) {
+-        std::vector<SelectOption> saves;
+-        saves.emplace_back("Your save (every player plays on a copy of it)", "host");
+-        saves.emplace_back("A new save", "new");
+-        Select* s = p.ctx.create_element<Select>(sv, saves, v.new_save ? "new" : "host");
+-        s->add_change_callback([](SelectOption& o, int) {
+-            if (page().lobby) page().lobby->set_new_save(o.value == "new");
+-        });
+-    } else {
+-        text(sv, v.new_save ? "A new save" : "A copy of the host's save (yours is untouched)", theme::Typography::Body);
++    for (auto& port : v.ports) {
++        if (port == "-") online_theme::card(cards, 0, true, "Bot", "", "Played by the game");
      }
  
 -    p.differences = text(p.body, "", theme::Typography::LabelMD);
 -    p.not_yet = text(p.body, "", theme::Typography::LabelMD);
 -    Element* b = row(p.body);
--    Button* first = nullptr;
--    if (v.host) {
++    p.links = line(w, links_text(v), theme::Typography::Body);
++    p.differences = line(w, "", theme::Typography::Body);
++    p.not_yet = line(w, "", theme::Typography::Body);
++    Element* b = row(w);
+     Button* first = nullptr;
+     if (v.host) {
 -        first = p.start_button = button(b, "Start", ButtonStyle::Success, [] {
--            if (page().lobby) page().lobby->start();
--        });
--    } else {
++        first = p.start_button = online_theme::button(b, "Start", Colour::Green, Picture::Star, [] {
+             if (page().lobby) page().lobby->start();
+         });
+     } else {
 -        first = p.ready_button = button(b, p.ready ? "Not ready" : "Ready", ButtonStyle::Success, [] {
--            Page& q = page();
--            q.ready = !q.ready;
--            if (q.lobby) q.lobby->set_ready(q.ready);
--            if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
--        });
--    }
++        first = p.ready_button = online_theme::button(b, p.ready ? "Not ready" : "Ready", Colour::Green, Picture::Star, [] {
+             Page& q = page();
+             q.ready = !q.ready;
+             if (q.lobby) q.lobby->set_ready(q.ready);
+             if (q.ready_button) q.ready_button->set_text(q.ready ? "Not ready" : "Ready");
+         });
+     }
 -    button(b, v.host ? "Close the room" : "Leave", ButtonStyle::Danger, [] { page().leaving = true; });
++    online_theme::button(b, "Players on this PC", Colour::Blue, Picture::Controller, [] { page().ask_who = true; });
++    online_theme::button(b, v.host ? "Close" : "Leave", Colour::Red, Picture::None, [] { page().leaving = true; });
++
      p.ctx.set_autofocus_element(first);
      first->focus();
  }
@@ -1119,7 +1106,7 @@ index 73a4127..6ea0c41 100644
      }
      if (p.differences) {
          std::string d;
-@@ -437,15 +600,47 @@ void update_room(const netplay::LobbyView& v) {
+@@ -437,15 +538,47 @@ void update_room(const netplay::LobbyView& v) {
          p.differences->set_text(d);
      }
      if (p.links) p.links->set_text(links_text(v));
@@ -1169,7 +1156,7 @@ index 73a4127..6ea0c41 100644
      p.lobby.reset();
      mp_netplay::play_match(std::move(m));
      later([game_id = p.game_id, mod_game_id = p.mod_game_id] {
-@@ -455,8 +650,182 @@ void start_match() {
+@@ -455,8 +588,182 @@ void start_match() {
      });
  }
  
@@ -1352,7 +1339,7 @@ index 73a4127..6ea0c41 100644
      if (p.opener.working()) {
          netplay::OpenedRoom room;
          if (!p.opener.take(room)) return;
-@@ -470,6 +839,20 @@ void tick() {
+@@ -470,6 +777,20 @@ void tick() {
          p.room_code = room.code;
          p.ready = false;
          p.shape.clear();
@@ -1373,7 +1360,7 @@ index 73a4127..6ea0c41 100644
      }
      if (p.leaving) {
          p.leaving = false;
-@@ -490,6 +873,14 @@ void tick() {
+@@ -490,6 +811,14 @@ void tick() {
          start_match();
          return;
      }
@@ -1388,7 +1375,7 @@ index 73a4127..6ea0c41 100644
      std::string shape = shape_of(v);
      if (shape != p.shape) {
          p.shape = shape;
-@@ -512,11 +903,15 @@ void build_page() {
+@@ -512,11 +841,15 @@ void build_page() {
      p.root->set_height(100.0f, Unit::Percent);
      p.root->set_align_items(AlignItems::Center);
      p.root->set_background_color(theme::color::Background1);
@@ -1407,7 +1394,7 @@ index 73a4127..6ea0c41 100644
      p.body->set_overflow_y(Overflow::Auto);
      Ticker* t = p.ctx.create_element<Ticker>(p.root);
      t->tick = tick;
-@@ -531,7 +926,8 @@ void open_page() {
+@@ -531,7 +864,8 @@ void open_page() {
      p.saved = load_saved();
      ContextId prev = try_close_current_context();
      p.ctx.open();
@@ -1417,7 +1404,7 @@ index 73a4127..6ea0c41 100644
      p.ctx.close();
      if (prev != ContextId::null()) prev.open();
      hide_context(get_launcher_context_id());
-@@ -546,6 +942,7 @@ struct Overlay {
+@@ -546,6 +880,7 @@ struct Overlay {
      ContextId ctx = ContextId::null();
      Label* label = nullptr;
      bool waiting = false;
@@ -1425,7 +1412,7 @@ index 73a4127..6ea0c41 100644
      std::string note;
      int64_t note_until = 0;
      bool hiding = false;
-@@ -557,7 +954,7 @@ Overlay& overlay() {
+@@ -557,7 +892,7 @@ Overlay& overlay() {
  }
  
  std::string overlay_line(Overlay& o) {
@@ -1434,7 +1421,7 @@ index 73a4127..6ea0c41 100644
      if (netplay::now_ms() < o.note_until) return o.note;
      return "";
  }
-@@ -604,9 +1001,11 @@ void overlay_show() {
+@@ -604,9 +939,11 @@ void overlay_show() {
          box->set_top(24.0f);
          box->set_left(50.0f, Unit::Percent);
          box->set_translate_2D(-50.0f, 0.0f, Unit::Percent);
@@ -1449,7 +1436,7 @@ index 73a4127..6ea0c41 100644
          Label* label = ctx.create_element<Label>(box, "", theme::Typography::LabelMD);
          Ticker* t = ctx.create_element<Ticker>(box);
          t->tick = overlay_tick;
-@@ -623,7 +1022,20 @@ void overlay_show() {
+@@ -623,7 +960,20 @@ void overlay_show() {
  }  // namespace
  
  void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::string mod_game_id) {
@@ -1471,7 +1458,7 @@ index 73a4127..6ea0c41 100644
      Page& p = page();
      p.game_id = std::move(game_id);
      p.mod_game_id = std::move(mod_game_id);
-@@ -636,9 +1048,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
+@@ -636,9 +986,9 @@ void add_option(recompui::GameOptionsMenu* menu, std::u8string game_id, std::str
          };
      }
  #ifdef __EMSCRIPTEN__
@@ -1483,7 +1470,7 @@ index 73a4127..6ea0c41 100644
  }
  
  void set_room_codes(RoomCodes codes) { page().codes = std::move(codes); }
-@@ -647,6 +1059,11 @@ bool game_pages_on() {
+@@ -647,6 +997,11 @@ bool game_pages_on() {
  #ifdef __EMSCRIPTEN__
      return false;  // a page can't start the game again into the match (relaunch.h)
  #else
@@ -1495,7 +1482,7 @@ index 73a4127..6ea0c41 100644
      return mp_netplay::registered() && netplay::online_menu_on() && page().codes.host && page().codes.join;
  #endif
  }
-@@ -689,6 +1106,51 @@ netplay::RoomPages& game_pages() {
+@@ -689,6 +1044,51 @@ netplay::RoomPages& game_pages() {
      return pages;
  }
  

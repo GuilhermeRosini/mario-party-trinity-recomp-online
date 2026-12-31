@@ -138,9 +138,11 @@ each with what changed in it:
   newer (Ubuntu 22.04, Debian 12 or later), a Vulkan driver, and GTK 3 and FreeType, which desktop distributions have;
   it brings its own SDL2.
 
-From v0.9.10 on, once your ROMs are loaded, the game makes a *Mario Party Trinity Online* shortcut in its folder, with
-the title screen's Mario and friends as its icon; on Linux, one in your applications menu too. The picture comes from
-your own ROM, so the download doesn't have it: the `.exe` has a plainer icon, and a Linux program file can't show any.
+From v0.9.11 on, once your ROMs are loaded, the game puts the title screen's Mario and friends on its own icon: on
+Windows on the `.exe` itself, on Linux on a *Mario Party Trinity Online* shortcut in its folder and in your applications
+menu (a Linux program file can't show an icon; in KDE's file manager the folder then shows the shortcut alone). The
+launcher's background, with the three games' characters, is made then too. The pictures come from your own ROMs, so the
+download doesn't have them.
 
 ## The ROMs
 

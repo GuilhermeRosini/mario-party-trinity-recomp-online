@@ -28,6 +28,7 @@
 # drawn, for the buttons MP1 writes into its texts.
 # MP2's and MP1's own lib/ are built only for their game code and headers; the slot patch adds declarations, no
 # layouts, so their objects built without it link against MP3's patched runtime. Safe to run again: apply.cmake puts a runtime it finds changed back first, so the patch goes on a clean one.
+# The program's own icon (icons/, tools/icon.py) goes over MP3's: the Windows .exe's, the window's and the launcher's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # A build host that syncs the checkout runs this too, where there may be no cmake: tools/build.sh runs it again in its
@@ -76,3 +77,10 @@ apply lib/mario-party-3-recomp/lib/mario-party-engine netplay.patch src/netplay/
     src/netplay/engine_native.h src/netplay/lobby.cpp src/netplay/lobby.h src/netplay/menu.cpp src/netplay/menu.h \
     src/netplay/netplay.h src/netplay/punch.cpp src/netplay/punch.h src/netplay/relaunch.cpp src/netplay/relaunch.h src/netplay/room_code.cpp \
     src/netplay/room_code.h src/netplay/room_pages.cpp src/netplay/session.cpp
+for icon in 512.png app.ico icon.bmp; do
+    cmp -s "icons/$icon" "lib/mario-party-3-recomp/icons/$icon" && continue
+    cp "icons/$icon" "lib/mario-party-3-recomp/icons/$icon"
+    # The build looks at app.rc alone, not at the app.ico it names.
+    [ $icon != app.ico ] || touch lib/mario-party-3-recomp/icons/app.rc
+    echo "$icon: the program's own"
+done

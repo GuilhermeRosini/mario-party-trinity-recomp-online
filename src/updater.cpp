@@ -19,6 +19,7 @@
 // - The program ends and, last of all, starts the new one, which removes OLD. A swap cut short (the power went) is
 //   undone at the next start: OLD then has files but not the program.
 #include "updater.h"
+#include "shortcut.h"
 
 #include <algorithm>
 #include <array>
@@ -926,6 +927,7 @@ bool updater::begin(int argc, char** argv) {
     } else if (release) {
         s.way = Way::Here;
         tidy(s.program);
+        shortcut::make(s.program);
     }
     return true;
 }

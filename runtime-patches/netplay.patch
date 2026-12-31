@@ -1586,7 +1586,7 @@ index b7682c8..7c00500 100644
  void message(const std::string& title, const std::string& text);  // the match is over, can't join: OK to close
  void note(const std::string& text);                            // a few seconds at the top, the game plays on
 diff --git a/src/netplay/netplay.h b/src/netplay/netplay.h
-index 60115d2..cf464d2 100644
+index 60115d2..ab9658e 100644
 --- a/src/netplay/netplay.h
 +++ b/src/netplay/netplay.h
 @@ -90,9 +90,14 @@ struct Game {
@@ -1627,6 +1627,15 @@ index 60115d2..cf464d2 100644
      int seat() const;
      int seats() const;
      // This copy's input delay now: the report frame() took at frame t is for t + delay(), read right after it. It
+@@ -195,6 +209,8 @@ public:
+     const std::vector<std::string>& refusal() const;
+     // The seat whose player has game port `port` (-1: none).
+     int port_seat(int port) const;
++    // Which of that player's PC's controllers it is, from 0 (-1: none).
++    int port_controller(int port) const;
+     // The port the session's socket is bound to (a host's, for a test that asked for any).
+     uint16_t local_port() const;
+ 
 diff --git a/src/netplay/punch.cpp b/src/netplay/punch.cpp
 index fc44ce6..9acb443 100644
 --- a/src/netplay/punch.cpp
@@ -2190,7 +2199,7 @@ index 643ebfe..d117994 100644
      state = State::Closed;
      return m;
 diff --git a/src/netplay/session.cpp b/src/netplay/session.cpp
-index 82f61aa..7e1db76 100644
+index 82f61aa..138ac26 100644
 --- a/src/netplay/session.cpp
 +++ b/src/netplay/session.cpp
 @@ -105,6 +105,7 @@ constexpr uint32_t LINK_SPAN = 64;       // a live link's PEER: the reports of t
@@ -2405,7 +2414,17 @@ index 82f61aa..7e1db76 100644
  int Session::seat() const { return s_->seat; }
  int Session::seats() const { return s_->seats; }
  int Session::delay() const { return int(s_->delay); }
-@@ -2963,7 +3044,11 @@ Config config_from_env(std::string& error) {
+@@ -2872,6 +2953,9 @@ const std::vector<std::string>& Session::refusal() const { return s_->refusal; }
+ int Session::port_seat(int port) const {
+     return port >= 0 && port < PORTS && s_->pmap[port] ? (s_->pmap[port] - 1) / 4 : -1;
+ }
++int Session::port_controller(int port) const {
++    return port >= 0 && port < PORTS && s_->pmap[port] ? (s_->pmap[port] - 1) % 4 : -1;
++}
+ uint16_t Session::local_port() const { return s_->sock.is_open() ? s_->sock.local_addr().port : 0; }
+ 
+ // ---- the environment ----
+@@ -2963,7 +3047,11 @@ Config config_from_env(std::string& error) {
      return c;
  }
  

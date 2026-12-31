@@ -50,7 +50,8 @@ minigame the mouse does nothing, so nobody gets to aim with it.
 
 Plug it in at any time, even in the middle of a match: whichever you used last, the keyboard or the controller, decides
 which buttons the games show. With a **PlayStation controller** they are its own ("press ✕!"); with any other, the
-Nintendo 64's.
+Nintendo 64's. With two people on one PC, a board shows the buttons of whoever's turn it is, and a minigame's rules
+show each player's in turn (from v0.9.9 on).
 
 | Nintendo 64 | PlayStation | Xbox | | Nintendo 64 | PlayStation | Xbox |
 |---|---|---|---|---|---|---|

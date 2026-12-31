@@ -1,8 +1,16 @@
 diff --git a/recompui/include/recompui/renderer.h b/recompui/include/recompui/renderer.h
-index a7422cd..ad657a2 100644
+index a7422cd..7ad9a34 100644
 --- a/recompui/include/recompui/renderer.h
 +++ b/recompui/include/recompui/renderer.h
-@@ -29,6 +29,7 @@ namespace recompui {
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <unordered_set>
++#include <vector>
+ #include <filesystem>
+ 
+ #include "common/rt64_user_configuration.h"
+@@ -29,6 +30,7 @@ namespace recompui {
              void send_dl(const OSTask *task) override;
              void send_dummy_workload(uint32_t fb_address) override;
              void update_screen() override;
@@ -10,18 +18,18 @@ index a7422cd..ad657a2 100644
  #ifdef __EMSCRIPTEN__
              // RT64 builds what the game's boot draws with before the game starts (RT64::Application::prepareForGame()).
              void prepare_for_game() override;
-@@ -105,6 +106,9 @@ namespace recompui {
+@@ -105,6 +107,9 @@ namespace recompui {
          bool RT64HighPrecisionFBEnabled();
  
          void trigger_texture_pack_update();
-+        // A folder of replacement textures (with its rt64.json) that goes over every texture pack, or none when empty: the
++        // Folders of replacement textures (each with its rt64.json) that go over every texture pack, or none: the
 +        // program's own pictures of the keys, in place of the games' buttons (src/key_icons.cpp).
-+        void set_button_pack(const std::filesystem::path& folder);
++        void set_button_packs(const std::vector<std::filesystem::path>& folders);
          void enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod);
          void disable_texture_pack(const recomp::mods::ModHandle& mod);
          void secondary_enable_texture_pack(const std::string& mod_id);
 diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
-index 4b1008b..f0a17b6 100644
+index 4b1008b..e0fc3bc 100644
 --- a/recompui/src/renderer/rt64_render_context.cpp
 +++ b/recompui/src/renderer/rt64_render_context.cpp
 @@ -2,6 +2,8 @@
@@ -49,14 +57,14 @@ index 4b1008b..f0a17b6 100644
  
 -using TexturePackAction = std::variant<TexturePackEnableAction, TexturePackDisableAction, TexturePackSecondaryEnableAction, TexturePackSecondaryDisableAction, TexturePackUpdateAction>;
 +struct ButtonPackAction {
-+    std::filesystem::path folder;
++    std::vector<std::filesystem::path> folders;
 +};
 +
 +using TexturePackAction = std::variant<TexturePackEnableAction, TexturePackDisableAction, TexturePackSecondaryEnableAction, TexturePackSecondaryDisableAction, TexturePackUpdateAction, ButtonPackAction>;
  
  static moodycamel::ConcurrentQueue<TexturePackAction> texture_pack_action_queue;
 +// Set by its action, on the renderer's thread.
-+static std::filesystem::path button_pack;
++static std::vector<std::filesystem::path> button_packs;
  
  unsigned int MI_INTR_REG = 0;
  
@@ -174,8 +182,8 @@ index 4b1008b..f0a17b6 100644
                  packs_changed = true;
 +            },
 +            [&](ButtonPackAction &to_show) {
-+                packs_changed |= button_pack != to_show.folder;
-+                button_pack = to_show.folder;
++                packs_changed |= button_packs != to_show.folders;
++                button_packs = to_show.folders;
              }
          }, cur_action);
      }
@@ -184,7 +192,7 @@ index 4b1008b..f0a17b6 100644
              replacement_directories.emplace_back(RT64::ReplacementDirectory(recomp::mods::get_mod_filename(mod_id)));
          }
 +        // The last has the first say.
-+        if (!button_pack.empty()) {
++        for (const std::filesystem::path &button_pack : button_packs) {
 +            replacement_directories.emplace_back(RT64::ReplacementDirectory(button_pack));
 +        }
  
@@ -194,8 +202,8 @@ index 4b1008b..f0a17b6 100644
      texture_pack_action_queue.enqueue(TexturePackUpdateAction{});
  }
  
-+void renderer::set_button_pack(const std::filesystem::path& folder) {
-+    texture_pack_action_queue.enqueue(ButtonPackAction{folder});
++void renderer::set_button_packs(const std::vector<std::filesystem::path>& folders) {
++    texture_pack_action_queue.enqueue(ButtonPackAction{folders});
 +}
 +
  void renderer::enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod) {

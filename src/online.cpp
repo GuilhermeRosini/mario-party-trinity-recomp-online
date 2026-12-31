@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "recomp.h"
+#include "key_icons.h"
 #include "menu_mouse.h"
 #include "start_watch.h"
 #include "ultramodern/ultramodern.hpp"
@@ -243,6 +244,7 @@ extern "C" void __wrap_mp_netplay_flush(uint8_t* rdram, recomp_context* ctx) {
         keep_party_saved(rdram);
     }
     menu_mouse::frame(rdram, slot);
+    key_icons::frame(rdram, slot);
     __real_mp_netplay_flush(rdram, ctx);
     hand_facts(rdram, io, slot, uint32_t(ctx->r2) != 0);
     if (slot == 0) {

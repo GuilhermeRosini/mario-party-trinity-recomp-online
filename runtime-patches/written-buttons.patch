@@ -1,4 +1,5 @@
 diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
+index f719325..79ed512 100644
 --- a/src/hle/rt64_rdp_tmem.cpp
 +++ b/src/hle/rt64_rdp_tmem.cpp
 @@ -4,6 +4,7 @@
@@ -9,7 +10,7 @@ diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
  #include <cassert>
  #include <cinttypes>
  
-@@ -13,6 +14,48 @@
+@@ -13,6 +14,57 @@
  
  #include "rt64_state.h"
  
@@ -20,6 +21,11 @@ diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
 +    using PictureEditor = uint64_t (*)(const uint8_t *TMEM, const uint8_t *RDRAM, uint32_t address, uint32_t pitch,
 +        uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint32_t size, uint8_t *edited);
 +    std::atomic<PictureEditor> pictureEditor = nullptr;
++
++    // The hash a texture goes by, given its own: another for a picture that several replacements are loaded for at once,
++    // so that which one is drawn changes with no load.
++    using PictureChooser = uint64_t (*)(uint64_t hash);
++    std::atomic<PictureChooser> pictureChooser = nullptr;
 +
 +    // The editor's change to what a tile shows, 0 for none.
 +    uint64_t editPicture(RT64::State *state, const RT64::LoadTile &loadTile, uint32_t width, uint32_t height, uint32_t tlut, uint8_t *edited) {
@@ -55,10 +61,14 @@ diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
 +    pictureEditor = editor;
 +}
 +
++extern "C" void rt64_set_picture_chooser(PictureChooser chooser) {
++    pictureChooser = chooser;
++}
++
  namespace RT64 {
      // TextureManager
  
-@@ -69,6 +112,12 @@
+@@ -69,6 +121,15 @@ namespace RT64 {
      uint64_t TextureManager::uploadTexture(State *state, const LoadTile &loadTile, TextureCache *textureCache, uint64_t creationFrame, uint16_t width, uint16_t height, uint32_t tlut) {
          const uint8_t *TMEM = reinterpret_cast<const uint8_t *>(state->rdp->TMEM);
          uint64_t hash = TMEMHasher::hash(TMEM, loadTile, width, height, tlut, TMEMHasher::CurrentHashVersion);
@@ -66,6 +76,9 @@ diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
 +        if (const uint64_t change = editPicture(state, loadTile, width, height, tlut, edited)) {
 +            TMEM = edited;
 +            hash ^= change;
++        }
++        else if (const PictureChooser chooser = pictureChooser.load()) {
++            hash = chooser(hash);
 +        }
 +
          if (hashSet.find(hash) == hashSet.end()) {

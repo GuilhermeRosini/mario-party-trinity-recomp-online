@@ -255,7 +255,7 @@ namespace game_text {
     // `translation` in the place of `page`, whose box is `box`.
     inline Layout lay(const Game& game, const Box& box, const Page& page, std::string_view translation, const Inserts& inserts) {
         using namespace detail;
-        constexpr int NEW_LINE = -3, NEXT_ANSWER = -4;
+        constexpr int NEW_LINE = -3, NEXT_ANSWER = -4, PICTURE = 36;
         // Read into letters.
         Word all;
         int span = -1;
@@ -343,6 +343,16 @@ namespace game_text {
         }
         centred &= box.centred || (widest_margin >= 14 && left > box.left + 3);
         if (centred) left = box.left;
+        // A portrait or an item beside the first lines only: those start right of it, and what comes under it at the left.
+        int beside = 0, beside_to = 0;
+        if (!centred && ends[0].second >= 0 && ends[0].first - left >= PICTURE) {
+            for (const Cell& cell : page.cells) {
+                if (ends[size_t(cell.line)].first - left < PICTURE) break;
+                beside = beside ? std::min(beside, ends[size_t(cell.line)].first - left) : ends[size_t(cell.line)].first - left;
+                beside_to = cell.y + box.line;
+            }
+        }
+        const auto indent = [&](int y) { return y < beside_to ? beside : 0; };
         int bottom = std::max(box.top + box.height, last_y + box.line);
         if (box.picture_height > 0) bottom = std::min(bottom, box.picture_height);
 
@@ -356,13 +366,17 @@ namespace game_text {
         }
 
         Layout best;
-        for (int tight = 0; tight <= (list ? 6 : 5); tight++) {
+        // Up to the box's side first, then, before the letters touch, over a little of the margin past it too: a box with a
+        // colour behind it ends there, and its arrow is there.
+        constexpr std::array<std::pair<int, bool>, 10> ways{ { { 0, false }, { 1, false }, { 2, false }, { 3, false }, { 4, false },
+            { 2, true }, { 3, true }, { 4, true }, { 5, true }, { 6, true } } };
+        for (const auto& [tight, over_margin] : ways) {
+            if (tight == 6 && !list) break;
             Layout out;
             out.tightened = tight;
             const Metrics loose{ game, box, box.wide ? 10 : 4, 0 };
             Metrics metrics{ game, box, box.wide ? 10 : tight >= 3 ? 3 : 4, tight >= 5 ? 3 : tight >= 4 ? 1 : 0 };
-            // Then a little of the margin on the right too.
-            const int right = tight >= 2 || !buttons.empty() ? std::max(edge, box.picture_width > 0 ? std::min(edge + 3, box.picture_width - 2) : edge) : edge;
+            const int right = over_margin || !buttons.empty() ? std::max(edge, box.picture_width > 0 ? std::min(edge + 3, box.picture_width - 2) : edge) : edge;
             // A row in the room there is: what it is too wide by comes off its spaces first, then off as few of its
             // letters as it takes, evenly.
             const auto draw = [&](const Word& row, int x, int y, int room) {
@@ -395,11 +409,19 @@ namespace game_text {
                 std::vector<Word> rows;
                 Word run = text;
                 if (tight >= (list ? 6 : 1)) { // its own line ends given up, but for those a blank line is made of
-                    for (size_t i = 1; i + 1 < run.size(); i++) {
+                    size_t from_here = 1;
+                    if (beside) { // an item's name keeps its line
+                        while (from_here < run.size() && run[from_here - 1].span >= 0 && run[from_here].letter != NEW_LINE) from_here++;
+                        from_here = from_here < run.size() && run[from_here].letter == NEW_LINE && run[from_here - 1].span >= 0 ? from_here + 1 : 1;
+                    }
+                    for (size_t i = from_here; i + 1 < run.size(); i++) {
                         const int before = run[i - 1].letter, after = run[i + 1].letter;
                         if (run[i].letter == NEW_LINE && before != NEW_LINE && after != NEW_LINE && after != -1) run[i] = { -1, run[i + 1].span };
                     }
                 }
+                int by = step;
+                const auto wrap = [&] {
+                rows.clear();
                 for (const Word& line : split(run, NEW_LINE)) {
                     Word row;
                     bool any = false;
@@ -408,7 +430,7 @@ namespace game_text {
                         Word longer = row;
                         if (any) longer.push_back({ -1, word.front().span });
                         longer.insert(longer.end(), word.begin(), word.end());
-                        if (any && metrics.of(longer) > to - from) {
+                        if (any && metrics.of(longer) > to - from - indent(y + int(rows.size()) * by)) {
                             rows.push_back(row);
                             row = word;
                         } else {
@@ -419,12 +441,16 @@ namespace game_text {
                     rows.push_back(row);
                 }
                 while (!rows.empty() && rows.back().empty()) rows.pop_back();
-                int by = step;
-                if (tight >= 2 && rows.size() > 1) by = std::clamp((floor - box.line - y) / int(rows.size() - 1), 10, step);
+                };
+                wrap();
+                if (tight >= 2 && rows.size() > 1) {
+                    by = std::clamp((floor - box.line - y) / int(rows.size() - 1), 10, step);
+                    if (beside && by != step) wrap(); // closer lines: more of them beside the picture
+                }
                 for (const Word& row : rows) {
                     const int w = metrics.of(row);
-                    out.overflows |= w > to - from + 2;
-                    int x = from;
+                    int x = from + indent(y);
+                    out.overflows |= w > to - x + 2;
                     if (centred) x = std::max(from, (from + to - w) / 2);
                     draw(row, x, y, to - x);
                     y += by;
@@ -574,7 +600,7 @@ namespace game_text {
                 }
             }
             best = std::move(out);
-            if (!best.overflows) break;
+            if (!best.overflows && (over_margin || !best.dense)) break;
         }
         return best;
     }

@@ -165,6 +165,9 @@ namespace {
         std::map<int, int> styled;   // which letter that is
         Style now;
         int now_span = -1;
+        // What the game's own pictures held as it wrote its last letter there, by address: one that holds something else
+        // now is no longer the box's (theirs()).
+        std::map<uint32_t, std::vector<uint8_t>> own;
         // MP1's arrow at a page's end, which blinks: where the game has it, and where it goes.
         int arrow_x = -1, arrow_y = -1;
     };
@@ -334,6 +337,37 @@ namespace {
         }
     }
 
+    // A closed box leaves its fields as they were, and its picture's memory to whatever the game loads next, a sign or a
+    // face, which the box's text was then drawn over. So the picture has to hold still what the game last wrote on it, or
+    // half of that at least, as it may have wiped a part or put an arrow there.
+    bool theirs(const Memory& m, const Window& w, uint32_t start, size_t bytes) {
+        std::vector<uint8_t> now(bytes);
+        size_t ink = 0;
+        for (size_t i = 0; i < bytes; i++) ink += (now[i] = uint8_t(m.u8(start + uint32_t(i)))) != 0;
+        for (const auto& [address, was] : w.own) {
+            if (was.size() != bytes) continue;
+            size_t had = 0, same = 0;
+            for (size_t i = 0; i < bytes; i++) {
+                if (was[i] == 0) continue;
+                had++;
+                same += now[i] == was[i];
+            }
+            // A letter more than what is kept: it is told of before it is written.
+            if (same * 2 >= had && ink <= had * 2 + size_t(LETTER_W * LETTER_H)) return true;
+        }
+        return false;
+    }
+
+    void keep_own(const Memory& m, Window& w, uint32_t pixels) {
+        if (w.own.size() > LAYERS) w.own.clear(); // of pictures the box had before
+        for (const auto& [address, layer] : pictures(m, w)) {
+            if (!m.there(address) || (w.game != 1 && address != pixels)) continue;
+            std::vector<uint8_t>& to = w.own[address];
+            to.resize(bytes_of(w, layer));
+            for (size_t i = 0; i < to.size(); i++) to[i] = uint8_t(m.u8(address + uint32_t(i)));
+        }
+    }
+
     // The page that a letter at `at` begins, read from the box.
     void begin(const Memory& m, Window& w, uint32_t at, uint32_t pixels, int pen_x, int pen_y) {
         const Fields& f = fields[w.game];
@@ -466,6 +500,7 @@ namespace {
         if (!goes_on || w.width != (m.s16(base + f.picture_width) & ~1) || w.height != m.s16(base + f.picture_height)) {
             begin(m, w, at, pixels, pen_x, pen_y);
         }
+        keep_own(m, w, pixels);
         if (character < 0x30) { // a button among MP1's letters, written with them where the page is known
             w.at = at;
             w.sub = sub;
@@ -553,7 +588,8 @@ std::shared_ptr<const Picture> game_text::picture(const uint8_t* rdram, uint32_t
                 none->address = start & 0x1FFFFFFF;
                 return none;
             }
-            if (!shown || (w.game != 1 && blank(m, start, bytes))) return nullptr; // wiped by the game
+            if (!shown || (w.game != 1 && blank(m, start, bytes))) continue; // wiped by the game
+            if (!theirs(m, w, start, bytes)) continue;
             if (w.game == 1) {
                 bool wiped = true;
                 for (const auto& [other, l] : pictures(m, w)) wiped &= !m.there(other) || blank(m, other, bytes_of(w, l));

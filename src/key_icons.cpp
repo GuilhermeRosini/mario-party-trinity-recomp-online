@@ -8,6 +8,11 @@
 // games' textures each replaces, by RT64's hash of it (recompui's set_button_pack, runtime-patches/renderer.patch).
 // Nothing in the games' memory changes, so an online match's copies stay alike whatever each player plays with.
 //
+// Where several people play on one PC, each with their own keyboard or controller, the pictures are those of whoever's turn
+// it is on a board, and everywhere else, where all of them play, each one's in turn. The pictures of each are loaded
+// under hashes of their own (a pack's own number over the textures'), and the renderer asks here which to go by
+// (rt64_set_picture_chooser), so that one's give way to another's with nothing loaded.
+//
 // Mario Party's own texts are one picture, letters and buttons together, so there the renderer hands each piece of such a
 // picture over as it is drawn (rt64_set_picture_editor, runtime-patches/written-buttons.patch), and the buttons in it are
 // found by the pixels of the game's own font and changed in the renderer's copy.
@@ -39,6 +44,7 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #include "SDL.h"
@@ -53,6 +59,8 @@
 
 #include "game_text.h"
 #include "mainfs.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/engine_native.h"
+#include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/netplay.h"
 #include "roms.h"
 
 #define STBTT_STATIC
@@ -62,6 +70,8 @@
 // runtime-patches/written-buttons.patch's
 extern "C" void rt64_set_picture_editor(uint64_t (*editor)(const uint8_t* TMEM, const uint8_t* RDRAM, uint32_t address,
     uint32_t pitch, uint32_t tmem, uint32_t line, uint32_t width, uint32_t height, uint32_t size, uint8_t* edited));
+
+extern "C" void rt64_set_picture_chooser(uint64_t (*chooser)(uint64_t hash));
 
 namespace {
     using recompinput::GameInput;
@@ -824,8 +834,19 @@ namespace {
         std::vector<Button> buttons;
         uint64_t code = 0; // of the keys: another after a change of them
     };
-    std::mutex written_mutex;
-    std::shared_ptr<const Written> written;
+    // One player's pictures: the number of their pack, 0 for the games' own, and what the texts have.
+    struct Set {
+        uint64_t code = 0;
+        std::shared_ptr<const Written> written;
+    };
+    std::mutex shown_mutex;
+    std::shared_ptr<const Set> shown_set; // now
+    std::shared_ptr<const std::unordered_set<uint64_t>> replaced; // the textures a pack has a picture for
+
+    uint64_t choose_picture(uint64_t hash) {
+        std::lock_guard lock(shown_mutex);
+        return shown_set && shown_set->code != 0 && replaced && replaced->contains(hash) ? hash ^ shown_set->code : hash;
+    }
 
     // As small as a letter, a key says it with a sign or three letters at most.
     Label small(Label label) {
@@ -920,8 +941,8 @@ namespace {
         }
         std::shared_ptr<const Written> now;
         {
-            std::lock_guard lock(written_mutex);
-            now = written;
+            std::lock_guard lock(shown_mutex);
+            now = shown_set ? shown_set->written : nullptr;
         }
         const int stride = int(line) * 8, first = int(tmem) * 8;
         if (!now || width < WRITTEN_W || int(width) > stride || height == 0 || first + stride * int(height) > HALF) {
@@ -1350,7 +1371,7 @@ namespace {
                 code = (code ^ uint8_t(c)) * 0x100000001B3ULL;
             }
         };
-        add("2"); // of the drawing: another when it changes
+        add("3"); // of the drawing: another when it changes
         for (const Art& art : arts) { // and of what is drawn, so an update that draws more doesn't go by the old folder
             add(std::to_string(art.hash));
         }
@@ -1373,13 +1394,19 @@ namespace {
         const std::filesystem::path all = recompui::file::get_app_folder_path() / "key_icons", folder = all / name;
         std::error_code error;
         static bool tidied = false;
-        if (!tidied) { // those of keys bound before, while the renderer has none of them
+        if (!tidied) { // those of keys bound before, but the last few made, while the renderer has none of them
             tidied = true;
+            std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> old;
             for (std::filesystem::directory_iterator at(all, error), end; !error && at != end; at.increment(error)) {
+                std::error_code ignored;
                 if (at->path().filename() != name) {
-                    std::error_code ignored;
-                    std::filesystem::remove_all(at->path(), ignored);
+                    old.push_back({ std::filesystem::last_write_time(at->path(), ignored), at->path() });
                 }
+            }
+            std::sort(old.rbegin(), old.rend());
+            for (size_t i = 3; i < old.size(); i++) {
+                std::error_code ignored;
+                std::filesystem::remove_all(old[i].second, ignored);
             }
         }
         if (std::filesystem::exists(folder / "rt64.json", error)) {
@@ -1387,6 +1414,7 @@ namespace {
         }
         std::filesystem::create_directories(folder, error);
         const Font font;
+        const uint64_t code = code_of(keys);
         std::string list;
         std::set<uint64_t> had;
         const auto add = [&](uint64_t of, const Picture& picture) {
@@ -1398,7 +1426,9 @@ namespace {
             if (!save(picture, folder / (std::string(hash) + ".dds"))) {
                 return false;
             }
-            list += std::string(list.empty() ? "" : ",\n") + "    { \"path\": \"" + hash + "\", \"hashes\": { \"rt64\": \"" + hash + "\" } }";
+            char own[17]; // among the other players' packs (choose_picture)
+            std::snprintf(own, sizeof own, "%016llx", (unsigned long long)(of ^ code));
+            list += std::string(list.empty() ? "" : ",\n") + "    { \"path\": \"" + hash + "\", \"hashes\": { \"rt64\": \"" + own + "\" } }";
             return true;
         };
         for (const Art& art : arts) {
@@ -1461,30 +1491,30 @@ namespace {
         return last;
     }
 
-    Pictures pictures_shown() {
+    Pictures pictures_shown(int player) {
         switch (wanted.load(std::memory_order_relaxed)) {
         case key_icons::Show::Keyboard: return Pictures::Keys;
         case key_icons::Show::Buttons: return Pictures::Games;
         case key_icons::Show::PlayStation: return Pictures::PlayStation;
         default: break;
         }
-        // With players assigned, player 1's: two people at one PC, one at the keyboard, would turn them at each press.
+        // With players assigned, that player's: two people at one PC, one at the keyboard, would turn them at each press.
         if (!recompinput::players::is_single_player_mode()) {
-            switch (recompinput::players::get_player_input_device(0)) {
+            switch (recompinput::players::get_player_input_device(player)) {
             case recompinput::InputDevice::Keyboard: return Pictures::Keys;
-            case recompinput::InputDevice::Controller: return pictures_of(recompinput::players::get_player(0).controller);
+            case recompinput::InputDevice::Controller: return pictures_of(recompinput::players::get_player(player).controller);
             default: break;
             }
         }
         return pictures_of_last();
     }
 
-    Keys bound_keys(bool controller) {
+    Keys bound_keys(int player, bool controller) {
         namespace profiles = recompinput::profiles;
         const recompinput::InputDevice device = controller ? recompinput::InputDevice::Controller : recompinput::InputDevice::Keyboard;
         int profile = controller ? profiles::get_sp_controller_profile_index() : profiles::get_sp_keyboard_profile_index();
-        if (!recompinput::players::is_single_player_mode() && recompinput::players::get_player_input_device(0) == device) {
-            const int own = profiles::get_input_profile_for_player(0, device);
+        if (!recompinput::players::is_single_player_mode() && recompinput::players::get_player_input_device(player) == device) {
+            const int own = profiles::get_input_profile_for_player(player, device);
             profile = own >= 0 ? own : profile;
         }
         Keys keys{};
@@ -1503,13 +1533,32 @@ namespace {
         return keys;
     }
 
-    void put_written(const Font8& font8, const Keys& keys) {
-        if (font8.palette.empty()) {
-            return;
+    // Whose pictures a frame asks for: a player of this PC, from 0, or one of these.
+    constexpr int ALL = -1;  // where all play at once: each one's, a few seconds each
+    constexpr int SAME = -2; // whoever's they were: the computer's turn, or that of someone on another PC
+    std::atomic<int> turn{ ALL };
+    constexpr auto EACH = std::chrono::milliseconds(2500);
+
+    // What a player of this PC has.
+    struct Look {
+        Pictures pictures = Pictures::Games;
+        Keys keys{};
+        bool operator==(const Look&) const = default;
+    };
+
+    std::vector<Look> looks_now() {
+        size_t players = 1;
+        if (wanted.load(std::memory_order_relaxed) == key_icons::Show::Auto && !recompinput::players::is_single_player_mode()) {
+            players = std::clamp<size_t>(recompinput::players::get_number_of_assigned_players(), 1, 4);
         }
-        auto made = write_keys(font8, keys, code_of(keys));
-        std::lock_guard lock(written_mutex);
-        written = std::move(made);
+        std::vector<Look> looks(players);
+        for (size_t i = 0; i < players; i++) {
+            looks[i].pictures = pictures_shown(int(i));
+            if (looks[i].pictures != Pictures::Games) {
+                looks[i].keys = bound_keys(int(i), looks[i].pictures == Pictures::PlayStation);
+            }
+        }
+        return looks;
     }
 
     struct Follower {
@@ -1519,13 +1568,16 @@ namespace {
         std::thread thread;
 
         void run() {
-            bool watching = false, asked = false;
-            Pictures shown = Pictures::Games;
-            Keys keys{};
+            bool watching = false;
+            std::vector<Look> looks, last;
+            std::vector<std::shared_ptr<const Set>> sets;
+            size_t whose = 0;
             int games = 0;
             Font8 font8;
+            const auto start = std::chrono::steady_clock::now();
+            auto next_look = start;
             std::unique_lock lock(mutex);
-            while (!changed.wait_for(lock, std::chrono::milliseconds(250), [this] { return over; })) {
+            while (!changed.wait_for(lock, std::chrono::milliseconds(100), [this] { return over; })) {
                 if (!watching) {
                     if (SDL_WasInit(SDL_INIT_VIDEO) == 0) {
                         continue;
@@ -1534,38 +1586,75 @@ namespace {
                     watching = true;
                     continue;
                 }
-                // Twice the same before it is done: a press of the other device in passing changes nothing.
-                const Pictures now_shown = pictures_shown();
-                const bool show = now_shown != Pictures::Games;
-                const Keys now = show ? bound_keys(now_shown == Pictures::PlayStation) : keys;
-                // Mario Party's ROM may be given to the program only later.
-                std::error_code error;
-                if (show && shown == now_shown && font8.buttons.empty() &&
-                    std::filesystem::exists(combined_roms::stored_path(combined_roms::MP1), error)) {
-                    font8 = read_font();
-                    put_written(font8, keys);
-                    if (font8.buttons.empty()) {
-                        font8.buttons.emplace_back(); // not the game's: not again
+                const auto time = std::chrono::steady_clock::now();
+                if (time >= next_look) {
+                    next_look = time + std::chrono::milliseconds(250);
+                    // Twice the same before it is done: a press of the other device in passing changes nothing.
+                    std::vector<Look> now = looks_now();
+                    const int now_games = games == 7 ? games : games_here();
+                    // Mario Party's ROM may be given to the program only later.
+                    std::error_code error;
+                    const bool letters = font8.buttons.empty() && std::filesystem::exists(combined_roms::stored_path(combined_roms::MP1), error);
+                    if (now == last && (now != looks || now_games != games || letters)) {
+                        if (letters) {
+                            font8 = read_font();
+                            if (font8.buttons.empty()) {
+                                font8.buttons.emplace_back(); // not the game's: not again
+                            }
+                        }
+                        looks = now, games = now_games;
+                        sets = load(looks, font8);
+                        whose = 0;
+                    }
+                    last = std::move(now);
+                }
+                if (sets.empty()) {
+                    continue;
+                }
+                const int asked = turn.load(std::memory_order_relaxed);
+                if (asked == ALL) {
+                    whose = size_t((time - start) / EACH) % sets.size();
+                } else if (asked >= 0 && size_t(asked) < sets.size()) {
+                    whose = size_t(asked);
+                }
+                std::lock_guard shown(shown_mutex);
+                shown_set = sets[whose];
+            }
+        }
+
+        // The pictures of each player, all of them given to the renderer.
+        static std::vector<std::shared_ptr<const Set>> load(const std::vector<Look>& looks, const Font8& font8) {
+            std::vector<std::shared_ptr<const Set>> sets;
+            std::vector<std::filesystem::path> folders;
+            auto textures = std::make_shared<std::unordered_set<uint64_t>>();
+            for (const Look& look : looks) {
+                auto set = std::make_shared<Set>();
+                if (look.pictures != Pictures::Games) {
+                    const std::filesystem::path folder = pack_for(look.keys);
+                    if (!folder.empty()) {
+                        set->code = code_of(look.keys);
+                        if (std::find(folders.begin(), folders.end(), folder) == folders.end()) {
+                            folders.push_back(folder);
+                        }
+                        std::error_code error;
+                        for (std::filesystem::directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
+                            if (at->path().extension() == ".dds") {
+                                textures->insert(std::strtoull(at->path().stem().string().c_str(), nullptr, 16));
+                            }
+                        }
+                    }
+                    if (!font8.palette.empty()) {
+                        set->written = write_keys(font8, look.keys, code_of(look.keys));
                     }
                 }
-                const int now_games = games == 7 ? games : games_here();
-                if (now_shown == shown && now == keys && now_games == games) {
-                    asked = false;
-                    continue;
-                }
-                if (!asked) {
-                    asked = true;
-                    continue;
-                }
-                asked = false, shown = now_shown, keys = now, games = now_games;
-                recompui::renderer::set_button_pack(show ? pack_for(keys) : std::filesystem::path{});
-                if (show) {
-                    put_written(font8, keys);
-                } else {
-                    std::lock_guard letters(written_mutex);
-                    written = nullptr;
-                }
+                sets.push_back(std::move(set));
             }
+            {
+                std::lock_guard lock(shown_mutex);
+                replaced = std::move(textures);
+            }
+            recompui::renderer::set_button_packs(folders);
+            return sets;
         }
 
         ~Follower() {
@@ -1587,8 +1676,33 @@ void key_icons::set(Show show) {
 
 void key_icons::begin() {
     rt64_set_picture_editor(edit_picture);
+    rt64_set_picture_chooser(choose_picture);
     static Follower follower;
     if (!follower.thread.joinable()) {
         follower.thread = std::thread([] { follower.run(); });
     }
+}
+
+void key_icons::frame(const uint8_t* rdram, int slot) {
+    // MP3's memory, as src/combined.cpp's mp3 has it: every board is played in it.
+    constexpr uint32_t OMOVL = 0x0CE200, PLAYERS = 0x0D1108, PLAYER_SIZE = 0x38, PORT = 0x02, STAT = 0x04, CURRENT = 0x0CD067;
+    // Its overlays where one player has the turn: the boards, the Duel Maps, and the bank and the lamp of a board. Not the
+    // opening, where all of them roll for the turn order, nor the party's end.
+    const auto a_turn = [](int32_t overlay) {
+        return (overlay >= 0x48 && overlay <= 0x4E) || (overlay >= 0x5B && overlay <= 0x61) || overlay == 0x50 || overlay == 0x52;
+    };
+    int now = ALL;
+    int32_t overlay;
+    std::memcpy(&overlay, rdram + OMOVL, sizeof overlay);
+    if (slot == 0 && a_turn(overlay)) {
+        const uint8_t whose = rdram[CURRENT ^ 3];
+        if (whose < 4) {
+            const uint32_t player = PLAYERS + whose * PLAYER_SIZE;
+            const int port = rdram[(player + PORT) ^ 3];
+            const bool computer = rdram[(player + STAT) ^ 3] & 1;
+            netplay::Session* match = mp_netplay::playing() ? mp_netplay::session() : nullptr;
+            now = computer || (match && match->port_seat(port) != match->seat()) ? SAME : match ? match->port_controller(port) : port;
+        }
+    }
+    turn.store(now, std::memory_order_relaxed);
 }

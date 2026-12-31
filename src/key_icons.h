@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace key_icons {
     // Which pictures are shown (Button Icons on the General tab, settings.cpp).
     enum class Show {
@@ -14,4 +16,8 @@ namespace key_icons {
 
     // Starts what follows what is played with and its bindings. Once, as the program's options are made.
     void begin();
+
+    // Each frame of a game: whose turn it is on a board, whose pictures are then shown where several play on this PC.
+    // Reads the games' memory only.
+    void frame(const uint8_t* rdram, int slot);
 }

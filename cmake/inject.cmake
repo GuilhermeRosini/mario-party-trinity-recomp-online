@@ -224,6 +224,9 @@ function(combined_add_guest)
     # The keys' letters are drawn with RT64's copy of stb.
     set_property(SOURCE "${COMBINED_SOURCE_DIR}/src/key_icons.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib")
+    # The program's icon is scaled with it too.
+    set_property(SOURCE "${COMBINED_SOURCE_DIR}/src/shortcut.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES
+        "${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib")
     # MP3's main.cpp calls src/launcher.cpp's options in place of its own (runtime-patches/launcher.patch).
     set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/main/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS COMBINED_LAUNCHER=1
         "COMBINED_VERSION=\"${COMBINED_VERSION}\"")

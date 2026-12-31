@@ -137,8 +137,10 @@ each with what changed in it:
 - **Linux (x86-64)**: extract the `.tar.gz` and run `MarioPartyTrinityOnline` in that folder. It needs glibc 2.35 or
   newer (Ubuntu 22.04, Debian 12 or later), a Vulkan driver, and GTK 3 and FreeType, which desktop distributions have;
   it brings its own SDL2.
-  From v0.9.10 on, the first start makes a shortcut with the game's icon, in that folder and in your applications menu:
-  a program's own file can't show an icon on Linux.
+
+From v0.9.10 on, once your ROMs are loaded, the game makes a *Mario Party Trinity Online* shortcut in its folder, with
+the title screen's Mario and friends as its icon; on Linux, one in your applications menu too. The picture comes from
+your own ROM, so the download doesn't have it: the `.exe` has a plainer icon, and a Linux program file can't show any.
 
 ## The ROMs
 

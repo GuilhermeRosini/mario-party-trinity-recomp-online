@@ -4,7 +4,7 @@ strokes. Nothing in it comes from a ROM: the title's MARIO PARTY does, so it is 
 Usage: python3 tools/icon.py      (needs rsvg-convert)
 
     icons/icon.svg   the drawing
-    icons/512.png    the launcher's thumbnail, and the shortcut's picture on Linux (src/updater.cpp)
+    icons/512.png    the launcher's thumbnail
     icons/app.ico    the executable's icon on Windows, in every size Explorer and the taskbar ask for
     icons/icon.bmp   the window's icon on Linux
 

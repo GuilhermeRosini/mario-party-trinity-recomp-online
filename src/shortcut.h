@@ -1,9 +1,11 @@
-// The program's shortcut on Linux, where a program's own file can't show an icon (src/shortcut.cpp).
+// The program's icon with the title screen's Mario and the others, and its shortcut (src/shortcut.cpp).
 #pragma once
 
 #include <filesystem>
 
 namespace shortcut {
-    // For a release's own folder, with the program in it. Does nothing on Windows, whose .exe has the icon.
-    void make(const std::filesystem::path& program);
+    // Where a shortcut goes to: a release's own program, in its folder (src/updater.cpp tells). None is made otherwise.
+    void program(const std::filesystem::path& file);
+    // Makes the icon and the shortcut, once MP3's ROM is stored: as the window opens, and as the ROM is loaded.
+    void make();
 }

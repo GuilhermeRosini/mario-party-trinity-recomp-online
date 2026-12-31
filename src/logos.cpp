@@ -106,8 +106,8 @@ namespace {
     constexpr uint32_t MP1_FS = 0x31C7E0, MP2_FS = 0x41DD30, MP3_FS = 0x557E20;
     constexpr uint16_t RGBA32 = 0x20, I8 = 0x8008;
 
-    Image mp3_logo() {
-        const std::vector<uint8_t> d = mainfs::file(running_rom(), MP3_FS, 0x10, 2);
+    Image mp3_logo(const Reader& rom) {
+        const std::vector<uint8_t> d = mainfs::file(rom, MP3_FS, 0x10, 2);
         Image out;
         size_t at;
         if (!sprite_image(d, RGBA32, 4, out.w, out.h, at)) {
@@ -837,7 +837,8 @@ namespace {
         if (!read[game]) {
             read[game] = true;
             const auto start = std::chrono::steady_clock::now();
-            logos[game] = game == 0 ? title_logo(logo(3)) : game == 1 ? mp1_logo() : game == 2 ? mp2_logo() : mp3_logo();
+            logos[game] = game == 0 ? title_logo(logo(3)) : game == 1 ? mp1_logo() : game == 2 ? mp2_logo() :
+                mp3_logo(running_rom());
             if (logos[game].empty()) {
                 fprintf(stderr, "[combined] MP%d's logo could not be read from its ROM: none drawn\n", game == 0 ? 3 : game);
             }
@@ -848,6 +849,14 @@ namespace {
         }
         return logos[game];
     }
+}
+
+// The title's logo for the program's icon (src/shortcut.cpp), RGBA, from MP3's ROM as `mp3` reads it: no game runs yet.
+std::vector<uint8_t> combined_title_logo_of(const Reader& mp3, int& w, int& h) {
+    Image image = title_logo(mp3_logo(mp3));
+    w = image.w;
+    h = image.h;
+    return std::move(image.rgba);
 }
 
 // combined_logo(game, dst, max_w, max_h), a native at 0x8F000F14 (mp3-patches/roulette.c declares it): game's logo (1

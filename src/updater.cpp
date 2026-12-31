@@ -927,7 +927,7 @@ bool updater::begin(int argc, char** argv) {
     } else if (release) {
         s.way = Way::Here;
         tidy(s.program);
-        shortcut::make(s.program);
+        shortcut::program(s.program);
     }
     return true;
 }

@@ -27,6 +27,7 @@
 #include "language_button.h"
 #include "local_players.h"
 #include "roms.h"
+#include "shortcut.h"
 #include "update_page.h"
 #include "../lib/mario-party-3-recomp/lib/mario-party-engine/src/netplay/menu.h"
 
@@ -264,6 +265,7 @@ namespace combined_roms {
                             "'s ROM could not be saved in " + file_name(recomp::get_config_path()) + ".";
                     }
                 }
+                shortcut::make(); // its icon is made from MP3's
                 check();
                 if (said.empty() && !all_in()) {
                     std::string missing;

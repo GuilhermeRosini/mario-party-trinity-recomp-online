@@ -14,6 +14,9 @@
 # that started it, so a stick resting slightly off centre stops repeating when released instead of staying latched.
 # runtime-patches/language.patch goes into MP3's RecompFrontend as well: every text of a menu is shown through the program's
 # translation (src/language.cpp), and all of them again when the language changes.
+# runtime-patches/letters.patch goes there too, and letter-colours.patch into its RmlUi: large texts have a font of their own
+# (fonts/, tools/party_font.py), with a colour for each letter (src/party_letters.cpp).
+# runtime-patches/modal-backdrop.patch as well: the settings stand on the launcher's picture (src/online_theme.cpp).
 # runtime-patches/engine.patch goes into each game's lib/mario-party-engine, until their pins have it: a process whose game
 # thread is ended while it runs ends too, which a start over in the same window needs of a guest parked in one.
 # runtime-patches/same-math.patch goes into MP3's retarget.cpp: where cmake/inject.cmake defines COMBINED_SAME_MATH, it takes
@@ -63,6 +66,9 @@ apply lib/mario-party-3-recomp/lib/N64ModernRuntime slots.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend renderer.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend stick-repeat.patch
 apply lib/mario-party-3-recomp/lib/RecompFrontend language.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend letters.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend modal-backdrop.patch
+apply lib/mario-party-3-recomp/lib/RecompFrontend/recompui/lib/RmlUi letter-colours.patch
 for game in lib/mario-party-3-recomp lib/mario-party-2-recomp lib/mario-party-recomp; do
     # a pin that has the change already takes no patch
     git -C $game/lib/mario-party-engine grep -q reason_terminated HEAD -- src/process_threads.cpp ||
@@ -77,6 +83,8 @@ apply lib/mario-party-3-recomp/lib/mario-party-engine netplay.patch src/netplay/
     src/netplay/engine_native.h src/netplay/lobby.cpp src/netplay/lobby.h src/netplay/menu.cpp src/netplay/menu.h \
     src/netplay/netplay.h src/netplay/punch.cpp src/netplay/punch.h src/netplay/relaunch.cpp src/netplay/relaunch.h src/netplay/room_code.cpp \
     src/netplay/room_code.h src/netplay/room_pages.cpp src/netplay/session.cpp
+font=lib/mario-party-3-recomp/assets/PartyLetters.ttf
+cmp -s fonts/PartyLetters.ttf $font || { cp fonts/PartyLetters.ttf $font; echo "PartyLetters.ttf: among the assets"; }
 for icon in 512.png app.ico icon.bmp; do
     cmp -s "icons/$icon" "lib/mario-party-3-recomp/icons/$icon" && continue
     cp "icons/$icon" "lib/mario-party-3-recomp/icons/$icon"

@@ -975,7 +975,7 @@ index 73a4127..9e81832 100644
 +    if (v.host && !p.room_code.empty()) {
 +        Element* c = row(w);
 +        online_theme::picture(c, Picture::Coin, 64.0f);
-+        text(c, p.room_code, theme::Typography::Header2)->set_color(Color{255, 214, 48, 255});
++        online_theme::code(c, p.room_code);
 +        p.copy_button = online_theme::button(c, "Copy", Colour::Blue, Picture::None, [] {
 +            Page& q = page();
 +            bool copied = SDL_SetClipboardText(q.room_code.c_str()) == 0;

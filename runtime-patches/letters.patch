@@ -1,0 +1,112 @@
+diff --git a/recompui/include/recompui/recompui.h b/recompui/include/recompui/recompui.h
+index 435426f..7f73b95 100644
+--- a/recompui/include/recompui/recompui.h
++++ b/recompui/include/recompui/recompui.h
+@@ -31,6 +31,9 @@ namespace recompui {
+     const std::string& get_primary_font_family();
+     // Any extra fonts to load after the primary font.
+     void register_extra_font(const std::string& font_filename);
++    // The font of titles and other large texts, those of a typography of `from` dp or more: its family, and the
++    // font-effect it has at a size. That font is one of the extra ones.
++    void register_title_letters(const std::string& font_family, float from, std::string (*font_effect)(float size));
+     void update_game_mod_id(const std::string &game_mod_id);
+     const std::string &get_game_mod_id();
+ 
+diff --git a/recompui/src/elements/ui_style.cpp b/recompui/src/elements/ui_style.cpp
+index 963956a..36f7d38 100644
+--- a/recompui/src/elements/ui_style.cpp
++++ b/recompui/src/elements/ui_style.cpp
+@@ -2,6 +2,9 @@
+ #include "ui_element.h"
+ 
+ #include <cassert>
++#include <map>
++
++#include "recompui/recompui.h"
+ 
+ namespace recompui {
+ 
+@@ -721,6 +724,30 @@ namespace recompui {
+         set_property(Rml::PropertyId::FontWeight, Rml::Style::FontWeight(weight));
+     }
+ 
++    static struct {
++        std::string family;
++        float from = 0.0f;
++        std::string (*effect)(float size) = nullptr;
++    } title_letters;
++
++    void register_title_letters(const std::string& font_family, float from, std::string (*font_effect)(float size)) {
++        title_letters = { font_family, from, font_effect };
++    }
++
++    // A size's font-effect, parsed once: the elements that share it share its glyphs' pictures too.
++    static const Rml::Property& title_effect(float size) {
++        static std::map<float, Rml::Property> effects;
++        auto [it, added] = effects.try_emplace(size);
++        if (added) {
++            Rml::PropertyDictionary properties;
++            Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, "font-effect", title_letters.effect(size));
++            if (const Rml::Property* effect = properties.GetProperty(Rml::PropertyId::FontEffect)) {
++                it->second = *effect;
++            }
++        }
++        return it->second;
++    }
++
+     void Style::set_typography(recompui::theme::Typography typography) {
+         const auto &preset = recompui::theme::get_typography_preset(typography);
+         set_font_size(preset.font_size);
+@@ -728,6 +755,19 @@ namespace recompui {
+         set_line_height(preset.line_height);
+         set_font_weight(preset.font_weight);
+         set_font_style(preset.font_style);
++        if (title_letters.effect == nullptr) {
++            return;
++        }
++        if (preset.font_size >= title_letters.from) {
++            set_font_family(title_letters.family);
++            set_letter_spacing(0.0f); // the letters' outlines already meet
++            set_property(Rml::PropertyId::FontEffect, title_effect(preset.font_size));
++        }
++        else if (property_map.find(Rml::PropertyId::FontEffect) != property_map.end()) {
++            // It was a larger one before.
++            set_font_family(get_primary_font_family());
++            set_property(Rml::PropertyId::FontEffect, Rml::Property(Rml::FontEffectsPtr(), Rml::Unit::FONTEFFECT));
++        }
+     }
+ 
+     void Style::set_text_align(TextAlign text_align) {
+diff --git a/recompui/src/base/ui_game_option.cpp b/recompui/src/base/ui_game_option.cpp
+index 804d57d..d08b7be 100644
+--- a/recompui/src/base/ui_game_option.cpp
++++ b/recompui/src/base/ui_game_option.cpp
+@@ -35,13 +35,13 @@ namespace recompui {
+         disabled_style.set_cursor(Cursor::None);
+         
+         auto context = get_current_context();
+-        label = context.create_element<Label>(this, title, theme::Typography::LabelLG);
++        label = context.create_element<Label>(this, title, theme::Typography::Header2);
+         set_styles();
+     }
+ 
+     void GameOption::set_styles() {
+         set_width(100.0f, Unit::Percent);
+-        set_padding(16.0f);
++        set_padding(6.0f);
+         set_border_radius(theme::border::radius_sm);
+         set_background_color(theme::color::Transparent);
+         set_color(theme::color::TextDim);
+diff --git a/recompui/src/elements/ui_button.cpp b/recompui/src/elements/ui_button.cpp
+index cf2a311..b64b6d7 100644
+--- a/recompui/src/elements/ui_button.cpp
++++ b/recompui/src/elements/ui_button.cpp
+@@ -64,7 +64,7 @@ namespace recompui {
+                 break;
+             case ButtonSize::Large:
+             default:
+-                label = context.create_element<Label>(this, text, LabelStyle::Normal);
++                label = context.create_element<Label>(this, text, theme::Typography::LabelLG);
+                 break;
+         }
+ 

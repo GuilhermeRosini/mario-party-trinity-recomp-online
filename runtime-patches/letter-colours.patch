@@ -1,0 +1,44 @@
+diff --git a/Include/RmlUi/Core/FontEffect.h b/Include/RmlUi/Core/FontEffect.h
+index 07adc85..7edf1b6 100644
+--- a/Include/RmlUi/Core/FontEffect.h
++++ b/Include/RmlUi/Core/FontEffect.h
+@@ -66,6 +66,11 @@ public:
+ 	/// @param[in] glyph The glyph the effect is being asked to generate an effect texture for.
+ 	virtual void GenerateGlyphTexture(byte* destination_data, Vector2i destination_dimensions, int destination_stride, const FontGlyph& glyph) const;
+ 
++	/// Asks the font effect for the colour of one letter of the text itself, the first being 0; spaces don't count.
++	/// @param[in,out] colour The text's colour, and then the letter's.
++	/// @return False if the text keeps its colour. The default implementation returns false.
++	virtual bool GetLetterColour(int /*letter*/, ColourbPremultiplied& /*colour*/) const { return false; }
++
+ 	/// Sets the colour of the effect's geometry.
+ 	void SetColour(Colourb colour);
+ 	/// Returns the effect's colour.
+diff --git a/Source/Core/FontEngineDefault/FontFaceHandleDefault.cpp b/Source/Core/FontEngineDefault/FontFaceHandleDefault.cpp
+index 4f47463..1e0f31c 100644
+--- a/Source/Core/FontEngineDefault/FontFaceHandleDefault.cpp
++++ b/Source/Core/FontEngineDefault/FontFaceHandleDefault.cpp
+@@ -232,6 +232,7 @@ int FontFaceHandleDefault::GenerateString(RenderManager& render_manager, Texture
+ 
+ 		line_width = 0;
+ 		Character prior_character = Character::Null;
++		int letter = 0;
+ 
+ 		// Set the mesh and textures to the geometries.
+ 		for (int tex_index = 0; tex_index < num_textures; ++tex_index)
+@@ -255,6 +256,15 @@ int FontFaceHandleDefault::GenerateString(RenderManager& render_manager, Texture
+ 			// Use white vertex colors on RGB glyphs.
+ 			if (layer == base_layer && glyph->color_format == ColorFormat::RGBA8)
+ 				glyph_color = ColourbPremultiplied(layer_colour.alpha, layer_colour.alpha);
++			else if (layer == base_layer && character != Character(' '))
++			{
++				for (FontFaceLayer* other : layer_configuration)
++				{
++					if (other->GetFontEffect() && other->GetFontEffect()->GetLetterColour(letter, glyph_color))
++						break;
++				}
++				++letter;
++			}
+ 
+ 			layer->GenerateGeometry(&mesh_list[geometry_index], character, Vector2f(position.x + line_width, position.y), glyph_color);
+ 

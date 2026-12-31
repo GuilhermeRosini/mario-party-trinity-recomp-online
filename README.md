@@ -1,14 +1,14 @@
 # Mario Party Trinity Online
 
-Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 people**, each on their own PC, with Linux
+Mario Party 1, 2 and 3 in one game, to play **over the internet with up to 4 people**, one or more on each PC, with Linux
 and Windows in the same match. It is a native game: no emulator and no screen streaming.
 
-> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.7)
-> for Linux and Windows. Friends in different homes have played together with the version before it, but it is little tried yet, so expect problems.
+> **In development.** There is a [test version](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.8)
+> for Linux and Windows. Friends in different homes have played together with an earlier version, v0.9.5, but it is little tried yet, so expect problems.
 
 ## How to play online
 
-1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.7)** for
+1. **[Download the game](https://github.com/GuilhermeRosini/mario-party-trinity-recomp-online/releases/tag/v0.9.8)** for
    Linux or Windows. Everyone needs the same version.
 2. **Add your own ROMs**, the USA releases of Mario Party 1, 2 and 3. Each player uses their own; this project provides
    none.
@@ -20,7 +20,7 @@ and Windows in the same match. It is a native game: no emulator and no screen st
 
 Online, two couples can play from two homes: one keyboard and one controller on each PC, say. In the room, on each PC,
 press *Players on this PC*; each person then presses a key, or a button on their controller, and *Done*. Everyone gets a
-place in the match, up to 4 in all, and bots take the rest. *(From v0.9.8.)*
+place in the match, up to 4 in all, and bots take the rest.
 
 Without the internet, *Local Multiplayer* on the first screen asks the same and starts the game. One person can have the
 keyboard, everyone else needs a controller.

@@ -224,11 +224,8 @@ namespace {
     }
 
     void show(Element* e, bool shown) {
-        if (shown) {
-            e->display_show();
-        } else {
-            e->display_hide();
-        }
+        // Not display_show(), which makes a flex box a plain block.
+        e->set_display(shown ? Display::Flex : Display::None);
     }
 
     // Once a frame while the page is open.
@@ -409,7 +406,7 @@ void update_page::add(LauncherMenu* menu) {
         b->set_left(0.0f);
         b->set_bottom(52.0f);
     }
-    p.offer->display_hide();
+    show(p.offer, false);
 }
 
 void update_page::tick() {
@@ -425,8 +422,8 @@ void update_page::tick() {
         const updater::Release* next = newer(releases);
         if (next && updater::way() != Way::Launcher) {
             const bool focused = get_current_context().get_focused_element() == p.open;
-            p.offer->display_show();
-            p.open->display_hide();
+            show(p.offer, true);
+            show(p.open, false);
             if (focused) {
                 p.offer->focus();
             }

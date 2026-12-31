@@ -415,6 +415,7 @@ Button* online_theme::button(Element* parent, const std::string& text, Colour co
     b->set_min_height(BUTTON_HEIGHT);
     b->set_max_height(BUTTON_HEIGHT);
     b->set_flex_shrink(0.0f);
+    b->set_white_space(WhiteSpace::Nowrap); // a button is one line high
     b->set_border_width(3.0f);
     b->set_border_bottom_width(9.0f);
     b->set_border_color(s.edge);

@@ -11,7 +11,7 @@ set(COMBINED_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 set(COMBINED_PROGRAM_NAME "Mario Party Trinity Online")
 # The program's version, its own and not MP3's: the launcher shows it (runtime-patches/launcher.patch), and a release
 # is tagged v<it> (tools/release.sh). A release bumps it.
-set(COMBINED_VERSION "0.9.12")
+set(COMBINED_VERSION "0.9.11")
 # Where the launcher looks for newer releases: this repository, as the original project's have no online play like it.
 set(COMBINED_REPO "GuilhermeRosini/mario-party-trinity-recomp-online")
 string(REGEX REPLACE "[^A-Za-z0-9]" "" COMBINED_PROGRAM_ID "${COMBINED_PROGRAM_NAME}")
@@ -215,7 +215,6 @@ function(combined_add_guest)
         "${COMBINED_SOURCE_DIR}/src/music_room.cpp" "${COMBINED_SOURCE_DIR}/src/yoshi.cpp"
         "${COMBINED_SOURCE_DIR}/src/updater.cpp" "${COMBINED_SOURCE_DIR}/src/update_page.cpp"
         "${COMBINED_SOURCE_DIR}/src/shortcut.cpp" "${COMBINED_SOURCE_DIR}/src/launcher_art.cpp"
-        "${COMBINED_SOURCE_DIR}/src/party_letters.cpp"
         "${COMBINED_SOURCE_DIR}/src/extra_guests.cpp" "${COMBINED_SOURCE_DIR}/src/key_icons.cpp"
         "${COMBINED_SOURCE_DIR}/src/online_theme.cpp" "${COMBINED_SOURCE_DIR}/src/menu_mouse.cpp"
         "${COMBINED_SOURCE_DIR}/src/language.cpp" "${COMBINED_SOURCE_DIR}/src/game_text.cpp"

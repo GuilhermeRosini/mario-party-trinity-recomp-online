@@ -11,8 +11,6 @@
 #include "elements/ui_text_input.h"
 
 namespace online_theme {
-    // The other menus (the settings, the questions asked) in these pages' colours. From main(), before they are made.
-    void colour_menus();
     enum class Picture { None, QuestionBlock, Pipe, Star, OneUp, Brick, Coin, Bot, Player1, Player2, Player3, Player4,
         Keyboard, Controller };
     enum class Colour { Red, Green, Blue, Yellow, Grey };
@@ -21,8 +19,6 @@ namespace online_theme {
     void dress(recompui::Element* page);
     // A title whose letters go through the four colours, each a little out of line.
     void title(recompui::Element* parent, const std::string& text);
-    // A room's code, in plain letters: a U and a V must not be taken for one another.
-    void code(recompui::Element* parent, const std::string& text);
     // The window the rest of a page is in.
     recompui::Element* window(recompui::Element* parent);
     recompui::Element* picture(recompui::Element* parent, Picture which, float size);

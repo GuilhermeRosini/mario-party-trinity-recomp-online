@@ -12,7 +12,6 @@
 
 #include "RmlUi/Core/StyleSheetSpecification.h"
 #include "recompui/recompui.h"
-#include "ultramodern/ultramodern.hpp"
 #include "elements/ui_image.h"
 
 #include "language.h"
@@ -338,25 +337,6 @@ namespace {
     }
 }
 
-void online_theme::colour_menus() {
-    using theme::color;
-    using theme::set_theme_color;
-    set_theme_color(color::Background1, Color{ 10, 20, 78, 255 });
-    set_theme_color(color::Background2, Color{ 14, 27, 96, 255 });
-    set_theme_color(color::Background3, Color{ 28, 48, 146, 255 });
-    set_theme_color(color::ModalOverlay, Color{ 20, 36, 118, 236 });
-    set_theme_color(color::BGShadow, Color{ 6, 12, 64, 96 });
-    set_theme_color(color::BGShadow2, Color{ 10, 20, 78, 184 });
-    set_theme_color(color::Primary, Color{ 128, 184, 255, 255 }); // to be read on the blue
-    set_theme_color(color::Secondary, Color{ 255, 214, 48, 255 });
-    set_theme_color(color::SecondaryD, Color{ 236, 162, 18, 255 });
-    set_theme_color(color::BorderSoft, Color{ 140, 170, 255, 90 });
-    set_theme_color(color::Border, Color{ 140, 170, 255, 150 });
-    set_theme_color(color::BGOverlay, Color{ 60, 96, 220, 60 });
-    // Over a running game a modal keeps showing the game.
-    register_modal_backdrop([]() -> const char* { return ultramodern::is_game_started() ? nullptr : launcher_art::background_name(); });
-}
-
 void online_theme::dress(Element* page) {
     draw_pictures();
     ContextId context = get_current_context();
@@ -374,16 +354,32 @@ void online_theme::dress(Element* page) {
 }
 
 void online_theme::title(Element* parent, const std::string& text) {
+    static constexpr std::array<Color, 4> colours = { Color{ 255, 74, 60, 255 }, Color{ 255, 214, 48, 255 },
+        Color{ 92, 214, 66, 255 }, Color{ 74, 166, 255, 255 } };
     Container* line = get_current_context().create_element<Container>(parent, FlexDirection::Row, JustifyContent::Center);
     line->set_align_items(AlignItems::Center);
     line->set_width(100.0f, Unit::Percent);
-    line->set_padding(10.0f);
+    line->set_padding(6.0f);
     line->set_flex_shrink(0.0f);
-    get_current_context().create_element<Label>(line, text, theme::Typography::Header1); // in src/party_letters.cpp's letters
-}
-
-void online_theme::code(Element* parent, const std::string& text) {
-    label(parent, language::as_is(text), 52.0f, YELLOW);
+    outline(line, true);
+    int n = 0;
+    // A letter each, in the menus' language (a letter alone has no translation): one with an accent is several bytes.
+    const std::string shown = language::of(text);
+    for (size_t at = 0, next; at < shown.size(); at = next) {
+        next = at + 1;
+        while (next < shown.size() && (uint8_t(shown[next]) & 0xC0) == 0x80) {
+            next++;
+        }
+        if (shown[at] == ' ') {
+            Container* gap = get_current_context().create_element<Container>(line, FlexDirection::Row, JustifyContent::Center);
+            gap->set_width(26.0f);
+            continue;
+        }
+        Label* l = label(line, language::as_is(shown.substr(at, next - at)), 72.0f, colours[size_t(n) % colours.size()]);
+        l->set_translate_2D(0.0f, n % 2 ? 4.0f : -4.0f);
+        l->set_rotation(n % 2 ? 4.0f : -4.0f);
+        n++;
+    }
 }
 
 Element* online_theme::window(Element* parent) {
